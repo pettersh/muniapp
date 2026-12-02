@@ -1,0 +1,29 @@
+# Avhengigheter
+node_modules/
+
+# Bygg
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Miljø og hemmeligheter
+.env
+.env.*
+!.env.example
+
+# Lokal database
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# Logger og systemfiler
+*.log
+.DS_Store
+Thumbs.db
+
+# Editorer
+.vscode/*
+!.vscode/extensions.json
+.idea/

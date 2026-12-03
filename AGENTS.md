@@ -11,6 +11,11 @@ Planning. The architecture is decided, but no application code has been written 
 - Write all documentation, code, comments, identifiers, file names, folder names and commit messages in English.
 - Use lowercase kebab-case for Markdown file names (for example `0017-short-title.md`), except for conventional names such as `README.md`, `AGENTS.md` and `LICENSE`.
 
+## Git workflow
+
+- Work directly on `main`. Do not create branches or pull requests.
+- Commit and push to `main` when asked.
+
 ## Architecture decisions
 
 - The decisions live in [docs/adr/](docs/adr/README.md). Read the relevant ADRs before you change something they cover, and do not go against an accepted ADR without saying so.

@@ -1,0 +1,33 @@
+# AGENTS.md
+
+Guidelines for coding agents working in this repo. Read [README.md](README.md) for what Muni is and how the repo is laid out.
+
+## Project status
+
+Planning. The architecture is decided, but no application code has been written yet. The folders under `apps/`, `packages/` and `infra/` hold only a README.
+
+## Language
+
+- Write all documentation, code, comments, identifiers, file names, folder names and commit messages in English.
+- Use lowercase kebab-case for Markdown file names (for example `0017-short-title.md`), except for conventional names such as `README.md`, `AGENTS.md` and `LICENSE`.
+
+## Architecture decisions
+
+- The decisions live in [docs/adr/](docs/adr/README.md). Read the relevant ADRs before you change something they cover, and do not go against an accepted ADR without saying so.
+- A new or changed decision gets a new ADR made from [docs/adr/template.md](docs/adr/template.md), with the next free number, and a row in the table in [docs/adr/README.md](docs/adr/README.md).
+- Never edit the decision in an accepted ADR. Write a new ADR, and set the old one's status to **Superseded by ADR-xxx**. Old ADRs are never deleted.
+
+## Repo layout and tooling
+
+- pnpm workspaces (`apps/*`, `packages/*`), Node.js 22 or newer.
+- Root scripts run in every package: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm lint`.
+- Types and validation schemas used by both web app and server belong in `packages/shared` (ADR-013).
+- Formatting follows [.editorconfig](.editorconfig): UTF-8, LF, 2-space indentation.
+
+## Rules that follow from the ADRs
+
+- Never commit secrets. All configuration is set through environment variables, and every new variable is added to [.env.example](.env.example) (ADR-015).
+- The server decides what a user may do. All access checks go through the one shared access layer, for every request and every real-time message (ADR-009).
+- No personal data in logs, traces or metrics (ADR-014).
+- IDs are UUIDs generated in the app, and deleted rows are kept with `deleted_at` (ADR-011).
+- The web app must meet WCAG 2.1 AA (ADR-010).

@@ -1,26 +1,26 @@
-# Arkitekturbeslutninger (ADR)
+# Architecture decision records (ADR)
 
-Her ligger de tekniske beslutningene for Muni. Hver ADR beskriver bakgrunnen, beslutningen, konsekvensene og hvilke alternativer som ble vurdert.
+This folder holds the technical decisions for Muni. Each ADR describes the context, the decision, the consequences and the alternatives that were considered.
 
-Endres en beslutning, skrives en ny ADR som erstatter den gamle, og den gamle får status **Erstattet av ADR-xxx**. Gamle ADR-er slettes ikke.
+When a decision changes, a new ADR is written to replace the old one, and the old one gets the status **Superseded by ADR-xxx**. Old ADRs are never deleted.
 
-Ny ADR: kopier [mal.md](mal.md), gi den neste ledige nummer og legg den til i tabellen under.
+New ADR: copy [template.md](template.md), give it the next free number and add it to the table below.
 
-| Nr. | Beslutning | Status |
+| No. | Decision | Status |
 | --- | --- | --- |
-| [ADR-001](0001-pwa-i-stedet-for-native-apper.md) | Progressiv webapp (PWA) i stedet for native apper | Vedtatt |
-| [ADR-002](0002-hosting-i-azure-container-apps.md) | Hosting i Azure Container Apps | Vedtatt |
-| [ADR-003](0003-sqlite-som-database.md) | SQLite som database | Vedtatt |
-| [ADR-004](0004-sikkerhetskopi-med-litestream.md) | Sikkerhetskopi med Litestream til Azure Blob Storage | Vedtatt |
-| [ADR-005](0005-paminnelser-med-tidsstyrt-jobb-og-web-push.md) | Påminnelser med tidsstyrt jobb og web push | Vedtatt |
-| [ADR-006](0006-server-i-typescript-pa-nodejs.md) | Server i TypeScript på Node.js | Vedtatt |
-| [ADR-007](0007-innlogging-via-microsoft-og-google.md) | Innlogging via Microsoft og Google, uten egne passord | Vedtatt |
-| [ADR-008](0008-tilgang-via-invitasjon-og-tillatelsesliste.md) | Tilgang til appen via invitasjon og tillatelsesliste | Vedtatt |
-| [ADR-009](0009-tilgangskontroll-med-roller-i-medlemskap.md) | Tilgangskontroll med roller i medlemskap | Vedtatt |
-| [ADR-010](0010-webapp-i-react-med-vite.md) | Webapp i React med Vite | Vedtatt |
-| [ADR-011](0011-offline-forst-med-lokal-database-og-endringsko.md) | Offline først med lokal database og endringskø | Vedtatt |
-| [ADR-012](0012-sanntid-fra-samme-server.md) | Sanntid fra samme server | Vedtatt |
-| [ADR-013](0013-delt-kode-i-ett-repo.md) | Delt kode i ett repo | Vedtatt |
-| [ADR-014](0014-overvaking-med-opentelemetry.md) | Overvåking med OpenTelemetry og Application Insights | Vedtatt |
-| [ADR-015](0015-apen-kildekode-under-mit-lisens.md) | Åpen kildekode under MIT-lisens | Vedtatt |
-| [ADR-016](0016-eget-domene-muniapp-no.md) | Eget domene: muniapp.no | Vedtatt |
+| [ADR-001](0001-pwa-instead-of-native-apps.md) | Progressive web app (PWA) instead of native apps | Accepted |
+| [ADR-002](0002-hosting-on-azure-container-apps.md) | Hosting on Azure Container Apps | Accepted |
+| [ADR-003](0003-sqlite-as-database.md) | SQLite as the database | Accepted |
+| [ADR-004](0004-backup-with-litestream.md) | Backup with Litestream to Azure Blob Storage | Accepted |
+| [ADR-005](0005-reminders-with-scheduled-job-and-web-push.md) | Reminders with a scheduled job and web push | Accepted |
+| [ADR-006](0006-server-in-typescript-on-nodejs.md) | Server in TypeScript on Node.js | Accepted |
+| [ADR-007](0007-sign-in-with-microsoft-and-google.md) | Sign-in with Microsoft and Google, without our own passwords | Accepted |
+| [ADR-008](0008-access-via-invitation-and-allowlist.md) | Access to the app via invitation and allowlist | Accepted |
+| [ADR-009](0009-access-control-with-membership-roles.md) | Access control with roles on memberships | Accepted |
+| [ADR-010](0010-web-app-in-react-with-vite.md) | Web app in React with Vite | Accepted |
+| [ADR-011](0011-offline-first-with-local-database-and-change-queue.md) | Offline first with a local database and change queue | Accepted |
+| [ADR-012](0012-real-time-from-the-same-server.md) | Real-time updates from the same server | Accepted |
+| [ADR-013](0013-shared-code-in-one-repo.md) | Shared code in one repo | Accepted |
+| [ADR-014](0014-monitoring-with-opentelemetry.md) | Monitoring with OpenTelemetry and Application Insights | Accepted |
+| [ADR-015](0015-open-source-under-mit-license.md) | Open source under the MIT license | Accepted |
+| [ADR-016](0016-own-domain-muniapp-no.md) | Own domain: muniapp.no | Accepted |

@@ -1,7 +1,7 @@
 {
   "name": "muniapp",
   "private": true,
-  "description": "Muni – en enkel app for delte lister",
+  "description": "Muni – a simple app for shared lists",
   "license": "MIT",
   "packageManager": "pnpm@9.15.0",
   "engines": {

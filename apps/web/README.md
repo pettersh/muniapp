@@ -1,3 +1,3 @@
-# Webapp
+# Web app
 
-Muni sin PWA, laget i React med Vite. Se [ADR-010](../../docs/adr/0010-webapp-i-react-med-vite.md) og [ADR-011](../../docs/adr/0011-offline-forst-med-lokal-database-og-endringsko.md).
+Muni's PWA, built in React with Vite. See [ADR-010](../../docs/adr/0010-web-app-in-react-with-vite.md) and [ADR-011](../../docs/adr/0011-offline-first-with-local-database-and-change-queue.md).

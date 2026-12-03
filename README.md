@@ -1,49 +1,49 @@
 # Muni
 
-Muni er en enkel app for delte lister, laget som en progressiv webapp (PWA) for mobil. Den er et enklere alternativ til Microsoft To Do, uten koblinger til Microsoft 365.
+Muni is a simple app for shared lists, built as a progressive web app (PWA) for mobile. It is a simpler alternative to Microsoft To Do, with no ties to Microsoft 365.
 
-Navnet kommer fra Munin («minne»), en av Odins to ravner.
+The name comes from Munin ("memory"), one of Odin's two ravens.
 
-> Status: Planlegging. Koden er ikke skrevet ennå.
+> Status: Planning. No code has been written yet.
 
-## Hovedfunksjoner
+## Main features
 
-- Lister og oppgaver med forfallsdato, påminnelser og stjernemerking
-- Deling av lister med familie og venner, med sanntidsoppdatering
-- Min dag: en personlig dagsliste på tvers av lister
-- Virker uten nett, og legges på startskjermen på Android og iPhone
-- Innlogging med Microsoft-konto (og Google)
+- Lists and tasks with due dates, reminders and stars
+- Sharing lists with family and friends, with real-time updates
+- My Day: a personal daily list across lists
+- Works offline, and can be added to the home screen on Android and iPhone
+- Sign-in with a Microsoft account (and Google)
 
-## Teknologi
+## Technology
 
-| Del | Valg |
+| Part | Choice |
 | --- | --- |
-| Webapp | React, Vite, React Aria, dnd-kit, Dexie, vite-plugin-pwa |
-| Server | TypeScript på Node.js, Hono eller Fastify, Drizzle ORM, Better Auth, web-push |
-| Database | SQLite, kopiert fortløpende til Azure Blob Storage med Litestream |
-| Hosting | Azure Container Apps (én container, skalerer ned til null) |
-| Overvåking | OpenTelemetry og Application Insights |
+| Web app | React, Vite, React Aria, dnd-kit, Dexie, vite-plugin-pwa |
+| Server | TypeScript on Node.js, Hono or Fastify, Drizzle ORM, Better Auth, web-push |
+| Database | SQLite, continuously replicated to Azure Blob Storage with Litestream |
+| Hosting | Azure Container Apps (one container, scales to zero) |
+| Monitoring | OpenTelemetry and Application Insights |
 
-Begrunnelsene står i [arkitekturbeslutningene](docs/adr/README.md).
+The reasons are given in the [architecture decision records](docs/adr/README.md).
 
-## Struktur
+## Structure
 
 ```
 apps/
-  web/        Webappen (PWA)
-  server/     API, innlogging, sanntid og push
+  web/        The web app (PWA)
+  server/     API, sign-in, real-time updates and push
 packages/
-  shared/     Felles typer og valideringsskjemaer
-infra/        Azure-oppsett som kode
+  shared/     Shared types and validation schemas
+infra/        Azure setup as code
 docs/
-  adr/        Arkitekturbeslutninger
+  adr/        Architecture decision records
 ```
 
-## Dokumentasjon
+## Documentation
 
-- [Arkitekturbeslutninger (ADR)](docs/adr/README.md)
-- [Kravspesifikasjon](docs/kravspesifikasjon.md)
+- [Architecture decision records (ADR)](docs/adr/README.md)
+- [Guidelines for coding agents](AGENTS.md)
 
-## Lisens
+## License
 
 [MIT](LICENSE)

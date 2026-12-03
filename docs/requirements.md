@@ -120,12 +120,12 @@ Sharing happens through an invitation link or an email address, and all changes 
 | --- | --- | --- |
 | SH-01 | The owner can share a list by creating an invitation link and sending it through the phone's share menu (SMS, Messenger, email and so on). | Must |
 | SH-02 | Whoever opens the link must sign in or create an account before getting access. | Must |
-| SH-03 | An invitation link expires after 7 days and can be revoked by the owner. | Must |
+| SH-03 | An invitation link can be used once. It stops working when someone has used it to join the list, after 7 days, or when the owner revokes it. To invite several people, the owner creates one link per person. | Must |
 | SH-04 | Everyone who is invited gets the role Editor. | Must |
 | SH-05 | The list shows who the members are, with name and profile picture or initials. | Must |
-| SH-06 | The owner can remove members. A removed member loses access immediately. | Must |
+| SH-06 | The owner can remove members. The server denies a removed member access immediately, and the list is deleted from the member's device at the next sync. Changes the member made offline after being removed are rejected. | Must |
 | SH-07 | A member can leave a shared list. | Must |
-| SH-08 | The owner can invite an existing user directly by email address. | Should |
+| SH-08 | The owner can add an existing user directly by email address. The user becomes a member at once, without accepting first, and gets a push notification (NO-02). No email is sent. A user who does not want to be on the list can leave it (SH-07). | Should |
 | SH-09 | A list can have at most 50 members. | Should |
 | SH-10 | The owner can invite with a QR code (useful when standing next to each other). | Could |
 

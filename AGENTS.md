@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidelines for coding agents working in this repo. Read [README.md](README.md) for what Muni is and how the repo is laid out.
+Guidelines for coding agents working in this repo. Read [README.md](README.md) for what Muni is and how the repo is laid out, and [docs/requirements.md](docs/requirements.md) for what the app must do. Refer to requirements by their ID (for example `MD-05`).
 
 ## Project status
 

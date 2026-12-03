@@ -42,6 +42,7 @@ docs/
 ## Documentation
 
 - [Architecture decision records (ADR)](docs/adr/README.md)
+- [Requirements](docs/requirements.md)
 - [Guidelines for coding agents](AGENTS.md)
 
 ## License

@@ -119,7 +119,7 @@ Sharing happens through an invitation link or an email address, and all changes 
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | SH-01 | The owner can share a list by creating an invitation link and sending it through the phone's share menu (SMS, Messenger, email and so on). | Must |
-| SH-02 | Whoever opens the link must sign in or create an account before getting access. | Must |
+| SH-02 | Whoever opens the link must sign in or create an account before getting access. When the setting in AC-13 is on, the link cannot be used to create an account: only people who already have an account can use it. | Must |
 | SH-03 | An invitation link can be used once. It stops working when someone has used it to join the list, after 7 days, or when the owner revokes it. To invite several people, the owner creates one link per person. | Must |
 | SH-04 | Everyone who is invited gets the role Editor. | Must |
 | SH-05 | The list shows who the members are, with name and profile picture or initials. | Must |
@@ -171,7 +171,7 @@ Notifications should be few and useful, and sign-in should not require a separat
 | AC-10 | A new account is created only if the person arrives through a valid invitation link, or has an email address on the allowlist. Others are told that they need an invitation, and no account is created. | Must |
 | AC-11 | The administrator is set by email address in an environment variable when the server is installed, and can always sign in. | Must |
 | AC-12 | The allowlist is an environment variable with email addresses and can be changed without a code change. | Must |
-| AC-13 | A setting makes it so that only the administrator can invite new people to the app. Owners can then only share lists with users who already have an account. | Should |
+| AC-13 | A setting makes it so that only the administrator can invite new people to the app. Owners can then only share lists with users who already have an account, and invitation links to lists do not create accounts (SH-02). This setting takes precedence over the sharing requirements, so the administrator controls the total number of users. | Should |
 | AC-14 | The administrator can block a user, so that the user can no longer sign in. The user's lists and data are not deleted. | Should |
 
 ### 6.3 Administration

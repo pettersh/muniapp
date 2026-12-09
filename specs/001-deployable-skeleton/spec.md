@@ -186,7 +186,7 @@ The operator can follow what the app does through structured logs and traces in 
 **App**
 
 - **FR-019**: One packaged image MUST contain both the web app and the server (OS-05), and MUST run in the cloud, on another provider or locally without code changes (OS-04, HO-08).
-- **FR-020**: The app MUST show a placeholder page that names the app and the running version, in Norwegian (Bokmål) or English according to the browser's language (NF-18), and that meets WCAG 2.1 AA (NF-15, NF-16).
+- **FR-020**: The app MUST show a placeholder page that names the app and the running version, in Norwegian (Bokmål) or English according to the browser's language (NF-18), and that meets WCAG 2.1 AA (NF-15, NF-16). The page has no interactive controls. Screen readers (VoiceOver, TalkBack) read its heading, text and version in order, in the language set in the page's `lang` attribute, and the text follows the system text size.
 - **FR-021**: The app MUST have a health check at `/health` that reports healthy only when the database has been restored and can be written to, and the platform MUST use it to decide when the app is ready (OB-06).
 
 **Observability and cost**
@@ -214,7 +214,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **SC-003**: 100% of changes that fail to build or fail a test are stopped before they reach any installation, and the previous version keeps serving.
 - **SC-004**: After a sleep, restart or deployment, 100% of data written more than 10 seconds before the stop is present.
 - **SC-005**: After a period with no use, the first visitor sees the placeholder page within 10 seconds.
-- **SC-006**: A deployment interrupts service for at most 30 seconds.
+- **SC-006**: A deployment interrupts service for typically under 30 seconds, and never more than 60 seconds.
 - **SC-007**: The operator can restore the database to a chosen point in the last 30 days in under 30 minutes, following the deployment guide.
 - **SC-008**: A developer can go from a fresh clone to the app running locally in under 15 minutes.
 - **SC-009**: A scan of the repository, the deployment logs and the app's logs finds zero secrets and zero personal data.
@@ -224,6 +224,7 @@ The operator can follow what the app does through structured logs and traces in 
 ## Assumptions
 
 - The hosting, database, backup, monitoring and deployment choices are already made in ADR-002, ADR-003, ADR-004, ADR-014 and ADR-019. This spec does not reopen them.
+- The placeholder page does not work offline. It has no user features to use offline, and the service worker comes with lists and tasks in feature 3 (PWA-02). This is the reason constitution principle III requires the spec to state.
 - The placeholder page may be public. It shows no data, and sign-in comes in feature 2.
 - A short pause in service during a deployment (SC-006) is acceptable, as ADR-002 already accepts that the server is gone for a few seconds during updates. Avoiding two writers to the database takes precedence over zero-downtime deployment.
 - "At most the last 10 seconds" is how this spec makes "a few seconds" in HO-03 measurable.

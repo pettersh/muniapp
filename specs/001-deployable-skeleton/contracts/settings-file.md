@@ -4,7 +4,7 @@ A JSON file with the installation-specific values for the [deploy command](deplo
 
 - `.gitignore` ignores `infra/settings*.json`, except `infra/settings.example.json`.
 - Operators may keep the file anywhere outside the repository.
-- For the main installation, the pipeline writes the file from the GitHub environment variable `INSTALLATION_SETTINGS`.
+- For the main installation, the pipeline writes the file from the GitHub environment variable `INSTALLATION_SETTINGS` (ADR-019). Workflow logs in a public repo are public, so the pipeline first masks the value of `alertEmail` with `::add-mask::`, before any step can print it.
 
 ## Format
 

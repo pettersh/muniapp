@@ -49,7 +49,7 @@ active ──holder shuts down normally──▶ released, lease ended
 
 ## InstallationSettings (settings file, outside the repository)
 
-The installation-specific values for the deploy command (FR-007c). The format is in [contracts/settings-file.md](contracts/settings-file.md). For the main installation it is written by the pipeline from the GitHub environment variable `INSTALLATION_SETTINGS`. For other installations it is a file the operator keeps outside the tracked files.
+The installation-specific values for the deploy command (FR-007c). The format is in [contracts/settings-file.md](contracts/settings-file.md). For the main installation it is written by the pipeline from the GitHub environment variable `INSTALLATION_SETTINGS`, after the pipeline has masked `alertEmail` in the logs. For other installations it is a file the operator keeps outside the tracked files.
 
 | Field | Rules |
 | --- | --- |
@@ -77,4 +77,4 @@ A release exists only if the deployment to the main installation succeeded and `
 
 ## DeployedVersion
 
-What runs in an installation: the Container App's active revision, with `APP_VERSION` set to the version that was deployed. Earlier revisions are kept by Container Apps for rollback (FR-010).
+What runs in an installation: the Container App's active revision, with `APP_VERSION` set to the version that was deployed. Rolling back means redeploying the earlier version with the deploy command, which needs no build (FR-010).

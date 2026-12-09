@@ -75,7 +75,7 @@ You can skip releases and go straight to the newest one. Your data is kept.
 
 ## Roll back and restore
 
-- **Roll back the app:** activate an earlier revision of the Container App. Do not deploy an older release than the one that last ran, unless its release notes say it is safe, because the data may already have been changed by the newer version.
+- **Roll back the app:** check out the earlier release and run the deploy command with it and `--allow-older`. No build is needed. Only do this if the release notes of the newer releases say it is safe: the newer version may already have changed the database, and older code may not work with it.
 - **Restore data:** restore the database from Litestream, which keeps 30 days of history (NF-20).
 
 ## The project's main installation

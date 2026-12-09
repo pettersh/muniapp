@@ -40,23 +40,21 @@ pnpm lint && pnpm build && pnpm test
 ## Q3. Same image locally, with backup (Story 4, Story 3)
 
 ```sh
-docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0
-docker build -t muni:local --build-arg APP_VERSION=local .
-docker run --rm -p 8080:8080 --env-file .env.docker muni:local   # BACKUP_MODE=azure, AZURE_STORAGE_ENDPOINT=Azurite
+docker compose up --build        # the app with BACKUP_MODE=azure, and Azurite
 ```
 
 **Expected**:
 
 - `/health` is `200`, and the page and the API are served from the same container (OS-05).
-- Stop the container and start it again: `/health` is `200`, and the database has two start records.
-- Stop Azurite and start the container again: it exits with an error and does not start (FR-015).
+- `docker compose restart app`: `/health` is `200` again, and the database has two start records.
+- `docker compose stop azurite && docker compose restart app`: the app exits with an error and does not start (FR-015).
 
 ## Q4. Handover without two writers (Story 3, scenario 5)
 
 Run the integration test, which starts two server instances against Azurite in sequence, the second while the first is still running:
 
 ```sh
-pnpm --filter server test:integration -- writer-lease
+pnpm --filter @muni/server test:integration -- writer-lease
 ```
 
 **Expected**:
@@ -90,13 +88,14 @@ Then add the printed DNS records, set `customDomain`, and run the same command a
    - a release `muniapp-YYYY-MM-DD_HHmm` appears, with notes, and its image tag exists.
 2. Push a commit with a failing test. **Expected**: `deploy` and `release` are skipped, and the version shown is unchanged.
 3. Push two commits within a minute. **Expected**: the newest one ends up deployed.
+4. Roll back by running the deploy command with the previous `sha-<commit>` from a checkout of that commit. **Expected**: the previous version serves again within 5 minutes, with no build.
 
 ## Q7. Data survives, and the cold start is fast (Story 3, SC-004, SC-005, SC-006)
 
 1. Note the number of start records (through the logs or a restore).
 2. Leave the app unused until it scales to zero, more than 5 minutes.
 3. Open the page and time it: **Expected**: under 10 seconds.
-4. Deploy a new version while a script calls `/health` every second. **Expected**: at most 30 seconds without a `200`, and every earlier start record is still there.
+4. Deploy a new version while a script calls `/health` every second. **Expected**: typically under 30 seconds without a `200`, never more than 60, and every earlier start record is still there.
 
 ## Q8. Point-in-time restore (Story 3, SC-007)
 

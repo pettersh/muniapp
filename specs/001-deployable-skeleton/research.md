@@ -127,7 +127,7 @@ Feature 1 needs no secrets: Litestream and the app use the managed identity, and
 | --- | --- | --- |
 | `ci` | on every push and pull request | install, lint, build, test, Bicep build and lint, shellcheck, and integration tests with Azurite |
 | `image` | after `ci`, on push to `main` | builds and pushes `sha-<commit>` |
-| `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, writes the settings file from the variable `INSTALLATION_SETTINGS`, and runs the deploy command |
+| `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, masks `alertEmail` in the logs, writes the settings file from the variable `INSTALLATION_SETTINGS`, and runs the deploy command |
 | `release` | after `deploy` succeeds | computes the version, tags the image and the commit, and publishes the release |
 
 Deploys use a `concurrency` group without cancelling, so only the newest pending run deploys after the current one. A copy of the repo without the `production` environment skips `deploy` and `release`.

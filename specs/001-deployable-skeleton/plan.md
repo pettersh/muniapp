@@ -33,7 +33,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 
 **Project Type**: Web service with a static single-page app, in a pnpm monorepo
 
-**Performance Goals**: first page after scale to zero within 10 s (SC-005); a deployment interrupts writes for at most 30 s (SC-006); push to live within 15 min (SC-002)
+**Performance Goals**: first page after scale to zero within 10 s (SC-005); a deployment interrupts service for typically under 30 s and never more than 60 s (SC-006); push to live within 15 min (SC-002)
 
 **Constraints**:
 
@@ -104,7 +104,7 @@ apps/
 │   │   │   └── litestream.ts     # restore and replicate as child processes
 │   │   └── health.ts             # restored + writable + lease held
 │   ├── drizzle/                  # generated migrations
-│   ├── litestream.yml
+│   ├── litestream.yml.template
 │   ├── tests/
 │   │   ├── unit/
 │   │   └── integration/          # against Azurite: handover, restore, unreachable backup
@@ -127,10 +127,17 @@ infra/
 ├── main.bicep                    # resource group scope
 ├── modules/                      # monitoring, storage, identity, key-vault, container-app, budget
 ├── deploy.sh                     # the one deploy command
+├── restore.sh                    # point-in-time restore
+├── lib/settings.sh               # settings file validation
+├── tests/                        # bats tests for settings and deploy arguments
 ├── settings.example.json
 └── README.md
+scripts/
+├── release/                      # next-version.sh, release-notes.sh
+└── tests/                        # bats tests for the release scripts
 .github/workflows/main.yml        # ci → image → deploy → release
 Dockerfile                        # multi-stage: build web + server, add Litestream
+compose.yaml                      # app + Azurite for local testing
 .dockerignore
 .env.example                      # updated
 docs/deployment.md                # filled in with real commands

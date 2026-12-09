@@ -29,7 +29,7 @@ The command checks the following, and on any failure stops with a clear message 
    - for `sha-<commit>`, `git rev-parse HEAD` equals the commit.
 4. `infra/` has no local changes.
 5. The image `<image>:<version>` exists in the registry.
-6. **Not older than what runs:** if the installation already runs a release, and the requested version is an older release, the command stops, unless `--allow-older` is given. The guide warns against using it.
+6. **Not older than what runs:** if the installation already runs a release, and the requested version is an older release, the command stops, unless `--allow-older` is given. The guide warns against using it. Versions of the form `sha-<commit>` cannot be ordered, so they are never refused; the guide warns that rolling back to code older than the database's migrations is unsafe.
 
 ## What it does
 

@@ -17,7 +17,7 @@ The MVP contains all Must requirements. Each one belongs to exactly one feature 
 
 | No. | Feature | Must requirements | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | [001-deployable-skeleton](../specs/001-deployable-skeleton/spec.md) | Specified |
+| 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | [001-deployable-skeleton](../specs/001-deployable-skeleton/spec.md) | Planned |
 | 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | | Not started |
 | 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
 | 4 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05 | | Not started |
@@ -41,6 +41,7 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 | 1 | Can Litestream reach Blob Storage with the Container App's managed identity, or does it need the storage account key in Key Vault? |
 | 1 | On the first deployment, Key Vault is created before its secrets exist, and the domain must be verified before its certificate can be bound. What is the exact order of steps? |
 | 1 | Are database migrations run when the server starts, after Litestream has restored the database? |
+| 2 | Sign-in adds the first Key Vault secrets, and a revision that references a missing secret fails to start. How does the deploy command check that the secrets exist first? (feature 1 research R8) |
 | 2 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
 | 3 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |
 | 3 | UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? |

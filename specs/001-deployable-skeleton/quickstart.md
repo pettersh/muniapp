@@ -1,0 +1,128 @@
+# Quickstart: proving the deployable skeleton works
+
+Validation scenarios for [spec.md](spec.md). Each one names the user story and success criteria it proves. Commands are given as they will be once feature 1 is built; exact details follow the [contracts](contracts/).
+
+## Prerequisites
+
+- Node.js 24 and pnpm (`corepack enable`)
+- Docker, for Azurite and for building the image
+- For the Azure scenarios: `az` with Bicep, `jq`, an Azure subscription, and a resource group in an EU/EEA region
+- For the domain scenario: a hostname you can add DNS records for
+
+## Q1. Local development (Story 4, SC-008)
+
+```sh
+git clone <repo> && cd muniapp
+corepack enable && pnpm install
+cp .env.example .env
+pnpm dev
+```
+
+**Expected**:
+
+- `http://localhost:5173` shows the placeholder page, in Bokmål if the browser prefers Norwegian, otherwise English.
+- `http://localhost:8080/health` returns `200` with `"status": "ok"` and `BACKUP_MODE=none`.
+- The steps take under 15 minutes from a fresh clone.
+
+## Q2. Checks pass (Story 2, SC-003)
+
+```sh
+pnpm lint && pnpm build && pnpm test
+```
+
+**Expected**: all pass. The tests include:
+
+- the Zod schemas for `/health` and `/api/version`
+- the same translation keys in `nb.json` and `en.json`
+- axe finding no WCAG 2.1 AA violations on the page, in light and dark mode
+- the writer lease handover against Azurite
+
+## Q3. Same image locally, with backup (Story 4, Story 3)
+
+```sh
+docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0
+docker build -t muni:local --build-arg APP_VERSION=local .
+docker run --rm -p 8080:8080 --env-file .env.docker muni:local   # BACKUP_MODE=azure, AZURE_STORAGE_ENDPOINT=Azurite
+```
+
+**Expected**:
+
+- `/health` is `200`, and the page and the API are served from the same container (OS-05).
+- Stop the container and start it again: `/health` is `200`, and the database has two start records.
+- Stop Azurite and start the container again: it exits with an error and does not start (FR-015).
+
+## Q4. Handover without two writers (Story 3, scenario 5)
+
+Run the integration test, which starts two server instances against Azurite in sequence, the second while the first is still running:
+
+```sh
+pnpm --filter server test:integration -- writer-lease
+```
+
+**Expected**:
+
+- The first instance becomes `drained` before the second restores.
+- The second has every row the first wrote before the takeover.
+- At no point do both instances report `writerLease: true`.
+
+## Q5. First installation in Azure (Story 1, SC-001)
+
+```sh
+cp infra/settings.example.json ~/muni-test.settings.json    # fill in the values, leave customDomain empty
+az login --tenant <tenant-id>
+git checkout <latest release>
+infra/deploy.sh --settings ~/muni-test.settings.json --version <latest release>
+```
+
+**Expected**:
+
+- Exit code 0.
+- The printed address shows the page with the release version, over HTTPS.
+- Every resource in the resource group is in the chosen region.
+- `git status` shows no changes (SC-011).
+
+Then add the printed DNS records, set `customDomain`, and run the same command again. **Expected**: the page answers on the domain with a valid certificate (HO-09).
+
+## Q6. Push to main is deployed and released (Story 2, SC-002, SC-003)
+
+1. Push a commit to `main`. **Expected**:
+   - within 15 minutes the main installation shows `sha-<commit>`;
+   - a release `muniapp-YYYY-MM-DD_HHmm` appears, with notes, and its image tag exists.
+2. Push a commit with a failing test. **Expected**: `deploy` and `release` are skipped, and the version shown is unchanged.
+3. Push two commits within a minute. **Expected**: the newest one ends up deployed.
+
+## Q7. Data survives, and the cold start is fast (Story 3, SC-004, SC-005, SC-006)
+
+1. Note the number of start records (through the logs or a restore).
+2. Leave the app unused until it scales to zero, more than 5 minutes.
+3. Open the page and time it: **Expected**: under 10 seconds.
+4. Deploy a new version while a script calls `/health` every second. **Expected**: at most 30 seconds without a `200`, and every earlier start record is still there.
+
+## Q8. Point-in-time restore (Story 3, SC-007)
+
+Follow the restore steps in [docs/deployment.md](../../docs/deployment.md) to a time between two start records.
+
+**Expected**:
+
+- Only the records from before that time are present.
+- It takes under 30 minutes.
+
+## Q9. Other operators and updates (Story 1, scenarios 5–7, SC-011)
+
+From a second clone, with a second settings file and resource group:
+
+1. Deploy an older release.
+2. Check out the newest release and deploy again.
+
+**Expected**:
+
+- Both deploys work, and the start records from the first are kept.
+- `git status` is clean.
+- Deploying the older release again stops with exit code 1, unless `--allow-older` is given.
+
+## Q10. Logs, privacy and cost (Story 5, SC-009, SC-010)
+
+1. Call the app a few times, then query Application Insights. **Expected**: each request's log lines share one `x-correlation-id`, and contain no IP addresses, email addresses or secrets.
+2. Check the Log Analytics workspace. **Expected**: daily cap 0.1 GB, retention 30 days.
+3. Check the budget on the resource group. **Expected**: the amount and recipient from the settings file.
+4. Run a secret scan (for example gitleaks) over the repository and the workflow logs. **Expected**: no findings.

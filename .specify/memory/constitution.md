@@ -1,7 +1,7 @@
 <!--
 Sync Impact Report
-- Version change: 1.2.0 → 1.2.1
-- Modified sections: Technology Constraints (Deployment row follows ADR-019, which supersedes ADR-018)
+- Version change: 1.2.1 → 1.3.0
+- Modified principles: VII. Simple and Cheap to Run (single writer through the writer lease, ADR-020)
 - Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
 - Follow-up TODOs: none
 -->
@@ -68,7 +68,9 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
 
 - The whole server is one container on Azure Container Apps that scales to zero, with at most one
   replica (ADR-002). It serves the web app, the API and real-time updates.
-- Data lives in SQLite, replicated to Blob Storage with Litestream (ADR-003, ADR-004). Reminders use
+- Data lives in SQLite, replicated to Blob Storage with Litestream (ADR-003, ADR-004). Only the instance
+  holding the writer lease writes the database or runs Litestream; all writes go through the server's
+  write path (ADR-020). Reminders use
   a scheduled job and web push, so the server can sleep until a reminder is due (ADR-005).
 - A plan MUST NOT add a new service, database, queue or always-on process. If a feature cannot be
   built within these limits, write a new ADR first.
@@ -115,4 +117,4 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   committed together with any ADR that caused them.
 - [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
 
-**Version**: 1.2.1 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09
+**Version**: 1.3.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09

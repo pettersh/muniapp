@@ -1,0 +1,168 @@
+# Research: Deployable skeleton
+
+Phase 0 for [plan.md](plan.md). Each section records a decision, why it was made, and what else was considered. Facts about Litestream and Azure were checked against the official documentation and source on 2026-12-09; sources are linked.
+
+## R1. Two copies of the app can run at once during a deployment
+
+**Finding**: In single revision mode, Container Apps keeps the old revision running until the new one is ready (passes its startup and readiness probes), and `maxReplicas` applies per revision. During a deployment, and sometimes during platform maintenance, two replicas run at the same time. There is no setting to stop the old revision first. The old replica gets SIGTERM only after the new one is ready, followed by SIGKILL after `terminationGracePeriodSeconds` (default 30). ([revisions](https://learn.microsoft.com/en-us/azure/container-apps/revisions#zero-downtime-deployment), [scale-app](https://learn.microsoft.com/en-us/azure/container-apps/scale-app), [lifecycle](https://learn.microsoft.com/en-us/azure/container-apps/application-lifecycle-management#shutdown))
+
+Litestream has no lock for Azure Blob Storage, and its documentation says that two processes replicating to the same path can make the backup impossible to restore. ([tips](https://litestream.io/tips/))
+
+**Decision**: The server holds a **writer lease**, an exclusive lease on a blob next to the backup, and only the lease holder may write to the database or run Litestream. A new instance takes over the lease from an old one in a handover:
+
+1. The new instance acquires the lease. If another instance holds it, the new one breaks it and takes it over, and records that a handover is in progress.
+2. The old instance fails its next lease renewal (it renews every 5 seconds). It immediately stops accepting writes, stops Litestream (which makes a final sync), marks the handover as complete, and stays alive but not ready until the platform stops it. It keeps serving reads.
+3. The new instance waits for the handover to be marked complete, at most 45 seconds (5 s renewal + 30 s Litestream shutdown sync + margin), and only then restores the database from the backup.
+4. If an instance loses its lease and nobody else holds it for 60 seconds (a network blip, not a takeover), its liveness check fails, so the platform restarts it and it starts cleanly.
+
+This keeps exactly one writer at any time, loses no committed writes in a handover, and cannot deadlock: the new instance never waits for the old one to be stopped by the platform, which only happens after the new one is ready.
+
+**Alternatives considered**:
+- *Deactivate the old revision before deploying*: an outage on every deployment, and it does not cover the extra replicas the platform may start during maintenance.
+- *Let the new instance wait until the old lease expires*: deadlock, since the old instance is stopped only after the new one is ready.
+- *Litestream's `s3lease` wrapper*: S3 only.
+- *Move the database off the container*: rejected in ADR-003 and ADR-004.
+
+## R2. Litestream version and authentication
+
+**Finding**: Latest stable is v0.5.20 (2026-12-08). Since v0.5.0, the Azure Blob client falls back to `DefaultAzureCredential` when no account key or SAS token is set, which covers managed identity. With a user-assigned identity, `AZURE_CLIENT_ID` must be set. The identity needs the role *Storage Blob Data Contributor*. ([releases](https://github.com/benbjohnson/litestream/releases), [Azure guide](https://litestream.io/guides/azure/))
+
+**Decision**: Pin Litestream v0.5.20 in the image, with its checksum. Authenticate with the Container App's user-assigned managed identity. The storage account disables shared key access, so there is no storage key anywhere. This answers the roadmap's first question for feature 1.
+
+**Alternatives considered**: An account key in Key Vault: a secret to rotate, for no gain.
+
+## R3. Restore on start, and an unreachable backup
+
+**Finding**: `litestream restore -if-replica-exists` exits 0 only when the storage can be listed and holds no backup. A network or permission error, or a missing container, exits non-zero. ([restore](https://litestream.io/reference/restore/), source `cmd/litestream/restore.go`)
+
+**Decision**: On start, after taking the writer lease, the server runs `litestream restore -if-replica-exists`. A non-zero exit stops the start (FR-015). The storage container is created by the template, so a brand-new installation lists it as empty and starts with an empty database, while an existing installation that cannot reach its backup does not start.
+
+## R4. History and point-in-time restore
+
+**Finding**: In v0.5, retention is global: `snapshot.retention`. Default is 24 h. `restore -timestamp` restores to the last file boundary before the given time. ([config](https://litestream.io/reference/config/))
+
+**Decision**: `snapshot.interval: 24h`, `snapshot.retention: 720h` (30 days, NF-20). `sync-interval` stays at the default 1 s, well within the 10 seconds of FR-013. The guide documents a point-in-time restore with `-timestamp`.
+
+## R5. Litestream as a child process
+
+**Finding**: `litestream replicate`, on SIGTERM or SIGINT, makes a final sync before it exits, capped by `shutdown-timeout` (30 s). ([source](https://github.com/benbjohnson/litestream) `cmd/litestream/replicate.go`)
+
+**Decision**: The server starts `litestream replicate` as its own child process, rather than running under `litestream replicate -exec`. The server must be able to stop Litestream when it loses the writer lease, without stopping itself. `terminationGracePeriodSeconds` is set to 60, so a normal shutdown has time for the final sync.
+
+## R6. When database migrations run
+
+**Decision**: On start, after the restore and before Litestream starts replicating and before the app reports ready. Only the lease holder migrates, so migrations never run twice at once. This answers the roadmap's third question for feature 1.
+
+## R7. First-time setup order and the custom domain
+
+**Finding**: A managed certificate can only be created for a hostname that is already added to the app, so the proven route is two passes: add the domain with binding disabled and create the certificate, then bind it. `bindingType: Auto` may allow a single pass, but it is not documented on Microsoft Learn. DNS needs a `TXT` record `asuid.<name>` with the environment's verification ID, and a `CNAME` to the app's address. ([custom domains](https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-managed-certificates))
+
+**Decision**: The deploy command does both passes itself when a domain is set and its certificate does not exist yet, so the operator still runs one command. Order of first-time setup:
+
+1. Run the deploy command without a domain. It prints the app's default address and the domain verification ID.
+2. Add the DNS records.
+3. Add the domain to the settings file and run the deploy command again.
+
+Feature 1 needs no secrets: Litestream and the app use the managed identity, and the monitoring connection string comes from the template. Key Vault is created empty, ready for feature 2. The first deployment therefore has no chicken-and-egg problem with secrets. This answers the roadmap's second question for feature 1.
+
+## R8. Key Vault references
+
+**Finding**: A Container App that references a Key Vault secret that does not exist fails to provision its revision. The identity needs *Key Vault Secrets User*. ([manage secrets](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets), [support post](https://azureossd.github.io/2024/08/27/Troubleshooting-general-secret-issues-on-Container-Apps))
+
+**Decision**: Feature 1 creates Key Vault (RBAC mode) and grants the app's identity *Key Vault Secrets User*, but references no secrets. Feature 2 must handle missing secrets before it adds references. This is noted in the roadmap.
+
+## R9. Server framework
+
+**Decision**: **Hono** on `@hono/node-server`. ADR-006 left the choice between Hono and Fastify to when work starts. Hono starts fast (which matters with scale to zero), has first-class TypeScript types, and Better Auth documents a Hono integration.
+
+**Alternatives considered**: Fastify: mature, with a larger plugin ecosystem, but heavier at startup, and its plugin model is not needed for a small API.
+
+## R10. Database driver and migrations
+
+**Decision**: `better-sqlite3` with Drizzle ORM and `drizzle-kit` migrations, kept as code in `apps/server/drizzle/`. `PRAGMA journal_mode=WAL` and `busy_timeout=5000`, as Litestream recommends.
+
+**Alternatives considered**: `node:sqlite`: built into Node.js, but Drizzle support is younger.
+
+## R11. Observability
+
+**Decision**:
+- **Traces and metrics**: the OpenTelemetry Node.js SDK with HTTP instrumentation. The exporter is chosen by configuration: the Azure Monitor exporter when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, otherwise none (OB-04).
+- **Logs**: `pino`, as structured JSON on stdout, sent to OpenTelemetry through the pino instrumentation.
+- **Correlation**: the correlation ID is the trace ID. It is added to every log line and returned in an `x-correlation-id` header (OB-01).
+- **No personal data**: request bodies, query strings and client IP addresses are never logged (OB-02).
+- **Limits**: Log Analytics has `dailyQuotaGb: 0.1` and `retentionInDays: 30` (OB-09).
+
+**Alternatives considered**: The Azure Monitor OpenTelemetry Distro: simpler, but ties the code to Azure, which goes against OB-04.
+
+## R12. Releases
+
+**Decision**:
+- **Version format**: `muniapp-YYYY-MM-DD_HHmm`, the UTC date and time of the release (for example `muniapp-2026-12-09_1432`), with `-2`, `-3` added in the rare case of two releases in the same minute. It is easy to read, always increases, sorts correctly as text, and is valid as both a git tag and an image tag. UTC avoids repeated or missing times when daylight saving time changes.
+- **Before a release**: an image is tagged `sha-<commit>` when built.
+- **On release**: the same image also gets the version tag, a git tag is made on the commit, and a GitHub release is published.
+- **Release notes**: list the commit subjects since the previous release. A commit that needs extra steps when updating carries a trailer `Upgrade-Note: <what to do>`, and these are shown first under *Before you update*.
+
+**Alternatives considered**:
+- *Semantic versioning*: needs a person to judge each change, which goes against automatic releases.
+- *`vYYYYMMDD.N`* (date and a daily counter): compact, but harder to read, and the counter says nothing about when in the day.
+- *Norwegian local time*: more familiar for the project owner, but repeats an hour each autumn and depends on where the reader is.
+- *Plain run numbers*: give no sense of age.
+
+## R13. Deploy command
+
+**Decision**:
+- **Form**: `infra/deploy.sh`, a Bash script that needs only `az` (with Bicep), `git` and `jq`. All three are available in Azure Cloud Shell, so operators on any OS can deploy from there.
+- **Inputs**: a settings file and a version.
+- **Matching checks**: it stops unless the checked-out commit matches the version (`git describe --exact-match --tags` for a release, `HEAD` for `sha-<commit>`), and unless `infra/` has no local changes.
+- **Deploying**: it deploys `infra/main.bicep` at resource group scope, does the second pass for the domain when needed (R7), then waits until `/health` reports healthy with the new version.
+- **Other options**: `--what-if` shows changes without making them.
+
+**Alternatives considered**: A Node.js CLI: operators would need Node.js and the repo's dependencies. A PowerShell version as well: two scripts to keep in step.
+
+## R14. Pipeline
+
+**Decision**: One workflow, `.github/workflows/main.yml`:
+
+| Job | Runs | What it does |
+| --- | --- | --- |
+| `ci` | on every push and pull request | install, lint, build, test, Bicep build and lint, shellcheck, and integration tests with Azurite |
+| `image` | after `ci`, on push to `main` | builds and pushes `sha-<commit>` |
+| `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, writes the settings file from the variable `INSTALLATION_SETTINGS`, and runs the deploy command |
+| `release` | after `deploy` succeeds | computes the version, tags the image and the commit, and publishes the release |
+
+Deploys use a `concurrency` group without cancelling, so only the newest pending run deploys after the current one. A copy of the repo without the `production` environment skips `deploy` and `release`.
+
+## R15. Encryption at rest (NF-10)
+
+**Finding**: Blob Storage is encrypted at rest with platform keys by default. The Container Apps security baseline states that customer content at rest is encrypted with platform keys by default. ([baseline](https://learn.microsoft.com/en-us/security/benchmark/azure/baselines/azure-container-apps-security-baseline))
+
+**Decision**: Rely on the platform encryption. The storage account also requires TLS 1.2, allows no public blob access, and disables shared key access.
+
+## R16. Cold start (SC-005)
+
+**Finding**: Cold start means pulling the image, provisioning, and starting. Microsoft publishes no typical times, and recommends small images and a registry close to the environment. ([cold start](https://learn.microsoft.com/en-us/azure/container-apps/cold-start))
+
+**Decision**:
+- Multi-stage build on `node:24-slim` with production dependencies only, aiming for under 200 MB.
+- The startup probe allows up to 60 seconds.
+- Cold start time is measured in the quickstart (Q7).
+- If 10 seconds is missed because of pulling from GitHub Container Registry, the fix is a registry in Azure, which is a new resource and needs an ADR first (constitution VII).
+
+## R17. Web app and languages
+
+**Decision**:
+- The placeholder page is React with Vite. It fetches the version from `/api/version`.
+- Translations use i18next with react-i18next. The translation files live in `packages/shared/src/i18n/{nb,en}.json`, so the server can use them later.
+- The language follows `navigator.languages`: `nb`, `nn` and `no` give Bokmål, anything else gives English.
+- A unit test checks that both languages have the same keys (constitution VIII).
+- Light and dark mode follow the system setting (NF-17).
+
+## R18. Tooling
+
+**Decision**:
+- **Node.js**: 24 LTS in the image and in CI. `engines` stays at `>=22`.
+- **Package manager**: pnpm through corepack.
+- **Tests**: Vitest everywhere, with `vitest-axe` for accessibility checks of the page.
+- **Lint and formatting**: ESLint (typescript-eslint, eslint-plugin-jsx-a11y) and Prettier.
+- **Shell and Bicep**: shellcheck for the deploy command, and `az bicep build` with the Bicep linter.
+- **Local integration tests**: Azurite in Docker. The developer's machine currently has neither pnpm nor Docker; the quickstart lists them as prerequisites.

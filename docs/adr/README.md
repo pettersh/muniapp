@@ -27,3 +27,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-017](0017-spec-driven-development-with-spec-kit.md) | Spec-driven development with GitHub Spec Kit | Accepted |
 | [ADR-018](0018-infrastructure-as-code-with-bicep-and-github-actions.md) | Infrastructure as code with Bicep, deployed by GitHub Actions | Superseded by ADR-019 |
 | [ADR-019](0019-one-deploy-command-and-automatic-releases.md) | Infrastructure as code with Bicep, one deploy command and automatic releases | Accepted |
+| [ADR-020](0020-single-writer-with-a-blob-lease.md) | Single writer with a blob lease | Accepted |

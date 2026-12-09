@@ -10,7 +10,7 @@
 
 **Covers**: OS-02, OS-04, OS-05, OS-08, HO-01, HO-02, HO-03, HO-05, HO-06, HO-07, HO-08, HO-09, HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md))
 
-**Relies on**: ADR-002, ADR-003, ADR-004, ADR-013, ADR-014, ADR-015, ADR-016, ADR-019
+**Relies on**: ADR-002, ADR-003, ADR-004, ADR-013, ADR-014, ADR-015, ADR-016, ADR-019, ADR-020
 
 ## Overview
 

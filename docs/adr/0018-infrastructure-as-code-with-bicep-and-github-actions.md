@@ -1,6 +1,6 @@
 # ADR-018: Infrastructure as code with Bicep, deployed by GitHub Actions
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-019
 - **Date:** 2026-12-09
 
 ## Context

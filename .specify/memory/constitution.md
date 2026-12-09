@@ -1,7 +1,7 @@
 <!--
 Sync Impact Report
-- Version change: 1.1.0 → 1.2.0
-- Modified sections: Technology Constraints (Bicep for hosting, new Deployment row, from ADR-018)
+- Version change: 1.2.0 → 1.2.1
+- Modified sections: Technology Constraints (Deployment row follows ADR-019, which supersedes ADR-018)
 - Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
 - Follow-up TODOs: none
 -->
@@ -90,8 +90,8 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
 | Web app | React, Vite (SPA), React Aria, dnd-kit, Dexie, vite-plugin-pwa | ADR-010 |
 | Server | TypeScript on Node.js LTS (22+), Hono or Fastify, Drizzle ORM, Better Auth, web-push | ADR-006, ADR-007 |
 | Database | SQLite with Litestream | ADR-003, ADR-004 |
-| Hosting | Azure Container Apps, infrastructure as code in Bicep in `infra/` | ADR-002, ADR-018 |
-| Deployment | GitHub Actions with OIDC to Azure, image in GitHub Container Registry, secrets in Key Vault | ADR-018 |
+| Hosting | Azure Container Apps, infrastructure as code in Bicep in `infra/` | ADR-002, ADR-019 |
+| Deployment | One deploy command for all installations; GitHub Actions with OIDC deploys the main installation and publishes releases; images in GitHub Container Registry; secrets in Key Vault | ADR-019 |
 | Monitoring | OpenTelemetry to Application Insights | ADR-014 |
 | Domain | muniapp.no | ADR-016 |
 | Repo | pnpm workspaces: `apps/web`, `apps/server`, `packages/shared` | ADR-013 |
@@ -115,4 +115,4 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   committed together with any ADR that caused them.
 - [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09
+**Version**: 1.2.1 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09

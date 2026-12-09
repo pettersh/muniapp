@@ -1,0 +1,13 @@
+# Secret scan configuration (SC-009). The default rules, and exceptions for values that are public.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public values: Azurite's published development key, and Azure built-in role IDs"
+regexes = [
+  # Azurite's development key, used only with the local storage emulator.
+  '''Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''',
+  # Built-in roles: Key Vault Secrets User, Storage Blob Data Contributor.
+  '''4633458b-17de-408a-b874-0445c86b69e6''',
+  '''ba92f5b4-2d11-453d-a403-e96b0029c9fe''',
+]

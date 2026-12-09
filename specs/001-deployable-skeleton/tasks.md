@@ -338,8 +338,8 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T073 [P] Add a secret scan with gitleaks (`gitleaks/gitleaks-action`) to the `ci` job in `.github/workflows/main.yml` (SC-009).
-- [ ] T074 [P] Update the READMEs with what each folder now contains and how to run it:
+- [X] T073 [P] Add a secret scan with gitleaks (`gitleaks/gitleaks-action`) to the `ci` job in `.github/workflows/main.yml` (SC-009).
+- [X] T074 [P] Update the READMEs with what each folder now contains and how to run it:
   - `infra/README.md`
   - `apps/server/README.md`
   - `apps/web/README.md`

@@ -1,6 +1,6 @@
 # Build, test, deploy and release (ADR-019, research R14).
 #
-#   ci      every push and pull request: lint, build, test, Bicep, shell scripts
+#   ci      every push and pull request: secret scan, lint, build, test, Bicep, shell scripts
 #   image   push to main: build the image and push it as sha-<commit>
 #   deploy  after image: deploy it to the main installation with infra/deploy.sh
 #   release after a healthy deploy: tag the image and the commit, publish the release notes
@@ -23,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # No secrets in the repository (SC-009). Configured in .gitleaks.toml.
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v7
         with:

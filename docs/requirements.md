@@ -285,7 +285,7 @@ All source code is public on GitHub, and the server must be able to run anywhere
 | OS-05 | The web app and the server are delivered together, so that one installation gives both app and server. | Must |
 | OS-06 | The solution uses only services and libraries that are open source or free for personal use. | Should |
 | OS-07 | The running cost for personal use is under NOK 100 per month. | Should |
-| OS-08 | GitHub Actions builds and tests the code automatically on every change. | Should |
+| OS-08 | GitHub Actions builds and tests the code automatically on every change, and deploys it on every push to `main` (ADR-018). | Must |
 | OS-09 | The repo has contribution guidelines (CONTRIBUTING) and a bug report template. | Could |
 
 Push notifications are sent with standard web push (VAPID keys), so neither an Apple Developer account nor Firebase is needed.
@@ -301,6 +301,8 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 | Backup | Litestream to Azure Blob Storage | Continuous copy of the database and restore on startup |
 | Reminders | Container Apps Job (scheduled) | Wakes the server when a reminder is due |
 | Container registry | GitHub Container Registry | Stores the container image, free for public repos |
+| Secrets | Azure Key Vault | Secrets and the administrator and allowlist settings, read by the container through a managed identity |
+| Deployment | GitHub Actions and Bicep | Builds, tests and deploys on every push to `main`, see [deployment.md](deployment.md) |
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
@@ -309,10 +311,11 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 | HO-03 | Changes are copied to Blob Storage within a few seconds. After a crash, only the last few seconds of changes can be lost. | Must |
 | HO-04 | When someone sets a reminder, the server stores the time of the next reminder in Blob Storage. A scheduled job checks this every 5 minutes and wakes the server only when a reminder is due. | Must |
 | HO-05 | All resources are in Norway East or another region in the EU/EEA. | Must |
-| HO-06 | The subscription has a budget alert at NOK 50 per month. | Must |
-| HO-07 | The Azure resources are described as code (Bicep or Terraform) in the repo, so that others can set up their own installation. | Should |
+| HO-06 | The installation's resource group has a budget alert at NOK 50 per month. | Must |
+| HO-07 | The Azure resources are described as code in Bicep in the repo, so that others can set up their own installation (ADR-018). | Must |
 | HO-08 | The same container can run on a VM, at another cloud provider or locally with Docker, without code changes. | Must |
 | HO-09 | The app uses its own domain (muniapp.no) with a free HTTPS certificate from Container Apps. All sign-in redirect URLs at Microsoft and Google use this domain. | Must |
+| HO-10 | Whoever sets up an installation chooses the Azure tenant, subscription and resource group. They are set per installation, outside the code, and the deploy identity has rights only on that resource group (ADR-018). | Must |
 
 With 4–20 users, Container Apps is expected to stay within the monthly free grant, so the cost is mainly Blob Storage (a few kroner). The setup can handle several hundred users, but the cost then rises because the container is awake more of the time. The drawbacks are a few seconds' wait the first time the app is used after a pause, and the server being gone for a few seconds when a new version is deployed.
 

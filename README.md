@@ -46,6 +46,7 @@ specs/        Feature specs, plans and tasks (Spec Kit)
 - [Architecture decision records (ADR)](docs/adr/README.md)
 - [Requirements](docs/requirements.md)
 - [Roadmap](docs/roadmap.md)
+- [Deployment](docs/deployment.md)
 - [Guidelines for coding agents](AGENTS.md)
 
 ## License

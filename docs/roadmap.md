@@ -17,15 +17,16 @@ The MVP contains all Must requirements. Each one belongs to exactly one feature 
 
 | No. | Feature | Must requirements | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | | Not started |
-| 2 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
-| 3 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05 | | Not started |
-| 4 | My Day | MD-01 to MD-06, MD-09 | | Not started |
-| 5 | Reminders and push notifications | NO-01, NO-02, PWA-06, HO-04 | | Not started |
-| 6 | Admin page | AD-02 to AD-05 | | Not started |
-| 7 | Install, hosting and operations | PWA-01, PWA-04, PWA-05, PWA-10 to PWA-12, NF-02, NF-10, NF-12, NF-20, OS-02, OS-04, OS-05, HO-01 to HO-03, HO-05, HO-06, HO-08, HO-09, OB-01, OB-03 to OB-09 | | Not started |
+| 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | | Not started |
+| 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | | Not started |
+| 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
+| 4 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05 | | Not started |
+| 5 | My Day | MD-01 to MD-06, MD-09 | | Not started |
+| 6 | Reminders and push notifications | NO-01, NO-02, PWA-06, HO-04 | | Not started |
+| 7 | Admin page | AD-02 to AD-05 | | Not started |
+| 8 | Install, monitoring and alerts | PWA-01, PWA-05, PWA-10 to PWA-12, NF-02, OB-03, OB-05, OB-07, OB-08 | | Not started |
 
-**Why this order:** each feature builds on the ones before it. Sign-in and the access layer come first, because every request depends on them. Feature 2 lays down the offline sync that sharing, My Day and reminders build on. AC-05 (deleting an account) sits in feature 3 because ownership must pass to another member. Parts of feature 7, such as the container and the health endpoint, may be needed earlier to deploy a test version; the plan for that feature then says what is already done.
+**Why this order:** each feature builds on the ones before it. Feature 1 is a minimal server that serves an empty web app and `/health`, built as a container and deployed to Azure by the Bicep template and the GitHub Actions workflow (ADR-018). From then on, every feature is deployed as it is built, and the steps in [deployment.md](deployment.md) are tested early. Sign-in and the access layer come next, because every request depends on them. Feature 3 lays down the offline sync that sharing, My Day and reminders build on. AC-05 (deleting an account) sits in feature 4 because ownership must pass to another member. Logging and OpenTelemetry (OB-01, OB-04) start in feature 1, while the error endpoint, metrics and alerts come in feature 8.
 
 ### Requirements that apply to every feature
 
@@ -37,16 +38,19 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 
 | Feature | Question |
 | --- | --- |
-| 1 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
-| 2 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |
-| 2 | UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? |
-| 2 | How are changes the server rejects shown to the user? Which text length limits apply to list names and task titles? (section 12) |
-| 3 | Does "the last change wins" (CO-02) apply to the whole task or to each field? (section 12) |
-| 4 | MD-05 clears My Day at local midnight. Which time zone applies when the user's devices are in different time zones? |
-| 5 | Reminder is not in the sync rules in section 10. How does a reminder set offline reach the server? |
-| 6 | AD-04 (block from the admin page) is Must, but AC-14 (blocking) is Should. Which priority applies? |
-| 6 | When a user is blocked, is ownership of their lists transferred, as when an account is deleted? (section 12) |
-| 7 | Is data in Litestream backups deleted when an account is deleted (AC-05, GDPR)? (section 12) |
+| 1 | Can Litestream reach Blob Storage with the Container App's managed identity, or does it need the storage account key in Key Vault? |
+| 1 | On the first deployment, Key Vault is created before its secrets exist, and the domain must be verified before its certificate can be bound. What is the exact order of steps? |
+| 1 | Are database migrations run when the server starts, after Litestream has restored the database? |
+| 2 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
+| 3 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |
+| 3 | UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? |
+| 3 | How are changes the server rejects shown to the user? Which text length limits apply to list names and task titles? (section 12) |
+| 4 | Does "the last change wins" (CO-02) apply to the whole task or to each field? (section 12) |
+| 5 | MD-05 clears My Day at local midnight. Which time zone applies when the user's devices are in different time zones? |
+| 6 | Reminder is not in the sync rules in section 10. How does a reminder set offline reach the server? |
+| 7 | AD-04 (block from the admin page) is Must, but AC-14 (blocking) is Should. Which priority applies? |
+| 7 | When a user is blocked, is ownership of their lists transferred, as when an account is deleted? (section 12) |
+| 8 | Is data in Litestream backups deleted when an account is deleted (AC-05, GDPR)? (section 12) |
 
 ## After the MVP
 

@@ -1,0 +1,6 @@
+{
+  "app.name": "Muni",
+  "placeholder.comingSoon": "Muni kommer snart. Her skal du kunne dele lister med dem du bor med.",
+  "placeholder.version": "Versjon {{version}}",
+  "placeholder.versionLoading": "Henter versjon …"
+}

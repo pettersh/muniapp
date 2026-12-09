@@ -7,3 +7,6 @@ apps/server/drizzle/
 apps/server/.bin/
 .specify/
 .claude/
+
+# Documentation is written by hand
+*.md

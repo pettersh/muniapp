@@ -20,5 +20,7 @@ In Azure, the Bicep template sets all of them. Locally, they come from `.env` (s
 | `OTEL_SERVICE_NAME` | no | `muni` | Service name in telemetry (default `muni`) |
 | `LOG_LEVEL` | no | `info` | pino log level |
 | `CONTAINER_APP_REVISION` | set by Container Apps | | Stored in the start record |
+| `WEB_DIST_PATH` | no | `/app/web` | The web app's build output (default `apps/web/dist`). Set in the image. |
+| `LITESTREAM_PATH` | no | `/usr/local/bin/litestream` | The Litestream binary (default `apps/server/.bin/litestream`). Set in the image. |
 
 **Removed from `.env.example`**: `LITESTREAM_AZURE_ACCOUNT_NAME`, `LITESTREAM_AZURE_ACCOUNT_KEY` and `LITESTREAM_AZURE_CONTAINER`, which are replaced by the `AZURE_STORAGE_*` variables. With a managed identity there is no key.

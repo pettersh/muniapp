@@ -75,41 +75,41 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T009 [P] Create the Zod schemas `versionResponse` (in `packages/shared/src/api/version.ts`) and `healthResponse` (in `packages/shared/src/api/health.ts`), following [contracts/http-api.md](contracts/http-api.md): `status` is one of `ok`, `starting`, `drained`, and the four boolean checks. Export both from `packages/shared/src/index.ts`.
-- [ ] T010 [P] Create the translation files `packages/shared/src/i18n/nb.json` and `packages/shared/src/i18n/en.json`, with the keys `app.name`, `placeholder.comingSoon` and `placeholder.version` (with a `{{version}}` placeholder). Export them with the supported language list from `packages/shared/src/i18n/index.ts`.
-- [ ] T011 [P] Write the tests for the shared package:
+- [X] T009 [P] Create the Zod schemas `versionResponse` (in `packages/shared/src/api/version.ts`) and `healthResponse` (in `packages/shared/src/api/health.ts`), following [contracts/http-api.md](contracts/http-api.md): `status` is one of `ok`, `starting`, `drained`, and the four boolean checks. Export both from `packages/shared/src/index.ts`.
+- [X] T010 [P] Create the translation files `packages/shared/src/i18n/nb.json` and `packages/shared/src/i18n/en.json`, with the keys `app.name`, `placeholder.comingSoon` and `placeholder.version` (with a `{{version}}` placeholder). Export them with the supported language list from `packages/shared/src/i18n/index.ts`.
+- [X] T011 [P] Write the tests for the shared package:
   - `packages/shared/tests/i18n.test.ts`: `nb` and `en` have exactly the same keys, and no value is empty (principle VIII)
   - `packages/shared/tests/api-schemas.test.ts`: valid and invalid examples from contracts/http-api.md
-- [ ] T012 [P] Implement `apps/server/src/config.ts`. It parses and validates every variable in [contracts/runtime-config.md](contracts/runtime-config.md) with Zod, applies the defaults, and requires `AZURE_STORAGE_ACCOUNT` when `BACKUP_MODE=azure`. On a missing or invalid variable it stops with a clear message that does not include any values. Add tests in `apps/server/tests/unit/config.test.ts`.
-- [ ] T013 [P] Implement `apps/server/src/logger.ts` with pino, writing JSON to stdout at the level `LOG_LEVEL`.
+- [X] T012 [P] Implement `apps/server/src/config.ts`. It parses and validates every variable in [contracts/runtime-config.md](contracts/runtime-config.md) with Zod, applies the defaults, and requires `AZURE_STORAGE_ACCOUNT` when `BACKUP_MODE=azure`. On a missing or invalid variable it stops with a clear message that does not include any values. Add tests in `apps/server/tests/unit/config.test.ts`.
+- [X] T013 [P] Implement `apps/server/src/logger.ts` with pino, writing JSON to stdout at the level `LOG_LEVEL`.
   - Redact the `authorization`, `cookie` and `set-cookie` headers.
   - The request log records only the method, the route pattern (not the raw URL or query string), the status and the duration. Never client IP addresses or request bodies (OB-02).
-- [ ] T014 Create the database schema. In `apps/server/src/db/schema.ts`, define the table `start_records`, following data-model.md `StartRecord.id`, `StartRecord.started_at`, `StartRecord.app_version` and `StartRecord.revision`. Add `apps/server/drizzle.config.ts`, then generate the first migration into `apps/server/drizzle/` with `pnpm --filter @muni/server db:generate`.
-- [ ] T015 Implement `apps/server/src/db/client.ts`, which opens better-sqlite3 at `DATABASE_PATH` (creating the folder if needed) with `journal_mode=WAL` and `busy_timeout=5000` ([research R10](research.md#r10-database-driver-and-migrations)). Implement `apps/server/src/db/migrate.ts`, which runs the Drizzle migrations.
-- [ ] T016 Implement `apps/server/src/db/write-gate.ts`, the single path for all database writes (ADR-020). It takes a function that reports whether this instance may write, and throws `WriteNotAllowedError` when it may not. With `BACKUP_MODE=none` it always allows writes. Add tests in `apps/server/tests/unit/write-gate.test.ts`.
-- [ ] T017 Implement `apps/server/src/db/start-records.ts`. `insertStartRecord(version, revision)` writes through the write gate. It sets data-model.md `StartRecord.id` with `crypto.randomUUID()` and `StartRecord.started_at` as UTC ISO 8601, and narrows `StartRecord.app_version` by rejecting an empty string. Add `listStartRecords()`, with tests in `apps/server/tests/unit/start-records.test.ts` against a temporary database file.
-- [ ] T018 Implement `apps/server/src/health.ts`. It holds the state (`starting`, `ok` or `drained`) and the checks `restored`, `writable`, `writerLease` and `replicating`. `writable` is tested with `BEGIN IMMEDIATE; ROLLBACK`. With `BACKUP_MODE=none`, `writerLease` and `replicating` are always true. It exposes `readiness()` and `liveness()` results that follow [contracts/http-api.md](contracts/http-api.md).
-- [ ] T019 Implement `apps/server/src/app.ts`, the Hono app:
+- [X] T014 Create the database schema. In `apps/server/src/db/schema.ts`, define the table `start_records`, following data-model.md `StartRecord.id`, `StartRecord.started_at`, `StartRecord.app_version` and `StartRecord.revision`. Add `apps/server/drizzle.config.ts`, then generate the first migration into `apps/server/drizzle/` with `pnpm --filter @muni/server db:generate`.
+- [X] T015 Implement `apps/server/src/db/client.ts`, which opens better-sqlite3 at `DATABASE_PATH` (creating the folder if needed) with `journal_mode=WAL` and `busy_timeout=5000` ([research R10](research.md#r10-database-driver-and-migrations)). Implement `apps/server/src/db/migrate.ts`, which runs the Drizzle migrations.
+- [X] T016 Implement `apps/server/src/db/write-gate.ts`, the single path for all database writes (ADR-020). It takes a function that reports whether this instance may write, and throws `WriteNotAllowedError` when it may not. With `BACKUP_MODE=none` it always allows writes. Add tests in `apps/server/tests/unit/write-gate.test.ts`.
+- [X] T017 Implement `apps/server/src/db/start-records.ts`. `insertStartRecord(version, revision)` writes through the write gate. It sets data-model.md `StartRecord.id` with `crypto.randomUUID()` and `StartRecord.started_at` as UTC ISO 8601, and narrows `StartRecord.app_version` by rejecting an empty string. Add `listStartRecords()`, with tests in `apps/server/tests/unit/start-records.test.ts` against a temporary database file.
+- [X] T018 Implement `apps/server/src/health.ts`. It holds the state (`starting`, `ok` or `drained`) and the checks `restored`, `writable`, `writerLease` and `replicating`. `writable` is tested with `BEGIN IMMEDIATE; ROLLBACK`. With `BACKUP_MODE=none`, `writerLease` and `replicating` are always true. It exposes `readiness()` and `liveness()` results that follow [contracts/http-api.md](contracts/http-api.md).
+- [X] T019 Implement `apps/server/src/app.ts`, the Hono app:
   - middleware that sets `x-correlation-id` on every response (a UUID for now; US5 replaces it with the trace ID)
   - `GET /api/version` and `GET /health`, with `?probe=live` for liveness
   - the web app's `dist` folder (path from config, default `../web/dist`) served as static files: `/assets/*` with immutable cache headers, `index.html` with `no-cache`, and an SPA fallback for paths without a file extension
-- [ ] T020 Write `apps/server/tests/unit/app.test.ts`:
+- [X] T020 Write `apps/server/tests/unit/app.test.ts`:
   - every response of `/api/version` and `/health` parses with the shared schemas from T009
   - `/health` returns `503` while starting
   - every response has `x-correlation-id`
-- [ ] T021 Implement `apps/server/src/main.ts` for `BACKUP_MODE=none`: load config → create logger → open the database → migrate → insert a start record → listen on `PORT` → set health to `ok`. On SIGTERM or SIGINT: set the state to `starting`, close the server, close the database, and exit 0.
-- [ ] T022 [P] Implement `apps/web/src/i18n.ts`: initialize i18next with the shared `nb` and `en` resources. `navigator.languages` values starting with `nb`, `nn` or `no` map to `nb`, everything else to `en`. Set `document.documentElement.lang` to the chosen language.
-- [ ] T023 [P] Implement the placeholder page in `apps/web/src/placeholder-page.tsx` and `apps/web/src/main.tsx`:
+- [X] T021 Implement `apps/server/src/main.ts` for `BACKUP_MODE=none`: load config → create logger → open the database → migrate → insert a start record → listen on `PORT` → set health to `ok`. On SIGTERM or SIGINT: set the state to `starting`, close the server, close the database, and exit 0.
+- [X] T022 [P] Implement `apps/web/src/i18n.ts`: initialize i18next with the shared `nb` and `en` resources. `navigator.languages` values starting with `nb`, `nn` or `no` map to `nb`, everything else to `en`. Set `document.documentElement.lang` to the chosen language.
+- [X] T023 [P] Implement the placeholder page in `apps/web/src/placeholder-page.tsx` and `apps/web/src/main.tsx`:
   - an `h1` with the app name, the coming-soon text, and the version
   - the version is fetched from `/api/version` and parsed with the shared `versionResponse` schema, with a translated fallback while loading
   - styles in `apps/web/src/styles.css` with `prefers-color-scheme` light and dark (NF-17), with contrast of at least 4.5:1 in both
   - text that follows the system text size (rem units, NF-15)
-- [ ] T024 [P] Write `apps/web/tests/placeholder-page.test.tsx`:
+- [X] T024 [P] Write `apps/web/tests/placeholder-page.test.tsx`:
   - the page renders in Bokmål and in English depending on the preferred language
   - `lang` is set
   - `vitest-axe` finds no violations
   - it shows the version from a mocked `/api/version`
-- [ ] T025 Create the `Dockerfile` (multi-stage) and `.dockerignore` at the repository root ([research R16](research.md#r16-cold-start-sc-005)):
+- [X] T025 Create the `Dockerfile` (multi-stage) and `.dockerignore` at the repository root ([research R16](research.md#r16-cold-start-sc-005)):
   - **Build stage** on `node:24-slim`: corepack, `pnpm install --frozen-lockfile`, then build shared, web and server.
   - **Runtime stage** on `node:24-slim`: production dependencies only (`pnpm deploy --prod`), the web `dist`, and the server `dist` with its `drizzle/` folder.
   - Create `/data` and give the non-root runtime user ownership of it, then run as that user. `EXPOSE 8080`, `CMD ["node", "dist/main.js"]`.

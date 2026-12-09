@@ -1,0 +1,21 @@
+# Only the sources the image is built from are sent to Docker.
+**/node_modules/
+**/dist/
+**/coverage/
+**/*.log*
+**/.env*
+**/.bin/
+**/tests/
+.git/
+.github/
+.specify/
+.claude/
+.vscode/
+data/
+docs/
+specs/
+infra/
+scripts/
+Dockerfile*
+.dockerignore
+compose.yaml

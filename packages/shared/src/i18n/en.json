@@ -1,0 +1,6 @@
+{
+  "app.name": "Muni",
+  "placeholder.comingSoon": "Muni is coming soon. Here you will share lists with the people you live with.",
+  "placeholder.version": "Version {{version}}",
+  "placeholder.versionLoading": "Loading version …"
+}

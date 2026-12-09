@@ -1,0 +1,72 @@
+/* Colours follow the system setting (NF-17). Every text colour has a contrast of at least 4.5:1
+   against the background in both modes; tests/contrast.test.ts checks it. Sizes are in rem, so
+   text follows the system text size (NF-15). */
+:root {
+  color-scheme: light dark;
+  --color-background: #ffffff;
+  --color-text: #1b1f24;
+  --color-muted: #57606a;
+  --color-accent: #0b5cad;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #121417;
+    --color-text: #e8eaed;
+    --color-muted: #a8b0b9;
+    --color-accent: #7fb6f0;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.placeholder {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.placeholder h1 {
+  margin: 0;
+  font-size: 2.5rem;
+  line-height: 1.2;
+  color: var(--color-accent);
+}
+
+.placeholder p {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.placeholder .version {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}

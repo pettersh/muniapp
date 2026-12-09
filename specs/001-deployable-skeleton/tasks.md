@@ -301,14 +301,14 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 **Independent Test**: [quickstart](quickstart.md) Q1 and Q3 on a fresh clone.
 
-- [ ] T064 [P] [US4] Make `pnpm dev` at the root run the server (`tsx watch`, with `BACKUP_MODE=none` from `.env`) and Vite together. Load `.env` with Node's `--env-file-if-exists` in the server's `dev` script. Check that `http://localhost:5173` shows the page, and that its API calls reach the server through the proxy.
-- [ ] T065 [US4] Update the *Local development* section of `docs/deployment.md`. Give the exact steps:
+- [X] T064 [P] [US4] Make `pnpm dev` at the root run the server (`tsx watch`, with `BACKUP_MODE=none` from `.env`) and Vite together. Load `.env` with Node's `--env-file-if-exists` in the server's `dev` script. Check that `http://localhost:5173` shows the page, and that its API calls reach the server through the proxy.
+- [X] T065 [US4] Update the *Local development* section of `docs/deployment.md`. Give the exact steps:
   - `corepack enable`, `pnpm install`, copy `.env`, `pnpm dev`
   - `docker compose up --build` to run the real image with Azurite (compose.yaml from T038)
   - port forwarding in VS Code to port 8080 for testing on a phone over HTTPS
   - how to run `pnpm test:integration`, which needs Docker
-- [ ] T066 [P] [US4] Add a short *Getting started* section to `README.md`, with links to the local development and deployment sections of `docs/deployment.md` (OS-02).
-- [ ] T067 [US4] Validate [quickstart](quickstart.md) Q1 from a fresh clone in a new folder, and time it against SC-008 (under 15 minutes).
+- [X] T066 [P] [US4] Add a short *Getting started* section to `README.md`, with links to the local development and deployment sections of `docs/deployment.md` (OS-02).
+- [X] T067 [US4] Validate [quickstart](quickstart.md) Q1 from a fresh clone in a new folder, and time it against SC-008 (under 15 minutes).
 
 **Checkpoint**: local development and the local container both work, and are documented.
 

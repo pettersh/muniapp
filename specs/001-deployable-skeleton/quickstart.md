@@ -125,3 +125,20 @@ From a second clone, with a second settings file and resource group:
 2. Check the Log Analytics workspace. **Expected**: daily cap 0.1 GB, retention 30 days.
 3. Check the budget on the resource group. **Expected**: the amount and recipient from the settings file.
 4. Run a secret scan (for example gitleaks) over the repository and the workflow logs. **Expected**: no findings.
+
+## Results
+
+Measured while implementing feature 1. Scenarios that need Azure are filled in when they are run.
+
+| Scenario | Date | Result |
+| --- | --- | --- |
+| Q1 local development (SC-008) | 2026-12-09 | Passed. From `git clone` to the page on <http://localhost:5173> and `/health` `200` in about 3 s, on WSL2 with Node.js 24, pnpm and Docker already installed, also with an empty pnpm store. Installing Node.js and Docker comes on top. Well under 15 minutes. |
+| Q2 checks | 2026-12-09 | Passed. `pnpm lint`, `pnpm build` and `pnpm test` pass: the shared schemas, translation keys, axe on the page in both languages, contrast of the colour tokens in light and dark mode. |
+| Q3 same image with Azurite | 2026-12-09 | Passed. `docker compose up --build` gives `/health` `200`; after `docker compose restart app` there are two start records; with Azurite stopped the app exits with code 1 after 8 s without listening (FR-015). |
+| Q4 handover | 2026-12-09 | Passed. `pnpm test:integration` starts two servers against Azurite: the first reports `drained` before the second restores, the second has the first's start record, and they never both report `writerLease: true`. |
+| Q5 first installation (SC-001) | | Not run yet (task T053). |
+| Q6 push to main (SC-002, SC-003) | | Not run yet (task T063). |
+| Q7 cold start and deployment pause (SC-004–SC-006) | | Not run yet (task T075). |
+| Q8 point-in-time restore (SC-007) | | Not run yet (task T075). Verified against Azurite in research R19. |
+| Q9 other operators (SC-011) | | Not run yet (task T075). |
+| Q10 logs, privacy and cost (SC-009, SC-010) | | Not run yet (tasks T072, T075). |

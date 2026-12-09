@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   protobufjs: false
   ssh2: false
+overrides:
+  # One copy of the API for the 2.x SDK line, which needs <1.10 (the Azure Monitor exporter is on it).
+  "@opentelemetry/api": "~1.9.1"

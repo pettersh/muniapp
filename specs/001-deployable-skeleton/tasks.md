@@ -320,10 +320,10 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 **Independent Test**: [quickstart](quickstart.md) Q10. The log cap and the budget are created in US1 (T041, T045); this story checks them.
 
-- [ ] T068 [US5] Implement `apps/server/src/telemetry.ts`: the OpenTelemetry `NodeSDK` with the HTTP and pino instrumentations. The exporter is chosen as in [research R11](research.md#r11-observability): Azure Monitor when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, otherwise none. Load it before the app with `node --import ./dist/telemetry.js dist/main.js`, in the `Dockerfile` `CMD` and the server's `start` script. Add the dependencies to `apps/server/package.json`.
-- [ ] T069 [US5] In `apps/server/src/app.ts`, take `x-correlation-id` from the active span's trace ID, falling back to a UUID when telemetry is off. Add it to the request's child logger as `correlation_id` (OB-01). Extend `apps/server/tests/unit/app.test.ts` to check that the header and the log field match.
-- [ ] T070 [P] [US5] Write `apps/server/tests/unit/logging-privacy.test.ts`. It sends a request with an email address in the query string, an `authorization` header and an `x-forwarded-for` IP, captures the log output, and checks that none of these values appear (OB-02, SC-009).
-- [ ] T071 [US5] In `infra/modules/container-app.bicep`:
+- [X] T068 [US5] Implement `apps/server/src/telemetry.ts`: the OpenTelemetry `NodeSDK` with the HTTP and pino instrumentations. The exporter is chosen as in [research R11](research.md#r11-observability): Azure Monitor when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set, OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, otherwise none. Load it before the app with `node --import ./dist/telemetry.js dist/main.js`, in the `Dockerfile` `CMD` and the server's `start` script. Add the dependencies to `apps/server/package.json`.
+- [X] T069 [US5] In `apps/server/src/app.ts`, take `x-correlation-id` from the active span's trace ID, falling back to a UUID when telemetry is off. Add it to the request's child logger as `correlation_id` (OB-01). Extend `apps/server/tests/unit/app.test.ts` to check that the header and the log field match.
+- [X] T070 [P] [US5] Write `apps/server/tests/unit/logging-privacy.test.ts`. It sends a request with an email address in the query string, an `authorization` header and an `x-forwarded-for` IP, captures the log output, and checks that none of these values appear (OB-02, SC-009).
+- [X] T071 [US5] In `infra/modules/container-app.bicep`:
   - pass the Application Insights connection string from `infra/modules/monitoring.bicep` as a Container App secret (taken directly from the resource, not from Key Vault) into `APPLICATIONINSIGHTS_CONNECTION_STRING`
   - set `OTEL_SERVICE_NAME=muni`
 - [ ] T072 [US5] Validate [quickstart](quickstart.md) Q10 on the main installation:

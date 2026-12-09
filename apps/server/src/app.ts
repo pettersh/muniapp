@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { VersionResponse } from "@muni/shared";
+import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { Hono, type Context } from "hono";
 import { matchedRoutes } from "hono/route";
 import type { Health } from "./health.js";
@@ -14,7 +15,7 @@ export interface AppOptions {
   logger: Logger;
   /** The web app's build output. When it does not exist, only the API is served. */
   webDistPath: string;
-  /** Returns the ID to use for a request. Defaults to a new UUID. */
+  /** Returns the ID to use for a request. Defaults to the trace ID, or a new UUID without one. */
   correlationId?: () => string;
 }
 
@@ -22,7 +23,7 @@ export type AppEnv = { Variables: { correlationId: string; log: Logger } };
 
 export function createApp(options: AppOptions): Hono<AppEnv> {
   const { health, logger, webDistPath } = options;
-  const correlationId = options.correlationId ?? randomUUID;
+  const correlationId = options.correlationId ?? traceIdOrUuid;
   const app = new Hono<AppEnv>();
 
   // Correlation ID and request log (OB-01, OB-02). The log has the method, the route pattern
@@ -36,7 +37,9 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     const started = performance.now();
     await next();
     c.header("x-correlation-id", id);
-    log.info(
+    // The probes call /health every few seconds; at info level they would fill the log cap.
+    const level = c.req.path === "/health" ? "debug" : "info";
+    log[level](
       {
         method: c.req.method,
         route: answeringRoute(c),
@@ -87,4 +90,13 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
  */
 function answeringRoute(c: Context): string {
   return matchedRoutes(c).find((route) => route.handler.length < 2)?.path ?? "*";
+}
+
+/**
+ * The correlation ID is the trace ID of the request's span (OB-01, research R11), so log lines and
+ * traces of one request share it. Without telemetry there is no span, and a UUID is used.
+ */
+export function traceIdOrUuid(): string {
+  const spanContext = trace.getActiveSpan()?.spanContext();
+  return spanContext && isSpanContextValid(spanContext) ? spanContext.traceId : randomUUID();
 }

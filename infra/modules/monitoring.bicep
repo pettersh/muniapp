@@ -45,5 +45,4 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 
 output workspaceId string = workspace.id
 output workspaceCustomerId string = workspace.properties.customerId
-#disable-next-line outputs-should-not-contain-secrets // The connection string is an identifier, not a secret.
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
+output appInsightsName string = appInsights.name

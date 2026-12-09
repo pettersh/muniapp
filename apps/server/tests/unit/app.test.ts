@@ -2,6 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { healthResponse, versionResponse } from "@muni/shared";
+import { context } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import { BasicTracerProvider } from "@opentelemetry/sdk-trace-base";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
 import { Health, type HealthOptions } from "../../src/health.js";
@@ -171,7 +174,7 @@ describe("the web app", () => {
 describe("the request log", () => {
   it("records the route pattern of the handler that answered", async () => {
     const lines: Record<string, unknown>[] = [];
-    const logger = createLogger("info", { write: (line: string) => lines.push(JSON.parse(line)) });
+    const logger = createLogger("debug", { write: (line: string) => lines.push(JSON.parse(line)) });
     const health = new Health({
       version: "dev",
       writerLease: () => true,
@@ -182,5 +185,53 @@ describe("the request log", () => {
     await app.request("/api/version");
     await app.request("/health?probe=live");
     expect(lines.map((l) => l.route)).toEqual(["/api/version", "/health"]);
+  });
+});
+
+describe("correlation ID (OB-01)", () => {
+  function capture() {
+    const lines: Record<string, unknown>[] = [];
+    const logger = createLogger("info", { write: (line: string) => lines.push(JSON.parse(line)) });
+    const health = new Health({
+      version: "dev",
+      writerLease: () => true,
+      replicating: () => true,
+      mayWrite: () => true,
+    });
+    return {
+      lines,
+      app: createApp({ version: "dev", health, logger, webDistPath: "/nonexistent" }),
+    };
+  }
+
+  it("is the same in the header and the request's log line, a UUID without telemetry", async () => {
+    const { app, lines } = capture();
+    const res = await app.request("/api/version");
+    const id = res.headers.get("x-correlation-id");
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(lines.at(-1)).toMatchObject({ correlation_id: id, route: "/api/version" });
+  });
+
+  it("is the trace ID of the active span when telemetry is on", async () => {
+    const contextManager = new AsyncLocalStorageContextManager().enable();
+    context.setGlobalContextManager(contextManager);
+    const provider = new BasicTracerProvider();
+    const tracer = provider.getTracer("test");
+    try {
+      const { app, lines } = capture();
+      let traceId = "";
+      const res = await tracer.startActiveSpan("GET", async (span) => {
+        traceId = span.spanContext().traceId;
+        const response = await app.request("/api/version");
+        span.end();
+        return response;
+      });
+      expect(traceId).toMatch(/^[0-9a-f]{32}$/);
+      expect(res.headers.get("x-correlation-id")).toBe(traceId);
+      expect(lines.at(-1)).toMatchObject({ correlation_id: traceId });
+    } finally {
+      context.disable();
+      await provider.shutdown();
+    }
   });
 });

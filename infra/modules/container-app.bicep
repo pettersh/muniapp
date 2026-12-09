@@ -13,6 +13,9 @@ param containerAppName string
 @description('Log Analytics workspace that receives the logs.')
 param workspaceName string
 
+@description('Application Insights that receives the app\'s telemetry.')
+param appInsightsName string
+
 @description('Resource ID of the app\'s user-assigned managed identity.')
 param identityId string
 
@@ -56,6 +59,10 @@ var certificateName = 'cert-${replace(customDomain, '.', '-')}'
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
   name: workspaceName
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
+  name: appInsightsName
 }
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
@@ -135,6 +142,14 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: environment.id
     configuration: {
       activeRevisionsMode: 'Single'
+      // Read from the resource, not from Key Vault: it is an identifier, and exists only once the
+      // template has run.
+      secrets: [
+        {
+          name: 'appinsights-connection-string'
+          value: appInsights.properties.ConnectionString
+        }
+      ]
       ingress: {
         external: true
         targetPort: 8080
@@ -160,6 +175,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'AZURE_STORAGE_CONTAINER', value: storageContainerName }
             { name: 'AZURE_CLIENT_ID', value: identityClientId }
             { name: 'DATABASE_PATH', value: '/data/muni.db' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
+            { name: 'OTEL_SERVICE_NAME', value: 'muni' }
           ]
           probes: [
             {

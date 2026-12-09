@@ -104,6 +104,7 @@ module containerApp 'modules/container-app.bicep' = {
     managedEnvironmentName: names.managedEnvironment
     containerAppName: names.containerApp
     workspaceName: names.workspace
+    appInsightsName: monitoring.outputs.appInsightsName
     identityId: identity.outputs.id
     identityClientId: identity.outputs.clientId
     identityPrincipalId: identity.outputs.principalId
@@ -115,9 +116,6 @@ module containerApp 'modules/container-app.bicep' = {
     domainStage: domainStage
     tags: tags
   }
-  dependsOn: [
-    monitoring
-  ]
 }
 
 module budget 'modules/budget.bicep' = {

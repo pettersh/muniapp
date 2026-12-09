@@ -11,6 +11,7 @@ import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
 import { WriterLease } from "./storage/writer-lease.js";
+import { shutdownTelemetry } from "./telemetry.js";
 
 /** What differs between `BACKUP_MODE=azure` and `none`. */
 interface Backup {
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
     });
     database?.close();
     logger.info("stopped");
+    await shutdownTelemetry();
     process.exit(code);
   };
   process.on("SIGTERM", () => void shutdown("SIGTERM", 0));

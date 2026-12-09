@@ -50,4 +50,4 @@ COPY --from=build /repo/apps/web/dist ./web
 RUN mkdir /data && chown node:node /data
 USER node
 EXPOSE 8080
-CMD ["node", "dist/main.js"]
+CMD ["node", "--import", "./dist/telemetry.js", "dist/main.js"]

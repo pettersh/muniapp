@@ -14,6 +14,8 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 source "${script_dir}/lib/settings.sh"
 
 readonly deployment_name="muni"
+# az containerapp is a CLI extension. Install it when needed, without a prompt.
+export AZURE_EXTENSION_USE_DYNAMIC_INSTALL=yes_without_prompt
 readonly lock_blob="writer.lock"
 readonly retention_days=30
 

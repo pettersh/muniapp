@@ -14,6 +14,8 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 source "${script_dir}/lib/settings.sh"
 
 readonly deployment_name="muni"
+# az containerapp is a CLI extension. Install it when needed, also where nobody can answer a prompt.
+export AZURE_EXTENSION_USE_DYNAMIC_INSTALL=yes_without_prompt
 readonly health_timeout_seconds="${MUNI_HEALTH_TIMEOUT_SECONDS:-600}"
 readonly health_interval_seconds="${MUNI_HEALTH_INTERVAL_SECONDS:-10}"
 
@@ -162,7 +164,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
 # A budget's start date cannot be changed once it exists.
-budget_start="$(az_ rest --method get \
+budget_start="$(az rest --method get --only-show-errors \
   --url "https://management.azure.com/subscriptions/${subscription}/resourceGroups/${resource_group}/providers/Microsoft.Consumption/budgets/${budget_name}?api-version=2023-11-01" \
   --query "properties.timePeriod.startDate" -o tsv 2>/dev/null || true)"
 if [[ -z "${budget_start}" ]]; then
@@ -236,6 +238,23 @@ print_dns_records() {
   fi
 }
 
+# Waits until the managed certificate for the domain is issued, at most 10 minutes.
+wait_for_certificate() {
+  local deadline=$((SECONDS + 600)) state=""
+  while ((SECONDS < deadline)); do
+    state="$(az_ containerapp env certificate list --name "${managed_environment}" \
+      --resource-group "${resource_group}" --managed-certificates-only \
+      --query "[?properties.subjectName=='${custom_domain}'].properties.provisioningState | [0]" \
+      -o tsv 2>/dev/null || true)"
+    case "${state}" in
+      Succeeded) return 0 ;;
+      Failed | Canceled) return 1 ;;
+    esac
+    sleep 15
+  done
+  return 1
+}
+
 outputs=""
 for stage in "${domain_stages[@]}"; do
   write_parameters "${stage}"
@@ -253,6 +272,11 @@ for stage in "${domain_stages[@]}"; do
       deploy_failed "the certificate for ${custom_domain} could not be created; check the DNS records above"
     fi
     deploy_failed "the deployment failed; see the error above"
+  fi
+  if [[ "${stage}" == "certificate" ]]; then
+    log "waiting for the certificate for ${custom_domain}"
+    wait_for_certificate ||
+      deploy_failed "the certificate for ${custom_domain} was not issued; check the DNS records and run this command again"
   fi
 done
 

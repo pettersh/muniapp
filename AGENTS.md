@@ -26,7 +26,7 @@ New features are built with [GitHub Spec Kit](https://github.com/github/spec-kit
 4. `/speckit-tasks` breaks the plan into tasks, and `/speckit-analyze` (optional) checks spec, plan and tasks against each other.
 5. `/speckit-implement` carries out the tasks.
 
-Features do not get their own branches: Spec Kit tracks the current feature in `.specify/feature.json`, which is not committed. If the constitution and an ADR disagree, the ADR wins, and the constitution is updated with `/speckit-constitution`.
+Build features in the order of [docs/roadmap.md](docs/roadmap.md), and update its Spec and Status columns as a feature moves along. Features do not get their own branches: Spec Kit tracks the current feature in `.specify/feature.json`, which is not committed. If the constitution and an ADR disagree, the ADR wins, and the constitution is updated with `/speckit-constitution`.
 
 ## Architecture decisions
 

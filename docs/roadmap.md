@@ -1,0 +1,53 @@
+# Roadmap
+
+This is the order in which the first version of Muni (MVP) is built. Each feature is built with Spec Kit (ADR-017) and gets its own folder under `specs/`.
+
+[requirements.md](requirements.md) decides what goes in each version (section 11). This document decides the order the MVP is built in, and tracks each feature's progress. The order can change as we learn: update this file when it does.
+
+## How to use it
+
+1. Pick the first feature that is not done.
+2. Run `/speckit-specify` with the feature name and its requirement IDs from the table.
+3. Take the feature's open questions (below) into `/speckit-clarify` before `/speckit-plan`.
+4. Fill in the Spec column with the folder Spec Kit created, and update the status as the work goes on: Not started, Specified, Planned, In progress, Done.
+
+## MVP features
+
+The MVP contains all Must requirements. Each one belongs to exactly one feature below, or to the requirements that apply to every feature.
+
+| No. | Feature | Must requirements | Spec | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | | Not started |
+| 2 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
+| 3 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05 | | Not started |
+| 4 | My Day | MD-01 to MD-06, MD-09 | | Not started |
+| 5 | Reminders and push notifications | NO-01, NO-02, PWA-06, HO-04 | | Not started |
+| 6 | Admin page | AD-02 to AD-05 | | Not started |
+| 7 | Install, hosting and operations | PWA-01, PWA-04, PWA-05, PWA-10 to PWA-12, NF-02, NF-10, NF-12, NF-20, OS-02, OS-04, OS-05, HO-01 to HO-03, HO-05, HO-06, HO-08, HO-09, OB-01, OB-03 to OB-09 | | Not started |
+
+**Why this order:** each feature builds on the ones before it. Sign-in and the access layer come first, because every request depends on them. Feature 2 lays down the offline sync that sharing, My Day and reminders build on. AC-05 (deleting an account) sits in feature 3 because ownership must pass to another member. Parts of feature 7, such as the container and the health endpoint, may be needed earlier to deploy a test version; the plan for that feature then says what is already done.
+
+### Requirements that apply to every feature
+
+These are not built once, but checked in every spec and plan: NF-01, NF-03, NF-09, NF-11, NF-13 to NF-18, OS-01, OS-03 and OB-02. Several of them are also principles in the [constitution](../.specify/memory/constitution.md).
+
+## Open questions per feature
+
+Settle these in `/speckit-clarify` for the feature, and update [requirements.md](requirements.md) when an answer changes a requirement.
+
+| Feature | Question |
+| --- | --- |
+| 1 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
+| 2 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |
+| 2 | UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? |
+| 2 | How are changes the server rejects shown to the user? Which text length limits apply to list names and task titles? (section 12) |
+| 3 | Does "the last change wins" (CO-02) apply to the whole task or to each field? (section 12) |
+| 4 | MD-05 clears My Day at local midnight. Which time zone applies when the user's devices are in different time zones? |
+| 5 | Reminder is not in the sync rules in section 10. How does a reminder set offline reach the server? |
+| 6 | AD-04 (block from the admin page) is Must, but AC-14 (blocking) is Should. Which priority applies? |
+| 6 | When a user is blocked, is ownership of their lists transferred, as when an account is deleted? (section 12) |
+| 7 | Is data in Litestream backups deleted when an account is deleted (AC-05, GDPR)? (section 12) |
+
+## After the MVP
+
+The Should and Could requirements follow the versions in [requirements.md](requirements.md) section 11 (version 1.1 and 2.0). Add them as new rows here when they are planned.

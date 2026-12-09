@@ -181,7 +181,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
   - old paths are kept for 30 days
   
   Record the outcome in [research.md](research.md) as R19, and add the pointer to [data-model.md](data-model.md) if it is used. Write `contracts/restore-command.md` for `infra/restore.sh` (arguments, checks, exit codes), in the same form as [contracts/deploy-command.md](contracts/deploy-command.md).
-- [ ] T040 [US3] Implement `infra/restore.sh --settings <file> --timestamp <RFC3339>`, following the outcome of T039. It needs `az`, `jq` and a Litestream binary (downloaded like T030). It checks the settings (reusing `infra/lib/settings.sh` from T048) and that the signed-in user has *Storage Blob Data Contributor*. It restores, then restarts the app's active revision. Add the restore steps to the *Roll back and restore* section in `docs/deployment.md`.
+- [X] T040 [US3] Implement `infra/restore.sh --settings <file> --timestamp <RFC3339>`, following the outcome of T039. It needs `az`, `jq` and a Litestream binary (downloaded like T030). It checks the settings (reusing `infra/lib/settings.sh` from T048) and that the signed-in user has *Storage Blob Data Contributor*. It restores, then restarts the app's active revision. Add the restore steps to the *Roll back and restore* section in `docs/deployment.md`.
 
 **Checkpoint**: data survives restarts and handovers locally, and the restore procedure exists.
 
@@ -193,32 +193,32 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 **Independent Test**: [quickstart](quickstart.md) Q5 against a temporary resource group. Until the pipeline exists (US2), push a locally built image `ghcr.io/pettersh/muniapp:sha-<HEAD>` by hand and deploy that version.
 
-- [ ] T041 [P] [US1] Create `infra/modules/monitoring.bicep`: a Log Analytics workspace (`PerGB2018`, `workspaceCapping.dailyQuotaGb: 0.1`, `retentionInDays: 30`, OB-09), and workspace-based Application Insights. Outputs: the workspace ID and customer ID, and the Application Insights connection string.
-- [ ] T042 [P] [US1] Create `infra/modules/storage.bicep`: StorageV2 with a blob container `litestream`, `minimumTlsVersion: TLS1_2`, `allowBlobPublicAccess: false` and `allowSharedKeyAccess: false` (NF-10, [research R15](research.md#r15-encryption-at-rest-nf-10)).
-- [ ] T043 [P] [US1] Create `infra/modules/identity.bicep`: a user-assigned managed identity. Outputs: its ID, client ID and principal ID.
-- [ ] T044 [P] [US1] Create `infra/modules/key-vault.bicep`: Key Vault in RBAC mode with soft delete, and the role *Key Vault Secrets User* for the app's identity. It holds no secrets ([research R8](research.md#r8-key-vault-references)). A deleted vault is kept for 90 days (soft delete), so recreating a temporary installation in a resource group with the same name gives a name conflict: the deploy command checks `az keyvault list-deleted` and passes `createMode: 'recover'` when a deleted vault with that name exists, and the guide explains how to purge it instead.
-- [ ] T045 [P] [US1] Create `infra/modules/budget.bicep`: a `Microsoft.Consumption/budgets` resource at resource group scope, with parameters for the amount, the start date and the recipient. A budget's start date cannot be changed after it is created, so the deploy command passes the first day of the current month only when the budget does not exist yet, and otherwise the existing budget's start date. It notifies at 80 % and 100 % of actual cost (HO-06).
-- [ ] T046 [US1] Create `infra/modules/container-app.bicep`, following [plan.md](plan.md#design-notes) and [contracts/runtime-config.md](contracts/runtime-config.md):
+- [X] T041 [P] [US1] Create `infra/modules/monitoring.bicep`: a Log Analytics workspace (`PerGB2018`, `workspaceCapping.dailyQuotaGb: 0.1`, `retentionInDays: 30`, OB-09), and workspace-based Application Insights. Outputs: the workspace ID and customer ID, and the Application Insights connection string.
+- [X] T042 [P] [US1] Create `infra/modules/storage.bicep`: StorageV2 with a blob container `litestream`, `minimumTlsVersion: TLS1_2`, `allowBlobPublicAccess: false` and `allowSharedKeyAccess: false` (NF-10, [research R15](research.md#r15-encryption-at-rest-nf-10)).
+- [X] T043 [P] [US1] Create `infra/modules/identity.bicep`: a user-assigned managed identity. Outputs: its ID, client ID and principal ID.
+- [X] T044 [P] [US1] Create `infra/modules/key-vault.bicep`: Key Vault in RBAC mode with soft delete, and the role *Key Vault Secrets User* for the app's identity. It holds no secrets ([research R8](research.md#r8-key-vault-references)). A deleted vault is kept for 90 days (soft delete), so recreating a temporary installation in a resource group with the same name gives a name conflict: the deploy command checks `az keyvault list-deleted` and passes `createMode: 'recover'` when a deleted vault with that name exists, and the guide explains how to purge it instead.
+- [X] T045 [P] [US1] Create `infra/modules/budget.bicep`: a `Microsoft.Consumption/budgets` resource at resource group scope, with parameters for the amount, the start date and the recipient. A budget's start date cannot be changed after it is created, so the deploy command passes the first day of the current month only when the budget does not exist yet, and otherwise the existing budget's start date. It notifies at 80 % and 100 % of actual cost (HO-06).
+- [X] T046 [US1] Create `infra/modules/container-app.bicep`, following [plan.md](plan.md#design-notes) and [contracts/runtime-config.md](contracts/runtime-config.md):
   - **Environment**: a Container Apps environment (consumption) that sends logs to the workspace.
   - **Identity and roles**: the app has the user-assigned identity, and *Storage Blob Data Contributor* on the storage account.
   - **Scale and ingress**: `minReplicas: 0`, `maxReplicas: 1`, an HTTP scale rule, and external ingress on port 8080 with `allowInsecure: false`.
   - **Probes and shutdown**: startup, readiness and liveness probes as in the plan, and `terminationGracePeriodSeconds: 60`.
   - **Environment variables**: `APP_VERSION`, `BACKUP_MODE=azure`, `AZURE_STORAGE_ACCOUNT`, `AZURE_CLIENT_ID` and `DATABASE_PATH=/data/muni.db`.
   - **Custom domain**: when a domain is given, a custom domain with `bindingType` taken from a parameter, plus a `managedCertificates` resource ([research R7](research.md#r7-first-time-setup-order-and-the-custom-domain)).
-- [ ] T047 [US1] Create `infra/main.bicep` at resource group scope.
+- [X] T047 [US1] Create `infra/main.bicep` at resource group scope.
   - **Parameters**: `location`, `environmentName`, `image`, `appVersion`, `customDomain`, `domainStage` (`none`, `certificate`, `bound`), `alertEmail`, `budgetAmount`, `budgetStartDate`.
   - **Contents**: all modules, and resource names derived from `environmentName`. Names that must be unique across Azure get `uniqueString(resourceGroup().id)` added: the storage account is `st` + `environmentName` + the first 8 characters of the unique string, and Key Vault is `kv-muni-` + `environmentName` + the unique string, both at most 24 characters. Otherwise two operators with the same `environmentName` would collide (SC-011).
   - **Outputs**: `url`, `fqdn`, `customDomainVerificationId`, `latestRevision`.
   - Check that `az bicep build --file infra/main.bicep` passes with no linter warnings.
-- [ ] T048 [P] [US1] Create `infra/lib/settings.sh`, with functions that validate a settings file using `jq`:
+- [X] T048 [P] [US1] Create `infra/lib/settings.sh`, with functions that validate a settings file using `jq`:
   - required fields and types, following data-model.md `InstallationSettings.subscriptionId`, `InstallationSettings.resourceGroup`, `InstallationSettings.location`, `InstallationSettings.environmentName`, `InstallationSettings.customDomain`, `InstallationSettings.alertEmail`, `InstallationSettings.budgetAmount` and `InstallationSettings.image`
   - unknown fields are rejected
   - `location` must be in an EU/EEA allowlist
   - the defaults from [contracts/settings-file.md](contracts/settings-file.md) are applied
 
   Also create `infra/settings.example.json`, with the fake values from that contract.
-- [ ] T049 [P] [US1] Write `infra/tests/settings.bats`: a valid example passes, and each of these fails with a clear message: a missing required field, an unknown field, a non-EU region, an invalid `environmentName`, and a negative `budgetAmount`.
-- [ ] T050 [US1] Implement `infra/deploy.sh`, following [contracts/deploy-command.md](contracts/deploy-command.md):
+- [X] T049 [P] [US1] Write `infra/tests/settings.bats`: a valid example passes, and each of these fails with a clear message: a missing required field, an unknown field, a non-EU region, an invalid `environmentName`, and a negative `budgetAmount`.
+- [X] T050 [US1] Implement `infra/deploy.sh`, following [contracts/deploy-command.md](contracts/deploy-command.md):
   - **Arguments**: `--settings`, `--version`, `--what-if`, `--allow-older`, `--json`.
   - **Checks 1–6, in order**. Two need specific methods:
     - the image check uses the anonymous GitHub Container Registry token API with `curl`
@@ -227,13 +227,13 @@ pnpm monorepo, as set out in the plan's Project Structure:
   - **Health**: wait up to 10 min for `/health` to report `200` with the requested version.
   - **Output**: the address, plus the DNS records to create when the domain is not yet bound, and exit codes 0–3.
   - Sources `infra/lib/settings.sh`.
-- [ ] T051 [P] [US1] Write `infra/tests/deploy-args.bats`, covering argument and checkout checks without calling Azure (with stubbed `az`):
+- [X] T051 [P] [US1] Write `infra/tests/deploy-args.bats`, covering argument and checkout checks without calling Azure (with stubbed `az`):
   - a missing `--settings` or `--version` exits 1
   - a version that does not match `HEAD` exits 1
   - local changes in `infra/` exit 1
   - a `muniapp-…` version older than the stubbed running version exits 1 unless `--allow-older` is given
   - a `sha-…` version is never refused as older
-- [ ] T052 [US1] Update `docs/deployment.md` for operators:
+- [X] T052 [US1] Update `docs/deployment.md` for operators:
   - remove *Planned* from the sections that are now built
   - use the real file names (`infra/settings.example.json`, `infra/deploy.sh`) and commands
   - say that Azure Cloud Shell has every tool needed

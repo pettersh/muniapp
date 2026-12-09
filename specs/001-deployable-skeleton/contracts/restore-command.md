@@ -21,9 +21,9 @@ infra/restore.sh --settings <file> --timestamp <time> [--yes]
 The command checks the following, and on any failure stops with a clear message and changes nothing:
 
 1. The settings file is valid ([settings-file.md](settings-file.md)).
-2. The signed-in account can use `subscriptionId`, and `resourceGroup` exists.
-3. The installation exists: the deployment `muni` in the resource group has the outputs `storageAccountName`, `storageContainerName` and `containerAppName`.
-4. `--timestamp` is a valid RFC 3339 time, not in the future, and at most 30 days old.
+2. `--timestamp` is a valid RFC 3339 time, not in the future, and at most 30 days old.
+3. The signed-in account can use `subscriptionId`, and `resourceGroup` exists.
+4. The installation exists: the deployment `muni` in the resource group has the outputs `storageAccountName`, `storageContainerName` and `containerAppName`.
 5. The signed-in account can list the blobs in the backup container. If not, the message names the role *Storage Blob Data Contributor*.
 6. Litestream can be downloaded and its checksum matches.
 

@@ -1,23 +1,20 @@
 # Deployment
 
-How to run your own installation of Muni on Azure, how the project's main installation is deployed, and how to develop and test locally. The decisions behind this guide are in [ADR-002](adr/0002-hosting-on-azure-container-apps.md) and [ADR-019](adr/0019-one-deploy-command-and-automatic-releases.md).
-
-> **Status:** Planned. The Bicep template, the deploy command and the GitHub Actions workflow do not exist yet. They are built in feature 1 of the [roadmap](roadmap.md), which also fills in the exact commands, file names and settings in this guide.
+How to run your own installation of Muni on Azure, how the project's main installation is deployed, and how to develop and test locally. The decisions behind this guide are in [ADR-002](adr/0002-hosting-on-azure-container-apps.md), [ADR-019](adr/0019-one-deploy-command-and-automatic-releases.md) and [ADR-020](adr/0020-single-writer-with-a-blob-lease.md).
 
 ## Overview
 
-- All Azure resources are created by a Bicep template in `infra/`.
-- One deploy command deploys the template and a given version of the app to a resource group. Everyone uses it: you by hand, and the project's own pipeline.
-- Every successful deployment of the project's main installation is published as a **release**: a version number, a public container image and release notes.
+- All Azure resources are created by the Bicep template [infra/main.bicep](../infra/main.bicep).
+- One deploy command, [infra/deploy.sh](../infra/deploy.sh), deploys the template and a given version of the app to a resource group. Everyone uses it: you by hand, and the project's own pipeline.
+- Every successful deployment of the project's main installation is published as a **release**: a version such as `muniapp-2026-12-09_1432`, a public container image with the same tag, and release notes.
 - To run your own installation, you clone the repo, pick a release and run the deploy command with your own settings. You need no fork, no GitHub account and no code changes.
 
 ## What you need
 
-- An Azure subscription, and rights to create a resource group and role assignments in it
-- The Azure CLI (`az`) with Bicep, and git
-- A clone of the repo
-- A domain you control, with access to its DNS records
-- A Microsoft Entra app registration for sign-in with Microsoft, and a Google Cloud OAuth client for sign-in with Google
+- An Azure subscription, and the role **Owner** on the resource group you deploy to (or **Contributor** and **Role Based Access Control Administrator**). The template grants the app's managed identity access to Blob Storage and Key Vault, which needs the second role.
+- `bash`, `az` with Bicep, `git`, `jq` and `curl`. [Azure Cloud Shell](https://shell.azure.com) has all of them, so you can deploy from a browser on any computer.
+- A clone of the repo.
+- Later, a domain you control, with access to its DNS records. You can start without one.
 
 ## Set up your own installation
 
@@ -27,91 +24,227 @@ Sign in to the tenant you want, pick the subscription, and create the resource g
 
 ```sh
 az login --tenant <tenant-id>
-az account set --subscription <subscription-id>
-az group create --name <resource-group> --location norwayeast
+az group create --name <resource-group> --location norwayeast --subscription <subscription-id>
 ```
+
+All resources are created in the region from your settings file. The deploy command refuses regions outside the EU/EEA.
 
 ### 2. Pick a release
 
-Releases are listed on the repo's Releases page on GitHub. Check out the one you want, so that the infrastructure code matches the app version:
+Releases are listed on the repo's [Releases page](https://github.com/pettersh/muniapp/releases). Read the release notes, then check out the release you want, so that the infrastructure code matches the app version:
 
 ```sh
-git checkout <release>
+git clone https://github.com/pettersh/muniapp.git
+cd muniapp
+git checkout <release>          # for example muniapp-2026-12-09_1432
 ```
 
 ### 3. Write your settings file
 
-Copy the example settings file and fill in your domain, region, environment name and the email address that gets alerts. Keep the file outside the tracked files: the repo ignores it, so it is never committed and updating the clone never overwrites it.
-
-### 4. Register sign-in
-
-- **Microsoft:** in the app registration for sign-in, choose *Personal Microsoft accounts only* (AC-01), and add the redirect URI on your domain.
-- **Google:** create an OAuth client of type *Web application* with the same redirect URI.
-
-The exact redirect path is set when sign-in is built (feature 2 in the roadmap).
-
-### 5. Generate the push keys
+Copy [infra/settings.example.json](../infra/settings.example.json) to a place outside the repo, and fill it in:
 
 ```sh
-npx web-push generate-vapid-keys
+cp infra/settings.example.json ~/muni.settings.json
 ```
 
-### 6. First deployment and secrets
+| Field | What to put there |
+| --- | --- |
+| `subscriptionId` | Your subscription ID |
+| `resourceGroup` | The resource group from step 1 |
+| `location` | The same region, for example `norwayeast` |
+| `environmentName` | A short name, 3–12 lowercase letters and digits, used in resource names, for example `home` |
+| `customDomain` | Leave it empty for now (step 5) |
+| `alertEmail` | Where the budget alert goes |
+| `budgetAmount` | Monthly budget, default 50. It is in your subscription's **billing currency**: if you are not billed in NOK, convert NOK 50 to your currency. |
+| `image` | Leave it as it is, unless you publish your own images |
 
-1. Run the deploy command with your settings file and the release. It creates all resources, including Key Vault.
-2. Add the secrets to Key Vault: the Better Auth secret, the Microsoft and Google client IDs and secrets, the VAPID keys, the administrator's email address and the allowlist. The names follow [.env.example](../.env.example).
-3. Run the deploy command again. The app now starts with its secrets.
+The file holds your email address, so keep it out of the repo. The repo also ignores `infra/settings*.json`, so a settings file there is never committed by mistake. Unknown fields are rejected, so typos are caught.
 
-### 7. Connect the domain
+### 4. Deploy
 
-Add the DNS records Container Apps asks for (a `CNAME` and a `TXT` record for verification), and run the deploy command again. It binds the domain with a free managed certificate (HO-09).
+```sh
+infra/deploy.sh --settings ~/muni.settings.json --version <release>
+```
+
+The command first checks the settings, your access to the subscription and resource group, that the checkout matches the release, that `infra/` has no local changes, and that the image exists. If anything is wrong it stops, says what, and changes nothing. With `--what-if` it shows what would change, without changing it.
+
+It then creates all resources and waits until the app reports healthy with the new version, at most 10 minutes. The first deployment takes about 5–10 minutes. At the end it prints the app's address, such as `https://ca-muni-home.<random>.norwayeast.azurecontainerapps.io`, and the DNS records for your domain:
+
+```text
+deploy: address: https://ca-muni-home.happyfield-1234abcd.norwayeast.azurecontainerapps.io
+deploy: version: muniapp-2026-12-09_1432
+deploy: to use your own domain, create these DNS records, set customDomain and run this command again:
+deploy:   TXT    asuid.<your domain>    0123456789ABCDEF...
+deploy:   CNAME  <your domain>    ca-muni-home.happyfield-1234abcd.norwayeast.azurecontainerapps.io
+```
+
+Exit codes: `0` deployed and healthy, `1` a check failed and nothing was changed, `2` the deployment failed, `3` deployed but not healthy in time. The full contract is in [specs/001-deployable-skeleton/contracts/deploy-command.md](../specs/001-deployable-skeleton/contracts/deploy-command.md).
+
+This release has no secrets to set: the app reaches Blob Storage with its managed identity, and Key Vault is created empty, ready for sign-in in a later release.
+
+### 5. Connect your domain
+
+1. Create the two DNS records the deploy command printed, at your DNS provider:
+   - a `TXT` record `asuid.<your domain>` with the verification ID, which proves the domain is yours;
+   - a `CNAME` record from your domain to the app's address. For a domain without a subdomain, such as `example.com`, a CNAME is not allowed: create an `A` record to the IP address the command printed instead.
+2. Wait until the records are visible, usually a few minutes. You can check with `nslookup -type=TXT asuid.<your domain>`.
+3. Set `customDomain` in your settings file, and run the same deploy command again.
+
+The command adds the domain, creates a free managed certificate (HO-09), and binds it. This takes a few minutes. If the records are not in place yet, it stops with exit code 2 and prints them again; the app keeps working on its default address.
 
 ## Update your installation
 
-1. Read the release notes for every release since the one you run. They say clearly when an update needs more than running the deploy command.
-2. Check out the new release and run the deploy command with the same settings file.
+1. Read the release notes for every release since the one you run. The section **Before you update** lists anything you must do beyond running the deploy command.
+2. Check out the new release and run the deploy command with the same settings file:
 
-You can skip releases and go straight to the newest one. Your data is kept.
+   ```sh
+   git fetch --tags
+   git checkout <newer release>
+   infra/deploy.sh --settings ~/muni.settings.json --version <newer release>
+   ```
+
+You can skip releases and go straight to the newest one. Your data is kept: the app restores its database from the backup on every start.
 
 ## Roll back and restore
 
-- **Roll back the app:** check out the earlier release and run the deploy command with it and `--allow-older`. No build is needed. Only do this if the release notes of the newer releases say it is safe: the newer version may already have changed the database, and older code may not work with it.
-- **Restore data:** restore the database from Litestream, which keeps 30 days of history (NF-20).
+### Roll back the app
+
+Check out the earlier release and run the deploy command with it. No build is needed. The command refuses to deploy a release older than the one running, because the newer version may already have changed the database, and older code may not work with it. Only add `--allow-older` if the release notes of the newer releases say it is safe:
+
+```sh
+git checkout <earlier release>
+infra/deploy.sh --settings ~/muni.settings.json --version <earlier release> --allow-older
+```
+
+### Restore the data to a point in time
+
+The backup keeps 30 days of history (NF-20). [infra/restore.sh](../infra/restore.sh) restores the database as it was at a given time. It stops the app while it runs, typically a few minutes, then starts it again.
+
+1. You need the role **Storage Blob Data Contributor** on the installation's storage account, which is not part of Owner. Give it to yourself:
+
+   ```sh
+   storage=$(az storage account list -g <resource-group> --subscription <subscription-id> --query "[?tags.app=='muni'].id | [0]" -o tsv)
+   az role assignment create --role "Storage Blob Data Contributor" --assignee "$(az ad signed-in-user show --query id -o tsv)" --scope "$storage"
+   ```
+
+   It can take a few minutes before the role works.
+
+2. Run the restore with the time to restore to, in RFC 3339 with a time zone. The database is restored as it was at the last change before that time:
+
+   ```sh
+   infra/restore.sh --settings ~/muni.settings.json --timestamp 2026-12-09T14:30:00+01:00
+   ```
+
+3. Open the app. It restores the restored state on its first start.
+
+The restore keeps the history from before it, so you can restore again to another time if you chose the wrong one. If the command fails after it stopped the app, it prints how to start the app again. The full contract is in [specs/001-deployable-skeleton/contracts/restore-command.md](../specs/001-deployable-skeleton/contracts/restore-command.md).
+
+## Remove an installation
+
+Delete the resource group. Key Vault is kept, deleted, for 90 days (soft delete). If you later create an installation with the same `resourceGroup` and `environmentName`, the deploy command recovers that vault. To free the name now instead, purge it:
+
+```sh
+az keyvault list-deleted --subscription <subscription-id> --query "[?properties.tags.app=='muni'].name" -o tsv
+az keyvault purge --name <vault name> --subscription <subscription-id>
+```
 
 ## The project's main installation
 
-This section is for the project owner. The main installation is deployed by GitHub Actions on every push to `main`, with the same deploy command as above.
+This section is for the project owner. The main installation is deployed by [.github/workflows/main.yml](../.github/workflows/main.yml) on every push to `main`, with the same deploy command as above.
 
 ### One-time setup
 
 1. Create the resource group as in step 1 above.
-2. Create a deploy identity (an app registration or a user-assigned managed identity) with a federated credential for the subject `repo:<owner>/<repo>:environment:production`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub.
-3. Give the deploy identity the roles **Contributor** and **Role Based Access Control Administrator** on the resource group only. The second role lets the template grant the app's managed identity access to Key Vault and Blob Storage.
-4. In the repo, under **Settings → Environments**, create the environment `production` with the variables `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_CLIENT_ID` and the installation settings. None of them are secrets.
-5. Do steps 4–7 above (sign-in, push keys, secrets, domain).
-6. After the first image is published, make the package in GitHub Container Registry public, so that other operators can pull it without signing in.
+2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for the subject `repo:pettersh/muniapp:environment:production`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
+3. Give the deploy identity the roles **Contributor** and **Role Based Access Control Administrator** on the resource group only.
+4. In the repo, under **Settings → Environments**, create the environment `production`. Add required reviewers if you want to approve each deployment by hand; by default every push deploys without one. Add these **variables**, none of them secrets:
+
+   | Variable | Value |
+   | --- | --- |
+   | `AZURE_CLIENT_ID` | Client ID of the deploy identity |
+   | `AZURE_TENANT_ID` | Tenant ID |
+   | `AZURE_SUBSCRIPTION_ID` | Subscription ID |
+   | `INSTALLATION_SETTINGS` | The settings file as one line of JSON, in the format of step 3 above |
+
+   Workflow logs in a public repo are public. The workflow masks the value of `alertEmail` from `INSTALLATION_SETTINGS` before any other step runs, so the email address never appears in the logs.
+
+5. Push to `main`. The `image` job publishes `ghcr.io/pettersh/muniapp:sha-<commit>`. The first time, the package is private, so the `deploy` job fails: the deploy command's image check and Container Apps' image pull both need anonymous access. Open the package **muniapp** under the owner's **Packages** on GitHub, set its visibility to **Public** under **Package settings**, and run the failed `deploy` job again.
+6. Connect the domain as in step 5 above, by adding `customDomain` to `INSTALLATION_SETTINGS` once the DNS records are in place.
 
 ### What happens on every push to main
 
-1. The workflow builds and tests the code. If that fails, nothing is deployed.
-2. It builds the container image and pushes it to GitHub Container Registry.
-3. It deploys the image with the deploy command.
-4. If the deployment succeeds and the app reports healthy, it publishes a release: a git tag, the image with the same version, and release notes with the changes since the previous release.
+1. `ci` builds, lints and tests the code, including the integration tests against Azurite, the Bicep template and the shell scripts. If that fails, nothing is deployed.
+2. `image` builds the container image and pushes it as `sha-<commit>`.
+3. `deploy` runs `infra/deploy.sh --version sha-<commit>` with the settings from `INSTALLATION_SETTINGS`. Deployments run one at a time, and a newer push waits for the one in progress, so the newest version ends up deployed.
+4. `release` runs only if the deploy command reported the new version healthy. It publishes a release: the image tag `muniapp-YYYY-MM-DD_HHmm` (UTC), a git tag on the deployed commit, and release notes with the changes since the previous release.
 
-A copy of the repo without the `production` environment builds and tests, but does not deploy.
+A copy of the repo without the `production` environment builds and tests, but skips `deploy` and `release`.
+
+### Roll back the main installation
+
+Roll back without a build by deploying an earlier commit's image from a checkout of that commit (FR-010):
+
+```sh
+git checkout <earlier commit>
+infra/deploy.sh --settings <file with the INSTALLATION_SETTINGS JSON> --version sha-$(git rev-parse HEAD)
+```
+
+Versions of the form `sha-<commit>` cannot be ordered, so the command never refuses them as older. **Never roll back to code older than the database's migrations**: if a newer commit added a migration, the older code may not work with the database. Restore the data to a time before the migration instead, or fix forward.
 
 ### Changes that need extra steps
 
-If a change needs anything beyond running the deploy command when updating (for example a new secret in Key Vault), say so when you make it, so that the release notes show it clearly. The plan for feature 1 decides how this is marked.
+If a change needs anything beyond running the deploy command when updating, for example a new secret in Key Vault, add an `Upgrade-Note:` trailer to its commit message. The release notes list these under **Before you update**:
+
+```text
+Add Microsoft sign-in
+
+Upgrade-Note: Add the Key Vault secrets MICROSOFT-CLIENT-ID and MICROSOFT-CLIENT-SECRET before updating.
+```
 
 ## A temporary test installation
 
-When something can only be tested in Azure (scaling to zero, cold starts, the reminder job, the domain), create a new resource group and run the deploy command against it with its own settings file. Delete the resource group when you are done.
+When something can only be tested in Azure (scaling to zero, cold starts, the domain), create a new resource group and run the deploy command against it with its own settings file and its own `environmentName`. To deploy what you have checked out, use its commit's image, which the pipeline publishes for every push to `main`:
+
+```sh
+infra/deploy.sh --settings ~/muni-test.settings.json --version sha-$(git rev-parse HEAD)
+```
+
+Delete the resource group when you are done.
 
 ## Local development
 
-1. Copy `.env.example` to `.env` and fill in the values.
-2. Run `pnpm install` and `pnpm dev`.
-3. To test what you ship, build and run the container image with Docker. It is the same image that runs in Azure (HO-08).
-4. To test on a real phone, open a tunnel to your local server, for example with port forwarding in VS Code. Installing the PWA, the service worker and push on iPhone all need HTTPS. Add the tunnel's address as a redirect URI in the sign-in registrations if you test sign-in.
-5. To test Litestream locally, use Azurite (the Azure Storage emulator) or a storage container used only for development.
+### Run the app in development mode
+
+You need Node.js 24 and Docker (for the image and the integration tests).
+
+```sh
+corepack enable
+pnpm install
+cp .env.example .env
+pnpm dev
+```
+
+- <http://localhost:5173> shows the web app, served by Vite with live reload. Its API calls go to the server through Vite's proxy.
+- <http://localhost:8080/health> is the server. `.env` sets `BACKUP_MODE=none`: no backup and no writer lease, with the database in `data/muni.db`.
+
+### Run the same image as in Azure
+
+```sh
+docker compose up --build
+```
+
+This runs the image from the [Dockerfile](../Dockerfile) with `BACKUP_MODE=azure` against Azurite, the Azure Storage emulator ([compose.yaml](../compose.yaml)), on <http://localhost:8080>. It restores the database from Azurite on every start, holds the writer lease and replicates with Litestream, as in Azure (HO-08). `docker compose down -v` removes Azurite's data too.
+
+### Test on a phone
+
+Installing the PWA, the service worker and push on iPhone all need HTTPS. In VS Code, open the **Ports** view, forward port 8080 (or 5173), and set its visibility to **Public**. Open the forwarded `https://` address on the phone. If you test sign-in, add the forwarded address as a redirect URI in the sign-in registrations.
+
+### Run the checks
+
+```sh
+pnpm lint && pnpm build && pnpm test   # what every commit must pass
+pnpm test:integration                  # the writer lease, restore and handover against Azurite; needs Docker
+pnpm test:infra                        # the deploy and release scripts; needs jq
+```
+
+`pnpm test:integration` downloads Litestream to `apps/server/.bin/` the first time, and runs the built server, so run `pnpm build` first.

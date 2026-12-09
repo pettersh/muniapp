@@ -1,0 +1,10 @@
+{
+  "subscriptionId": "00000000-0000-0000-0000-000000000000",
+  "resourceGroup": "rg-muni-prod",
+  "location": "norwayeast",
+  "environmentName": "prod",
+  "customDomain": "",
+  "alertEmail": "operator@example.com",
+  "budgetAmount": 50,
+  "image": "ghcr.io/pettersh/muniapp"
+}

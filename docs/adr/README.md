@@ -24,3 +24,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-014](0014-monitoring-with-opentelemetry.md) | Monitoring with OpenTelemetry and Application Insights | Accepted |
 | [ADR-015](0015-open-source-under-mit-license.md) | Open source under the MIT license | Accepted |
 | [ADR-016](0016-own-domain-muniapp-no.md) | Own domain: muniapp.no | Accepted |
+| [ADR-017](0017-spec-driven-development-with-spec-kit.md) | Spec-driven development with GitHub Spec Kit | Accepted |

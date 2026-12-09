@@ -37,6 +37,8 @@ packages/
 infra/        Azure setup as code
 docs/
   adr/        Architecture decision records
+specs/        Feature specs, plans and tasks (Spec Kit)
+.specify/     Spec Kit constitution, templates and scripts
 ```
 
 ## Documentation

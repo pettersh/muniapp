@@ -1,0 +1,110 @@
+<!--
+Sync Impact Report
+- Version change: template → 1.0.0
+- Added principles: I. Requirements and ADRs Are the Source of Truth, II. The Server Decides Access,
+  III. Offline First, IV. One Contract for App and Server, V. Accessible by Default,
+  VI. Privacy and Secrets, VII. Simple and Cheap to Run
+- Added sections: Technology Constraints, Development Workflow, Governance
+- Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
+- Follow-up TODOs: none
+-->
+
+# Muni Constitution
+
+This constitution condenses the accepted architecture decisions in [docs/adr/](../../docs/adr/README.md)
+and the rules in [AGENTS.md](../../AGENTS.md) into gates that every spec, plan and task list must pass.
+Where this file and an accepted ADR disagree, the ADR wins and this file must be corrected.
+
+## Core Principles
+
+### I. Requirements and ADRs Are the Source of Truth
+
+- [docs/requirements.md](../../docs/requirements.md) defines what Muni must do. Every feature spec
+  MUST name the requirement IDs it covers (for example `MD-05`), and MUST NOT add behavior that
+  contradicts a requirement without first changing the requirements document.
+- Every plan MUST list the ADRs it relies on and MUST NOT go against an accepted ADR. A plan that
+  needs a different decision MUST propose a new ADR that supersedes the old one; the old ADR is
+  never edited or deleted.
+
+### II. The Server Decides Access (NON-NEGOTIABLE)
+
+- All authorization happens on the server, in one shared access layer that checks membership and
+  role for every HTTP request and every real-time message (ADR-009). The web app may hide controls,
+  but never enforces rules.
+- Roles are `owner` and `editor` on a membership, with exactly one owner per list. Only the owner
+  invites, removes members, deletes the list and transfers ownership. The administrator role gives
+  no access to lists (ADR-008, ADR-009).
+- Sign-in is only through external providers via Better Auth; there are no passwords, one-time
+  codes or guest mode of our own. New accounts require a valid invitation or an allowlisted
+  email address (ADR-007, ADR-008).
+- Real-time messages go only to members of the list that changed (ADR-012).
+
+### III. Offline First
+
+- The web app reads from and writes to its local IndexedDB copy first, and sends changes through a
+  local change queue when online (ADR-011). Every user-facing feature MUST work offline unless the
+  spec states why it cannot (for example sign-in or accepting an invitation).
+- IDs are UUIDs generated in the app. The server sets `updated_at` on every row, deleted rows are
+  kept with `deleted_at`, and concurrent changes resolve as last write wins (ADR-011).
+- Muni is a PWA, installable from the home screen on Android and iPhone; no native apps (ADR-001).
+
+### IV. One Contract for App and Server
+
+- Types and validation schemas used by both the web app and the server live in `packages/shared`
+  (ADR-013). The server MUST validate all incoming data with the same schemas the app uses.
+- A feature that changes data shape MUST change the shared schema first, then both sides.
+
+### V. Accessible by Default
+
+- The web app MUST meet WCAG 2.1 AA (ADR-010). Interactive components use React Aria; drag and
+  drop with dnd-kit MUST have a keyboard alternative.
+- Every spec with UI MUST state how the feature is used with keyboard and screen reader.
+
+### VI. Privacy and Secrets
+
+- No personal data (names, email addresses, list or task content) in logs, traces or metrics
+  (ADR-014).
+- Never commit secrets. All configuration comes from environment variables, and every new variable
+  is added to [.env.example](../../.env.example) (ADR-015). The repo is public.
+
+### VII. Simple and Cheap to Run
+
+- The whole server is one container on Azure Container Apps that scales to zero, with at most one
+  replica (ADR-002). It serves the web app, the API and real-time updates.
+- Data lives in SQLite, replicated to Blob Storage with Litestream (ADR-003, ADR-004). Reminders use
+  a scheduled job and web push, so the server can sleep until a reminder is due (ADR-005).
+- A plan MUST NOT add a new service, database, queue or always-on process. If a feature cannot be
+  built within these limits, write a new ADR first.
+
+## Technology Constraints
+
+| Area | Required choice | Source |
+| --- | --- | --- |
+| Web app | React, Vite (SPA), React Aria, dnd-kit, Dexie, vite-plugin-pwa | ADR-010 |
+| Server | TypeScript on Node.js LTS (22+), Hono or Fastify, Drizzle ORM, Better Auth, web-push | ADR-006, ADR-007 |
+| Database | SQLite with Litestream | ADR-003, ADR-004 |
+| Hosting | Azure Container Apps, infrastructure as code in `infra/` | ADR-002, ADR-015 |
+| Monitoring | OpenTelemetry to Application Insights | ADR-014 |
+| Domain | muniapp.no | ADR-016 |
+| Repo | pnpm workspaces: `apps/web`, `apps/server`, `packages/shared` | ADR-013 |
+
+## Development Workflow
+
+- Work directly on `main` (ADR-017). Spec Kit features do not get their own branches; each feature lives in
+  `specs/NNN-short-name/` and is selected through `.specify/feature.json`.
+- Write all specs, plans, code, comments, identifiers and commit messages in English. Markdown files
+  use lowercase kebab-case names, except conventional names.
+- Before a task list is marked done, `pnpm lint`, `pnpm build` and `pnpm test` MUST pass.
+- Formatting follows `.editorconfig` (UTF-8, LF, 2-space indentation).
+
+## Governance
+
+- This constitution applies to every `/speckit-*` command. `/speckit-plan` MUST fill in its
+  Constitution Check against Principles I–VII, and any violation MUST be justified in the plan's
+  Complexity Tracking table or resolved with a new ADR.
+- Amendments are made with `/speckit-constitution`, follow semantic versioning (MAJOR: a principle
+  is removed or redefined; MINOR: a principle or section is added; PATCH: wording), and are
+  committed together with any ADR that caused them.
+- [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09

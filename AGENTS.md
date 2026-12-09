@@ -16,6 +16,18 @@ Planning. The architecture is decided, but no application code has been written 
 - Work directly on `main`. Do not create branches or pull requests.
 - Commit and push to `main` when asked.
 
+## Spec-driven development
+
+New features are built with [GitHub Spec Kit](https://github.com/github/spec-kit) (ADR-017). The skills live in `.claude/skills/speckit-*`, and the project principles in [.specify/memory/constitution.md](.specify/memory/constitution.md).
+
+1. `/speckit-specify` writes `specs/NNN-short-name/spec.md`. Name the requirement IDs the feature covers.
+2. `/speckit-clarify` (optional) resolves open questions in the spec.
+3. `/speckit-plan` writes the technical plan. It must pass the constitution check and follow the accepted ADRs.
+4. `/speckit-tasks` breaks the plan into tasks, and `/speckit-analyze` (optional) checks spec, plan and tasks against each other.
+5. `/speckit-implement` carries out the tasks.
+
+Features do not get their own branches: Spec Kit tracks the current feature in `.specify/feature.json`, which is not committed. If the constitution and an ADR disagree, the ADR wins, and the constitution is updated with `/speckit-constitution`.
+
 ## Architecture decisions
 
 - The decisions live in [docs/adr/](docs/adr/README.md). Read the relevant ADRs before you change something they cover, and do not go against an accepted ADR without saying so.

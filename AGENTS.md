@@ -4,7 +4,7 @@ Guidelines for coding agents working in this repo. Read [README.md](README.md) f
 
 ## Project status
 
-Planning. The architecture is decided, but no application code has been written yet. The folders under `apps/`, `packages/` and `infra/` hold only a README.
+Feature 1, the deployable skeleton, is being built ([specs/001-deployable-skeleton](specs/001-deployable-skeleton/spec.md)): the server, the placeholder page, the container image, the Bicep template, the deploy and restore commands, and the pipeline exist. Lists, tasks and sign-in come in later features of the [roadmap](docs/roadmap.md).
 
 ## Language
 
@@ -14,7 +14,14 @@ Planning. The architecture is decided, but no application code has been written 
 ## Git workflow
 
 - Work directly on `main`. Do not create branches or pull requests.
-- Commit and push to `main` when asked.
+- Commit and push to `main` when asked. Every push to `main` is deployed to the main installation and published as a release, so every commit must pass `pnpm lint`, `pnpm build` and `pnpm test`.
+- If updating to a commit needs anything beyond running the deploy command again (for example a new Key Vault secret, a DNS change or a manual step), add an `Upgrade-Note:` trailer to its commit message that says what to do. The release notes list these under *Before you update* ([contracts/release.md](specs/001-deployable-skeleton/contracts/release.md)):
+
+  ```text
+  Add Microsoft sign-in
+
+  Upgrade-Note: Add the Key Vault secrets MICROSOFT-CLIENT-ID and MICROSOFT-CLIENT-SECRET before updating.
+  ```
 
 ## Spec-driven development
 

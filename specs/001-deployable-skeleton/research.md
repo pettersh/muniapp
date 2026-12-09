@@ -127,7 +127,7 @@ Feature 1 needs no secrets: Litestream and the app use the managed identity, and
 | --- | --- | --- |
 | `ci` | on every push and pull request | install, lint, build, test, Bicep build and lint, shellcheck, and integration tests with Azurite |
 | `image` | after `ci`, on push to `main` | builds and pushes `sha-<commit>` |
-| `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, masks `alertEmail` in the logs, writes the settings file from the variable `INSTALLATION_SETTINGS`, and runs the deploy command |
+| `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, masks `alertEmail` in the logs, writes the settings file from `INSTALLATION_SETTINGS` ([R20](#r20-the-main-installations-settings-in-github)), and runs the deploy command |
 | `release` | after `deploy` succeeds | computes the version, tags the image and the commit, and publishes the release |
 
 Deploys use a `concurrency` group without cancelling, so only the newest pending run deploys after the current one. A copy of the repo without the `production` environment skips `deploy` and `release`.
@@ -190,3 +190,16 @@ Deploys use a `concurrency` group without cancelling, so only the newest pending
 Litestream's credential chain includes the Azure CLI sign-in, so the command runs as the operator, who needs *Storage Blob Data Contributor* on the storage account.
 
 **Also found**: `litestream restore` refuses to overwrite an existing database. On start the server therefore removes the local database, its `-wal` and `-shm` files and Litestream's local state before it restores, since the backup is the source of truth in `BACKUP_MODE=azure`. An unreachable backup makes `litestream restore` retry for minutes, so the server stops the restore after 60 seconds and exits (FR-015).
+
+## R20. The main installation's settings in GitHub
+
+**Finding** (while building the workflow, task T056): GitHub Actions prints, in the log header of every step, the step's `env:` values and its `run:` script with expressions filled in. A variable's value is printed in clear; a secret's value is printed as `***`. So a step that reads a variable to mask part of it has already printed all of it. Also, a job-level `if:` is evaluated before the job enters its environment, so it cannot read the environment's variables.
+
+**Decision**:
+
+- `INSTALLATION_SETTINGS` is an **environment secret** of `production`, not a variable. It holds the operator's email address (`alertEmail`), which must not appear in public logs (OB-02, SC-009). The first step still masks `alertEmail` on its own, so it stays hidden if something prints it alone.
+- `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are **repository variables**. They are not secrets, and the `deploy` job's condition `vars.AZURE_CLIENT_ID != ''` can read them. A copy of the repo has none of them, and skips `deploy` and `release`.
+
+ADR-019 says the environment's variables, including the installation settings, are not secrets. This finding changes that detail; the rest of ADR-019 holds.
+
+**Alternatives considered**: Keeping the settings in a variable and masking `alertEmail` first, as first planned: it leaks the address in the masking step's own log. Keeping `alertEmail` out of GitHub, in Key Vault: the first deployment creates Key Vault, so it could not read the address from there.

@@ -157,19 +157,24 @@ This section is for the project owner. The main installation is deployed by [.gi
 1. Create the resource group as in step 1 above.
 2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for the subject `repo:pettersh/muniapp:environment:production`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
 3. Give the deploy identity the roles **Contributor** and **Role Based Access Control Administrator** on the resource group only.
-4. In the repo, under **Settings → Environments**, create the environment `production`. Add required reviewers if you want to approve each deployment by hand; by default every push deploys without one. Add these **variables**, none of them secrets:
+4. In the repo, under **Settings → Secrets and variables → Actions**, add these **repository variables**. None of them are secrets. They are repository variables, not environment variables, because the workflow decides whether to deploy before it enters the environment, and a copy of the repo without them skips deploying:
 
    | Variable | Value |
    | --- | --- |
    | `AZURE_CLIENT_ID` | Client ID of the deploy identity |
    | `AZURE_TENANT_ID` | Tenant ID |
    | `AZURE_SUBSCRIPTION_ID` | Subscription ID |
-   | `INSTALLATION_SETTINGS` | The settings file as one line of JSON, in the format of step 3 above |
 
-   Workflow logs in a public repo are public. The workflow masks the value of `alertEmail` from `INSTALLATION_SETTINGS` before any other step runs, so the email address never appears in the logs.
+5. Under **Settings → Environments**, create the environment `production`. Add required reviewers if you want to approve each deployment by hand; by default every push deploys without one. Add one **environment secret**:
 
-5. Push to `main`. The `image` job publishes `ghcr.io/pettersh/muniapp:sha-<commit>`. The first time, the package is private, so the `deploy` job fails: the deploy command's image check and Container Apps' image pull both need anonymous access. Open the package **muniapp** under the owner's **Packages** on GitHub, set its visibility to **Public** under **Package settings**, and run the failed `deploy` job again.
-6. Connect the domain as in step 5 above, by adding `customDomain` to `INSTALLATION_SETTINGS` once the DNS records are in place.
+   | Secret | Value |
+   | --- | --- |
+   | `INSTALLATION_SETTINGS` | The settings file as JSON, in the format of step 3 above |
+
+   It is a secret because it holds your email address, and workflow logs in a public repo are public: GitHub prints the value of a variable in the log of every step that uses it, but never a secret. The workflow also masks `alertEmail` on its own, before any other step runs, so it stays hidden if something prints it.
+
+6. Push to `main`. The `image` job publishes `ghcr.io/pettersh/muniapp:sha-<commit>`. The first time, the package is private, so the `deploy` job fails: the deploy command's image check and Container Apps' image pull both need anonymous access. Open the package **muniapp** under the owner's **Packages** on GitHub, set its visibility to **Public** under **Package settings**, and run the failed `deploy` job again.
+7. Connect the domain as in step 5 above, by adding `customDomain` to the `INSTALLATION_SETTINGS` secret once the DNS records are in place.
 
 ### What happens on every push to main
 
@@ -186,7 +191,7 @@ Roll back without a build by deploying an earlier commit's image from a checkout
 
 ```sh
 git checkout <earlier commit>
-infra/deploy.sh --settings <file with the INSTALLATION_SETTINGS JSON> --version sha-$(git rev-parse HEAD)
+infra/deploy.sh --settings <file with the same JSON as INSTALLATION_SETTINGS> --version sha-$(git rev-parse HEAD)
 ```
 
 Versions of the form `sha-<commit>` cannot be ordered, so the command never refuses them as older. **Never roll back to code older than the database's migrations**: if a newer commit added a migration, the older code may not work with the database. Restore the data to a time before the migration instead, or fix forward.

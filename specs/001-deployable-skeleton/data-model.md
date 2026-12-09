@@ -62,7 +62,7 @@ A new instance does not take over a lease that is in `state=handover` and was up
 
 ## InstallationSettings (settings file, outside the repository)
 
-The installation-specific values for the deploy command (FR-007c). The format is in [contracts/settings-file.md](contracts/settings-file.md). For the main installation it is written by the pipeline from the GitHub environment variable `INSTALLATION_SETTINGS`, after the pipeline has masked `alertEmail` in the logs. For other installations it is a file the operator keeps outside the tracked files.
+The installation-specific values for the deploy command (FR-007c). The format is in [contracts/settings-file.md](contracts/settings-file.md). For the main installation it is written by the pipeline from the GitHub environment secret `INSTALLATION_SETTINGS` ([research R20](research.md#r20-the-main-installations-settings-in-github)), after the pipeline has masked `alertEmail` in the logs. For other installations it is a file the operator keeps outside the tracked files.
 
 | Field | Rules |
 | --- | --- |

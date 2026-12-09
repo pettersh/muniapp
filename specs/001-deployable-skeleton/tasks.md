@@ -256,35 +256,35 @@ pnpm monorepo, as set out in the plan's Project Structure:
 - a failing push changes nothing
 - with two quick pushes, the newest is deployed
 
-- [ ] T054 [US2] Create the `ci` job in `.github/workflows/main.yml`, which runs on every push and pull request:
+- [X] T054 [US2] Create the `ci` job in `.github/workflows/main.yml`, which runs on every push and pull request:
   - checkout, Node.js 24, `corepack enable`, `pnpm install --frozen-lockfile`
   - `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` (Docker is available on `ubuntu-latest`) and `pnpm test:infra`
   - `az bicep build --file infra/main.bicep`
   - `shellcheck infra/*.sh infra/lib/*.sh scripts/release/*.sh apps/server/scripts/*.sh`
-- [ ] T055 [US2] Add the `image` job to `.github/workflows/main.yml`: it needs `ci`, runs only on push to `main`, and has `packages: write`. It builds with buildx and pushes `ghcr.io/${{ github.repository_owner }}/muniapp:sha-<full commit>` (so that a copy of the repo pushes to its own owner and does not fail), with the OCI labels `org.opencontainers.image.revision` and `org.opencontainers.image.source`.
-- [ ] T056 [US2] Add the `deploy` job to `.github/workflows/main.yml` ([research R14](research.md#r14-pipeline)):
+- [X] T055 [US2] Add the `image` job to `.github/workflows/main.yml`: it needs `ci`, runs only on push to `main`, and has `packages: write`. It builds with buildx and pushes `ghcr.io/${{ github.repository_owner }}/muniapp:sha-<full commit>` (so that a copy of the repo pushes to its own owner and does not fail), with the OCI labels `org.opencontainers.image.revision` and `org.opencontainers.image.source`.
+- [X] T056 [US2] Add the `deploy` job to `.github/workflows/main.yml` ([research R14](research.md#r14-pipeline)):
   - needs `image`, `environment: production`, and `if: vars.AZURE_CLIENT_ID != ''`, so that copies of the repo without the environment skip it
   - `concurrency: { group: deploy-production, cancel-in-progress: false }` and `id-token: write`
   - `azure/login` with OIDC from `vars.AZURE_CLIENT_ID`, `vars.AZURE_TENANT_ID` and `vars.AZURE_SUBSCRIPTION_ID`
   - masks the value of `alertEmail` from `vars.INSTALLATION_SETTINGS` with `::add-mask::` before any other step, so the email address never appears in the public logs
   - writes `$RUNNER_TEMP/settings.json` from `vars.INSTALLATION_SETTINGS`, then runs `infra/deploy.sh --settings "$RUNNER_TEMP/settings.json" --version sha-${{ github.sha }} --json`
-- [ ] T057 [P] [US2] Create `scripts/release/next-version.sh`. It prints the next release version, following data-model.md `Release` (Version row) and [contracts/release.md](contracts/release.md): `muniapp-YYYY-MM-DD_HHmm` in UTC from the current time, with `-2`, `-3` and so on added if that tag already exists.
-- [ ] T058 [P] [US2] Create `scripts/release/release-notes.sh <from-tag|""> <to-ref>`. It prints Markdown release notes following [contracts/release.md](contracts/release.md):
+- [X] T057 [P] [US2] Create `scripts/release/next-version.sh`. It prints the next release version, following data-model.md `Release` (Version row) and [contracts/release.md](contracts/release.md): `muniapp-YYYY-MM-DD_HHmm` in UTC from the current time, with `-2`, `-3` and so on added if that tag already exists.
+- [X] T058 [P] [US2] Create `scripts/release/release-notes.sh <from-tag|""> <to-ref>`. It prints Markdown release notes following [contracts/release.md](contracts/release.md):
   - *Before you update*, from `git log --format='%(trailers:key=Upgrade-Note,valueonly)'`, left out when empty
   - *Changes*, from the commit subjects
-- [ ] T059 [P] [US2] Write `scripts/tests/release.bats` against a temporary git repository:
+- [X] T059 [P] [US2] Write `scripts/tests/release.bats` against a temporary git repository:
   - the version format
   - a `-2` suffix on a same-minute collision
   - notes with and without `Upgrade-Note` trailers
   - the first release with no previous tag
-- [ ] T060 [US2] Add the `release` job to `.github/workflows/main.yml`. It needs `deploy` to succeed, and has `contents: write` and `packages: write`. It computes the version with `scripts/release/next-version.sh`, then publishes the three parts of data-model.md `Release` (Git tag, Image and GitHub release rows):
+- [X] T060 [US2] Add the `release` job to `.github/workflows/main.yml`. It needs `deploy` to succeed, and has `contents: write` and `packages: write`. It computes the version with `scripts/release/next-version.sh`, then publishes the three parts of data-model.md `Release` (Git tag, Image and GitHub release rows):
   - **Image tag**: `docker buildx imagetools create -t ghcr.io/pettersh/muniapp:<version> ghcr.io/pettersh/muniapp:sha-<commit>`
   - **Git tag**: created on the deployed commit and pushed
   - **GitHub release**: `gh release create <version> --notes-file …`, with notes from `scripts/release/release-notes.sh`
-- [ ] T061 [US2] Update `AGENTS.md`:
+- [X] T061 [US2] Update `AGENTS.md`:
   - under *Git workflow*, require an `Upgrade-Note:` trailer on any commit whose update needs more than running the deploy command ([contracts/release.md](contracts/release.md))
   - update *Project status*: the skeleton is being built
-- [ ] T062 [US2] Update the *The project's main installation* section of `docs/deployment.md`:
+- [X] T062 [US2] Update the *The project's main installation* section of `docs/deployment.md`:
   - the `INSTALLATION_SETTINGS` variable, which holds the JSON from contracts/settings-file.md, and that the pipeline masks `alertEmail` in the logs
   - making the package in GitHub Container Registry public after the first image, then running the failed `deploy` job again (until then both the image check and Container Apps' image pull fail)
   - optional required reviewers on `production`

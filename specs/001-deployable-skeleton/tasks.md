@@ -39,33 +39,33 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 **Purpose**: Workspace, tooling and empty packages, so that `pnpm lint`, `pnpm build` and `pnpm test` run.
 
-- [ ] T001 Add root tooling. In `package.json`, add the devDependencies `typescript`, `vitest`, `eslint`, `typescript-eslint`, `eslint-plugin-jsx-a11y`, `prettier`, `bats` and `testcontainers`, and the scripts `format`, `test:integration` (`pnpm -r test:integration`) and `test:infra` (`bats infra/tests scripts/tests`). Create `tsconfig.base.json` (strict, ES2023, `module`/`moduleResolution` NodeNext).
-- [ ] T002 [P] Create `eslint.config.js`: a flat config with typescript-eslint for all packages, and `eslint-plugin-jsx-a11y` for `apps/web/**`. Create `.prettierrc.json` and `.prettierignore`, matching `.editorconfig`.
-- [ ] T003 [P] Create the package `@muni/shared`:
+- [X] T001 Add root tooling. In `package.json`, add the devDependencies `typescript`, `vitest`, `eslint`, `typescript-eslint`, `eslint-plugin-jsx-a11y`, `prettier`, `bats` and `testcontainers`, and the scripts `format`, `test:integration` (`pnpm -r test:integration`) and `test:infra` (`bats infra/tests scripts/tests`). Create `tsconfig.base.json` (strict, ES2023, `module`/`moduleResolution` NodeNext).
+- [X] T002 [P] Create `eslint.config.js`: a flat config with typescript-eslint for all packages, and `eslint-plugin-jsx-a11y` for `apps/web/**`. Create `.prettierrc.json` and `.prettierignore`, matching `.editorconfig`.
+- [X] T003 [P] Create the package `@muni/shared`:
   - `packages/shared/package.json`, with dependency `zod` and scripts `build`, `test` and `lint`
   - `packages/shared/tsconfig.json`
   - `packages/shared/src/index.ts`
   - `packages/shared/vitest.config.ts`
-- [ ] T004 [P] Create the package `@muni/server`:
+- [X] T004 [P] Create the package `@muni/server`:
   - `apps/server/package.json`:
     - dependencies `hono`, `@hono/node-server`, `better-sqlite3`, `drizzle-orm`, `pino`, `zod`, `@azure/storage-blob`, `@azure/identity`, `@muni/shared` (workspace)
     - devDependencies `drizzle-kit`, `tsx`, `@types/better-sqlite3`
     - scripts `dev` (`tsx watch src/main.ts`), `build` (`tsc`), `start`, `test`, `test:integration`, `lint`, `db:generate`
   - `apps/server/tsconfig.json`
   - `apps/server/vitest.config.ts`, with the integration tests in a separate project
-- [ ] T005 [P] Create the package `@muni/web`:
+- [X] T005 [P] Create the package `@muni/web`:
   - `apps/web/package.json`:
     - dependencies `react`, `react-dom`, `i18next`, `react-i18next`, `@muni/shared`
     - devDependencies `vite`, `@vitejs/plugin-react`, `jsdom`, `@testing-library/react`, `vitest-axe`
   - `apps/web/tsconfig.json`
   - `apps/web/vite.config.ts`, which proxies `/api` and `/health` to `http://localhost:8080`
   - `apps/web/index.html`
-- [ ] T006 [P] Update `.gitignore`. Add `infra/settings*.json` with the exception `!infra/settings.example.json` (contracts/settings-file.md), and `apps/server/.bin/`. `data/` is already ignored.
-- [ ] T007 [P] Update `.env.example` to follow [contracts/runtime-config.md](contracts/runtime-config.md):
+- [X] T006 [P] Update `.gitignore`. Add `infra/settings*.json` with the exception `!infra/settings.example.json` (contracts/settings-file.md), and `apps/server/.bin/`. `data/` is already ignored.
+- [X] T007 [P] Update `.env.example` to follow [contracts/runtime-config.md](contracts/runtime-config.md):
   - remove `LITESTREAM_AZURE_ACCOUNT_NAME`, `LITESTREAM_AZURE_ACCOUNT_KEY` and `LITESTREAM_AZURE_CONTAINER`
   - add `PORT`, `APP_VERSION`, `DATABASE_PATH`, `BACKUP_MODE=none`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `AZURE_STORAGE_ENDPOINT`, `AZURE_STORAGE_ACCOUNT_KEY`, `AZURE_CLIENT_ID`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` and `LOG_LEVEL`
   - keep the sign-in, push and access variables, which later features need
-- [ ] T008 Run `pnpm install`, then check that `pnpm lint`, `pnpm build` and `pnpm test` all run and pass with the empty packages. Commit the updated `pnpm-lock.yaml`.
+- [X] T008 Run `pnpm install`, then check that `pnpm lint`, `pnpm build` and `pnpm test` all run and pass with the empty packages. Commit the updated `pnpm-lock.yaml`.
 
 ---
 

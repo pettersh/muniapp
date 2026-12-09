@@ -3,6 +3,7 @@
   "private": true,
   "description": "Muni – a simple app for shared lists",
   "license": "MIT",
+  "type": "module",
   "packageManager": "pnpm@12.28.0+sha512.1dbe73bc3b975a92803cb58b5e65e761ac22e60990e6bc5b5d89b73df616eec74aaee5f83290ddd628fec2988fe869fbfb88117f68a2c86c5d125bdab7321369",
   "engines": {
     "node": ">=22"
@@ -11,6 +12,22 @@
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "lint": "pnpm -r lint"
+    "test:integration": "pnpm -r test:integration",
+    "test:infra": "bats infra/tests scripts/tests",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.0.0",
+    "bats": "^1.13.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "testcontainers": "^12.2.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }

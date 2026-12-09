@@ -127,55 +127,55 @@ pnpm monorepo, as set out in the plan's Project Structure:
 
 ### Tests for User Story 3
 
-- [ ] T026 [P] [US3] Create `apps/server/tests/integration/setup/azurite.ts`. It starts `mcr.microsoft.com/azure-storage/azurite` (blob only) with `testcontainers`, creates a fresh blob container per test, and returns the connection settings: endpoint, the account `devstoreaccount1`, and Azurite's published development key.
-- [ ] T027 [P] [US3] Write `apps/server/tests/integration/writer-lease.test.ts`, with shortened timings passed as options. It covers:
+- [X] T026 [P] [US3] Create `apps/server/tests/integration/setup/azurite.ts`. It starts `mcr.microsoft.com/azure-storage/azurite` (blob only) with `testcontainers`, creates a fresh blob container per test, and returns the connection settings: endpoint, the account `devstoreaccount1`, and Azurite's published development key.
+- [X] T027 [P] [US3] Write `apps/server/tests/integration/writer-lease.test.ts`, with shortened timings passed as options. It covers:
   - acquiring a free lease
   - a takeover, which sets data-model.md `WriterLease.state` to `handover` and `WriterLease.previous_holder` to the old `WriterLease.holder`
   - the old holder detecting the loss on its next renewal and setting `released`
   - the new holder waiting for `released`, and proceeding after the handover timeout when it never comes
   - at no time both instances reporting that they hold the lease
-- [ ] T028 [P] [US3] Write `apps/server/tests/integration/restore.test.ts`, which runs the Litestream wrapper against Azurite. It covers:
+- [X] T028 [P] [US3] Write `apps/server/tests/integration/restore.test.ts`, which runs the Litestream wrapper against Azurite. It covers:
   - an empty container: start with an empty database
   - an existing backup: rows are restored
   - Azurite stopped: restore throws (FR-015)
   - a missing container: restore throws
-- [ ] T029 [P] [US3] Write `apps/server/tests/integration/handover.test.ts` ([quickstart](quickstart.md) Q4). It starts the built server twice as child processes with `BACKUP_MODE=azure` against Azurite, the second while the first runs. It checks that:
+- [X] T029 [P] [US3] Write `apps/server/tests/integration/handover.test.ts` ([quickstart](quickstart.md) Q4). It starts the built server twice as child processes with `BACKUP_MODE=azure` against Azurite, the second while the first runs. It checks that:
   - the first reports `drained` before the second reports `restored`
   - the second has every start record the first wrote
   - the two never both report `writerLease: true` from `/health`
 
 ### Implementation for User Story 3
 
-- [ ] T030 [US3] Create `apps/server/scripts/install-litestream.sh`. It downloads Litestream v0.5.20 for linux `amd64` or `arm64` into `apps/server/.bin/litestream`, checks the SHA-256 against checksums pinned in the script, and does nothing if the right version is already there. Call it from a `pretest:integration` script in `apps/server/package.json`.
-- [ ] T031 [US3] Create `apps/server/litestream.yml.template`: one database at `${DATABASE_PATH}`, replica `type: abs` with `path: db` (unless T039 introduces the backup pointer), and `account-name`, `bucket` and `endpoint` from environment variables, and `account-key` only when `AZURE_STORAGE_ACCOUNT_KEY` is set. Root settings: `snapshot.interval: 24h` and `snapshot.retention: 720h` ([research R4](research.md#r4-history-and-point-in-time-restore)). The server renders it to a temporary file at start.
-- [ ] T032 [US3] Implement `apps/server/src/storage/blob.ts`, a factory for `BlobServiceClient`:
+- [X] T030 [US3] Create `apps/server/scripts/install-litestream.sh`. It downloads Litestream v0.5.20 for linux `amd64` or `arm64` into `apps/server/.bin/litestream`, checks the SHA-256 against checksums pinned in the script, and does nothing if the right version is already there. Call it from a `pretest:integration` script in `apps/server/package.json`.
+- [X] T031 [US3] Create `apps/server/litestream.yml.template`: one database at `${DATABASE_PATH}`, replica `type: abs` with `path: db` (unless T039 introduces the backup pointer), and `account-name`, `bucket` and `endpoint` from environment variables, and `account-key` only when `AZURE_STORAGE_ACCOUNT_KEY` is set. Root settings: `snapshot.interval: 24h` and `snapshot.retention: 720h` ([research R4](research.md#r4-history-and-point-in-time-restore)). The server renders it to a temporary file at start.
+- [X] T032 [US3] Implement `apps/server/src/storage/blob.ts`, a factory for `BlobServiceClient`:
   - the endpoint is `AZURE_STORAGE_ENDPOINT`, or `https://<account>.blob.core.windows.net`
   - the credential is `StorageSharedKeyCredential` when `AZURE_STORAGE_ACCOUNT_KEY` is set (Azurite only), otherwise `DefaultAzureCredential` with `managedIdentityClientId` set to `AZURE_CLIENT_ID`
-- [ ] T033 [US3] Implement `apps/server/src/storage/writer-lease.ts`, following data-model.md `WriterLease` and the state diagram there, on the blob `writer.lock` in the backup container.
+- [X] T033 [US3] Implement `apps/server/src/storage/writer-lease.ts`, following data-model.md `WriterLease` and the state diagram there, on the blob `writer.lock` in the backup container.
   - **Metadata**: maintain `WriterLease.holder` (a new UUID per start), `WriterLease.holder_version`, `WriterLease.state`, `WriterLease.previous_holder` and `WriterLease.updated_at`.
   - **Timings**: 15 s lease, renewal every 5 s, 45 s handover timeout, 60 s liveness window. All injectable for tests.
   - **API**: `acquire()` (with takeover and handover wait), `onLost(callback)`, `markReleased()`, `release()`, `isHeld()`, and `othersHoldSince()` for the liveness rule.
   - Failing to reach the blob in `acquire()` throws.
-- [ ] T034 [US3] Implement `apps/server/src/storage/litestream.ts`:
+- [X] T034 [US3] Implement `apps/server/src/storage/litestream.ts`:
   - `restore()` runs `litestream restore -if-replica-exists -config <file> <DATABASE_PATH>` and throws on a non-zero exit ([research R3](research.md#r3-restore-on-start-and-an-unreachable-backup))
   - `startReplicating()` spawns `litestream replicate -config <file>` as a child and logs its output through the logger
   - `stop()` sends SIGTERM and waits up to 35 s for the exit
   - `isRunning()`
   - the binary path comes from config: `/usr/local/bin/litestream` in the image, `apps/server/.bin/litestream` in tests
-- [ ] T035 [US3] Extend `apps/server/src/main.ts` for `BACKUP_MODE=azure`, following the start sequence in [plan.md](plan.md#start-sequence):
+- [X] T035 [US3] Extend `apps/server/src/main.ts` for `BACKUP_MODE=azure`, following the start sequence in [plan.md](plan.md#start-sequence):
   - **Start**: acquire the writer lease → restore → migrate → start replicating → insert a start record → listen → set health to `ok`.
   - **Lease lost**: enter drained mode: the write gate denies writes, Litestream stops, `markReleased()`, and health becomes `drained`.
   - **SIGTERM**: stop accepting requests → stop Litestream → `release()` → exit 0.
   - Any failure before listening exits non-zero.
-- [ ] T036 [US3] Extend `apps/server/src/health.ts` with the liveness rule from [contracts/http-api.md](contracts/http-api.md): `?probe=live` returns `503` only when drained and no other instance has held the lease for 60 s.
-- [ ] T037 [US3] Update the `Dockerfile` to download Litestream v0.5.20 to `/usr/local/bin/litestream` with a pinned checksum (the same values as T030), and copy `litestream.yml.template` into the image.
-- [ ] T038 [US3] Create `compose.yaml` at the repository root:
+- [X] T036 [US3] Extend `apps/server/src/health.ts` with the liveness rule from [contracts/http-api.md](contracts/http-api.md): `?probe=live` returns `503` only when drained and no other instance has held the lease for 60 s.
+- [X] T037 [US3] Update the `Dockerfile` to download Litestream v0.5.20 to `/usr/local/bin/litestream` with a pinned checksum (the same values as T030), and copy `litestream.yml.template` into the image.
+- [X] T038 [US3] Create `compose.yaml` at the repository root:
   - an `azurite` service (blob only)
   - an `app` service built from the `Dockerfile`, with `BACKUP_MODE=azure`, `AZURE_STORAGE_ENDPOINT` pointing to Azurite, and Azurite's development key
   - a named volume, not used for the database, so that a restart starts from the backup
   
   Then check [quickstart](quickstart.md) Q3: a restart keeps the start records, and with Azurite stopped the app exits without starting.
-- [ ] T039 [US3] **Spike**: point-in-time restore with Litestream v0.5.20 (FR-016). Verify against Azurite whether a database restored with `-timestamp` can be replicated back to the same path. If not, use a backup pointer:
+- [X] T039 [US3] **Spike**: point-in-time restore with Litestream v0.5.20 (FR-016). Verify against Azurite whether a database restored with `-timestamp` can be replicated back to the same path. If not, use a backup pointer:
   - the server reads the active replica path from a pointer blob `current-path` in the backup container (default `db`)
   - a restore writes the restored database to a new path, `db-<UTC timestamp>`, and moves the pointer
   - old paths are kept for 30 days

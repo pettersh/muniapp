@@ -44,8 +44,21 @@ active ──holder shuts down normally──▶ released, lease ended
 ### Rules
 
 - Only the holder of an active lease may write to the database or run `litestream replicate`.
-- An instance that fails a renewal stops writes and Litestream at once. It sets `state=released` only if its ID is in `previous_holder`.
+- An instance that fails a renewal stops writes and Litestream at once.
 - An instance that cannot reach the blob at start exits non-zero and does not start (FR-015).
+
+### Release signal (blob `litestream/writer.released`)
+
+Only the lease holder can change the metadata of `writer.lock`, so an instance that has lost the lease cannot set `state=released` there itself. Instead, once it has stopped writes and Litestream, it writes the blob `writer.released` with this metadata:
+
+| Metadata | Values | Meaning |
+| --- | --- | --- |
+| `holder` | UUID | The instance that has stopped writing |
+| `updated_at` | ISO 8601 | When it stopped |
+
+The new holder waits until `holder` in `writer.released` equals the `previous_holder` it recorded, then sets `state=released` on `writer.lock`, restores, and sets `state=active`. A holder that shuts down normally sets `state=released` on `writer.lock` itself and ends the lease.
+
+A new instance does not take over a lease that is in `state=handover` and was updated within the last 60 s, so two new instances do not take it from each other while one of them waits for a handover.
 
 ## InstallationSettings (settings file, outside the repository)
 

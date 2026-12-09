@@ -1,0 +1,63 @@
+# Runs the same image as in Azure, with Azurite in place of Blob Storage (quickstart Q3).
+#
+#   docker compose up --build
+#
+# The database is not on a volume: every start restores it from the backup in Azurite, as in Azure.
+
+x-azurite-env: &azurite-env
+  AZURE_STORAGE_ACCOUNT: devstoreaccount1
+  AZURE_STORAGE_CONTAINER: litestream
+  AZURE_STORAGE_ENDPOINT: http://azurite:10000/devstoreaccount1
+  # Azurite's published development key. It is public and not a secret.
+  AZURE_STORAGE_ACCOUNT_KEY: Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
+
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0 --location /data --skipApiVersionCheck --loose
+    ports:
+      - "10000:10000"
+    volumes:
+      - azurite-data:/data
+
+  # Creates the blob container, as the Bicep template does in Azure.
+  azurite-setup:
+    build: .
+    image: muniapp:local
+    environment: *azurite-env
+    command:
+      - node
+      - --input-type=module
+      - -e
+      - |
+        import { BlobServiceClient, StorageSharedKeyCredential } from "@azure/storage-blob";
+        const e = process.env;
+        const credential = new StorageSharedKeyCredential(e.AZURE_STORAGE_ACCOUNT, e.AZURE_STORAGE_ACCOUNT_KEY);
+        const service = new BlobServiceClient(e.AZURE_STORAGE_ENDPOINT, credential);
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await service.getContainerClient(e.AZURE_STORAGE_CONTAINER).createIfNotExists();
+            break;
+          } catch (error) {
+            if (attempt === 30) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        }
+    depends_on:
+      - azurite
+
+  app:
+    build: .
+    image: muniapp:local
+    environment:
+      <<: *azurite-env
+      BACKUP_MODE: azure
+      APP_VERSION: local
+    ports:
+      - "8080:8080"
+    depends_on:
+      azurite-setup:
+        condition: service_completed_successfully
+
+volumes:
+  azurite-data:

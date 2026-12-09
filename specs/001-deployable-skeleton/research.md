@@ -166,3 +166,27 @@ Deploys use a `concurrency` group without cancelling, so only the newest pending
 - **Lint and formatting**: ESLint (typescript-eslint, eslint-plugin-jsx-a11y) and Prettier.
 - **Shell and Bicep**: shellcheck for the deploy command, and `az bicep build` with the Bicep linter.
 - **Local integration tests**: Azurite in Docker. The developer's machine currently has neither pnpm nor Docker; the quickstart lists them as prerequisites.
+
+## R19. Point-in-time restore with Litestream v0.5.20 (spike, task T039)
+
+**Question**: After restoring a database to an earlier time with `litestream restore -timestamp`, can it be replicated back to the same replica path, or does the restore need a new path and a pointer to it?
+
+**Finding**: Verified against Azurite on 2026-12-09:
+
+1. A database with rows `one`, `two`, `three` (transactions 1–3) was replicated to path `db`.
+2. `restore -timestamp` to a time between `two` and `three` gave `one`, `two`.
+3. Replicating that restored database to the same path `db`, with `replicate` and with `replicate -once`, worked. Litestream logged that the database was behind the replica and wrote a full snapshot as the next transaction (4).
+4. A normal restore then gave the restored state plus any later writes (`one`, `two`, `four`).
+5. A restore to a time before step 3 still gave `one`, `two`, `three`, so the history from before the restore is kept.
+
+**Decision**: No backup pointer. A point-in-time restore writes the restored database back to the same path, as the newest state. The app needs no change for it: on its next start it restores the newest state, as always. The steps are in [contracts/restore-command.md](contracts/restore-command.md):
+
+- deactivate the app's revision, so no instance runs, and wait for its writer lease to be released
+- take the writer lease (ADR-020)
+- `litestream restore -timestamp` to a temporary file
+- `litestream replicate -once -force-snapshot` from that file to the same path
+- release the lease, and activate the revision again
+
+Litestream's credential chain includes the Azure CLI sign-in, so the command runs as the operator, who needs *Storage Blob Data Contributor* on the storage account.
+
+**Also found**: `litestream restore` refuses to overwrite an existing database. On start the server therefore removes the local database, its `-wal` and `-shm` files and Litestream's local state before it restores, since the backup is the source of truth in `BACKUP_MODE=azure`. An unreachable backup makes `litestream restore` retry for minutes, so the server stops the restore after 60 seconds and exits (FR-015).

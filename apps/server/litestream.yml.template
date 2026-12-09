@@ -1,0 +1,22 @@
+# Litestream configuration, rendered by the server at start (src/storage/litestream.ts).
+# ${NAME} is replaced with the server's value; a line whose value is empty is left out.
+# History: a snapshot a day, kept 30 days (research R4, NF-20).
+
+snapshot:
+  interval: 24h
+  retention: 720h
+
+logging:
+  level: info
+  type: json
+  stderr: true
+
+dbs:
+  - path: ${DATABASE_PATH}
+    replica:
+      type: abs
+      account-name: ${AZURE_STORAGE_ACCOUNT}
+      account-key: ${AZURE_STORAGE_ACCOUNT_KEY}
+      bucket: ${AZURE_STORAGE_CONTAINER}
+      endpoint: ${AZURE_STORAGE_ENDPOINT}
+      path: ${REPLICA_PATH}

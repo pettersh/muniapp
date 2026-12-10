@@ -1,4 +1,4 @@
-// The server's entry point: configuration, the database and its backup, the writer lease, and the
+// The server's entry point: the configuration, the database and its backup, the writer lease, and the
 // HTTP server. Started with `--import ./dist/telemetry.js`, so telemetry is set up before anything else.
 import type { Server } from "node:http";
 import { serve, type ServerType } from "@hono/node-server";

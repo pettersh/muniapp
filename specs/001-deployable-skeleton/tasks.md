@@ -326,7 +326,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
 - [X] T071 [US5] In `infra/modules/container-app.bicep`:
   - pass the Application Insights connection string from `infra/modules/monitoring.bicep` as a Container App secret (taken directly from the resource, not from Key Vault) into `APPLICATIONINSIGHTS_CONNECTION_STRING`
   - set `OTEL_SERVICE_NAME=muni`
-- [ ] T072 [US5] Validate [quickstart](quickstart.md) Q10 on the main installation:
+- [X] T072 [US5] Validate [quickstart](quickstart.md) Q10 on the main installation:
   - correlated log lines in Application Insights
   - no personal data in them
   - the daily cap and retention

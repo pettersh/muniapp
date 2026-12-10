@@ -86,7 +86,7 @@ Existing: Hono, better-sqlite3, Drizzle, pino, OpenTelemetry, React 19, i18next.
 ```text
 specs/002-sign-in-and-access/
 ├── plan.md              # This file
-├── research.md          # Phase 0: decisions and sources (R1–R16)
+├── research.md          # Phase 0: decisions and sources (R1–R17)
 ├── data-model.md        # Phase 1: user, session, account, verification, sign_in_handoff
 ├── quickstart.md        # Phase 1: how to prove the feature works
 ├── contracts/

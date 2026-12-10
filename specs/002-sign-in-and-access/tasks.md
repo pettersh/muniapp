@@ -84,7 +84,8 @@ This is a pnpm monorepo (ADR-013):
 - [ ] T009 Add the Better Auth tables and the handoff table to `apps/server/src/db/schema.ts`, following data-model.md.
   - Generate the core tables with `pnpm dlx auth@latest generate` and copy them in ([research R1](research.md#r1-sign-in-library-and-how-it-is-mounted)).
   - Add the extra fields data-model.md `User.language`, `User.registeredVia`, `User.lastActiveAt` and `Session.confirmedAt`.
-  - Add the table `sign_in_handoff` with data-model.md `SignInHandoff.id`, `.secretHash`, `.returnTo`, `.userId`, `.codeHash`, `.attempts`, `.expiresAt` and `.createdAt`.
+  - Check that the generated `account` table has a unique index on data-model.md `Account.providerId` together with `Account.accountId`, and add one if it does not. Keep data-model.md `Account.password` as a nullable column that nothing writes.
+  - Add the table `sign_in_handoff` with data-model.md `SignInHandoff.id`, `SignInHandoff.secretHash`, `SignInHandoff.returnTo`, `SignInHandoff.userId`, `SignInHandoff.codeHash`, `SignInHandoff.attempts`, `SignInHandoff.expiresAt` and `SignInHandoff.createdAt`.
   - Generate `apps/server/drizzle/0001_sign_in.sql` with `pnpm --filter @muni/server db:generate`.
 - [ ] T010 Implement `apps/server/src/auth/gated-adapter.ts`, following [research R8](research.md#r8-every-write-through-the-write-gate).
   - It wraps `drizzleAdapter(db, { provider: "sqlite", schema })`, and runs `create`, `update`, `updateMany`, `delete`, `deleteMany`, `consumeOne` and `incrementOne` through `WriteGate.run`.
@@ -101,9 +102,10 @@ This is a pnpm monorepo (ADR-013):
   - `databaseHooks`:
     - `account.create.before` and `account.update.before` set data-model.md `Account.accessToken`, `Account.refreshToken` and `Account.idToken` to null;
     - `session.create.before` clears data-model.md `Session.ipAddress` and `Session.userAgent`, and, unless `Session.confirmedAt` is given, sets `Session.expiresAt` 10 minutes ahead;
-    - `user.update.before` strips `image`, and also `name` during the OAuth callback ([research R7](research.md#r7-keeping-microsofts-data-out-of-the-database));
+    - `user.update.before` strips `image`, and also `name` during the OAuth callback ([research R7](research.md#r7-keeping-microsofts-data-out-of-the-database)), and lower-cases data-model.md `User.email` when an update changes it;
     - `session.create.after` and `session.update.after` set data-model.md `User.lastActiveAt` ([research R16](research.md#r16-last-active)).
   - `overrideUserInfoOnSignIn: true`.
+  - Limiting sign-in attempts, following [research R17](research.md#r17-limiting-sign-in-attempts): `rateLimit.enabled: true` in every environment, memory storage, and Better Auth's client IP options set so the address comes from the `x-forwarded-for` header that Container Apps sets.
   - When `config.signIn.mode` is `not_configured`, return null instead of an instance.
 - [ ] T012 Implement `apps/server/src/access/origin-check.ts`, following [research R9](research.md#r9-csrf-and-origin-checks) and contracts/http-api.md "CSRF".
   - On `POST`, `PUT`, `PATCH` and `DELETE` to `/api/*` outside `/api/auth/*`: `403 invalid_origin` unless `Origin` equals the origin of `APP_URL` (or there is no `Origin` and `Sec-Fetch-Site: same-origin`).
@@ -125,7 +127,8 @@ This is a pnpm monorepo (ADR-013):
   - Mount `app.all("/api/auth/*")`: the Better Auth handler, or `503 sign_in_not_configured` when `auth` is null. Mount it before the `/api/*` not-found route.
   - Add the origin check and the actor middleware.
   - Set `Cache-Control: no-store` on every `/api` response.
-  - Register `GET /api/session-status` as `public` in `apps/server/src/api/session-status.ts`.
+  - Register `GET /api/session-status` as `public` in `apps/server/src/api/session-status.ts`, and register feature 1's `GET /api/version` as `public` through `protectedRoute` too.
+  - Register the `/api/*` not-found route through `protectedRoute` with access `public`, so every `/api` route has a declaration.
   - In `main.ts`, log one warning at start that names the missing sign-in variables and gives the count of invalid allowlist entries, without values. Delete expired handoff rows at start.
 - [ ] T017 Create `apps/server/scripts/fake-microsoft.ts`, following [research R12](research.md#r12-a-fake-microsoft-for-tests-and-local-development).
   - A small Hono server with `/consumers/oauth2/v2.0/authorize`, which shows a form to pick an email, a name and a `tid`, and redirects with a code.
@@ -159,7 +162,10 @@ This is a pnpm monorepo (ADR-013):
   - after sign-in, data-model.md `User.image`, `Account.accessToken`, `Account.refreshToken`, `Account.idToken`, `Session.ipAddress` and `Session.userAgent` are null;
   - the session cookie is HttpOnly and SameSite=Lax, and has a `Max-Age` of 90 days (FR-005);
   - a session read more than a day after its last refresh moves data-model.md `Session.expiresAt` forward, and an expired session gets `401` (scenario 1.5, SC-005; use a controllable clock);
-  - a changed email at the fake Microsoft updates data-model.md `User.email`, and keeps a `User.name` the user changed (edge case, FR-018).
+  - a changed email at the fake Microsoft updates data-model.md `User.email` in lower case, and keeps a `User.name` the user changed (edge case, FR-018);
+  - the `account` row has data-model.md `Account.providerId` `microsoft`, `Account.accountId` equal to the token's `oid`, and a null `Account.password`; and `POST /api/auth/sign-up/email` and `POST /api/auth/sign-in/email` are refused, because Better Auth's email-and-password sign-in is not turned on (FR-003, AC-08);
+  - two sign-ins for the same new allowlisted address that reach the callback at the same time create exactly one user: the second ends signed in to that user, or on `/sign-in` with an error it can retry (edge case "Two tabs or devices");
+  - limiting sign-in attempts ([research R17](research.md#r17-limiting-sign-in-attempts)): with `x-forwarded-for` as Container Apps sends it, a fourth sign-in start from one address within 10 seconds gets `429`, while a start from another address in the same window succeeds.
 - [ ] T020 [P] [US1] Write `apps/server/tests/integration/handoff.test.ts`, following [contracts/http-api.md](contracts/http-api.md) "The sign-in handoff", with two simulated cookie stores:
   - **the same store**: the session is confirmed and `/api/me` answers `200`;
   - **another store**: `/complete` shows the code page and deletes that store's session; `status` gives `code_needed`; the right code signs in the store holding the handoff cookie;
@@ -267,7 +273,7 @@ This is a pnpm monorepo (ADR-013):
 - [ ] T033 [P] [US3] Write `apps/server/tests/unit/access/policy.test.ts`, a table-driven test.
   - Its expected values are the two tables in [contracts/access-layer.md](contracts/access-layer.md), copied from requirements section 3.
   - It runs every action for owner, editor, non-member, administrator as non-member, and `null` actor, with an in-memory `MembershipLookup` (SV-05, FR-029, SC-004).
-- [ ] T034 [P] [US3] Write `apps/server/tests/unit/access/routes.test.ts`. It builds the app and lists every route Hono has registered. It fails if any route under `/api` outside `/api/auth/*` lacks a `protectedRoute` declaration, and names the route.
+- [ ] T034 [P] [US3] Write `apps/server/tests/unit/access/routes.test.ts`. It builds the app and lists every route Hono has registered. It fails if any route under `/api` outside `/api/auth/*` lacks a `protectedRoute` declaration, and names the route. It must pass with `/api/version`, `/api/session-status` and the `/api/*` not-found route (T016).
 - [ ] T035 [P] [US3] Write `apps/server/tests/integration/access.test.ts`.
   - For every declared route: no session (`401`), an unconfirmed session (`401`), a user (`200` or `403` as declared) and the administrator.
   - A `PATCH /api/me` with a foreign `Origin` gets `403 invalid_origin`, without `Origin` and without `Sec-Fetch-Site` gets `403`, and as a form gets `415` (scenario 3.3, SV-06).
@@ -365,14 +371,14 @@ This is a pnpm monorepo (ADR-013):
 
 - [ ] T047 [P] Write `apps/server/tests/integration/logs.test.ts`, following FR-033 and SC-008.
   - Capture pino's output through sign-ins, a rejected sign-in, the handoff with a code, a profile change and sign-outs.
-  - Fail if the output contains the test email addresses, names, the session token, the handoff secret or the code.
+  - Fail if the output contains the test email addresses, names, data-model.md `Session.token`, the handoff secret or the code.
 - [ ] T048 [P] Write `apps/web/tests/navigation.test.tsx`: focus moves to the `h1` on each route change, and the document title changes. Also check the offline notice: a network error shows it, and the user is not sent to `/sign-in`.
 - [ ] T049 [P] Update `README.md` and `apps/web/README.md`: sign-in, the fake Microsoft for local development (`pnpm --filter @muni/server dev:fake-microsoft`), and the pages.
 - [ ] T050 Run `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm test:infra`, and fix everything until they pass (quickstart section 1).
 - [ ] T051 Main installation: once US2 is pushed (so the allowlist gate is live), set the Key Vault secrets (quickstart section 3, step 1), and run the deploy command with the running version so sign-in turns on. Commit the change that adds check 7 and the secret references (T030, T031) with the trailer `Upgrade-Note: Register the app at Microsoft (personal accounts only) and add the Key Vault secrets BETTER-AUTH-SECRET, MICROSOFT-CLIENT-ID, MICROSOFT-CLIENT-SECRET and ADMIN-EMAIL (and optionally ALLOWED-EMAILS) before updating. See docs/deployment.md.`. After the secrets are set, confirm that the pipeline's next deploy passes check 7 and the app reports healthy with sign-in available.
 - [ ] T052 Run quickstart section 3, steps 4 and 5, on the main installation: change the allowlist, and search the logs for personal data. The step that removes a secret is done in a temporary test installation, which is deleted afterwards.
 - [ ] T053 Run quickstart section 4 on a real Android phone, including TalkBack. The iPhone rows, including VoiceOver, can wait until an iPhone is available: then record in research R3, under **iPhone result** with the iOS version and date, whether sign-in from the installed app came straight back or showed the code.
-- [ ] T054 Update `docs/roadmap.md`: set feature 2's status to Done, and add any new open question found in T053. If the iPhone rows of T053 are not done yet, add them as an open question for feature 2.
+- [ ] T054 Update `docs/roadmap.md`. When every row of quickstart section 4 is done, set feature 2's status to Done. While the iPhone rows of T053 are pending, set it to "Done, iPhone check pending", and keep an open question for feature 2 that names what is unchecked: the iPhone parts of SC-001 and SC-009, and scenario 1.9. Also add any new open question found in T053.
 
 ---
 

@@ -37,7 +37,8 @@ Links a user to one account at a sign-in provider. This is the requirements' *Au
 | `providerId` | text | `microsoft` (later also `google` and `apple`) |
 | `accountId` | text | The provider's ID for the person. For Microsoft this is `oid`. Unique together with `providerId`. |
 | `accessToken`, `refreshToken`, `idToken` | text, nullable | Always null: removed by hooks on every create and update ([R7](research.md#r7-keeping-microsofts-data-out-of-the-database)) |
-| `accessTokenExpiresAt`, `refreshTokenExpiresAt`, `scope`, `password` | nullable | Unused. `password` is always null (AC-08). |
+| `accessTokenExpiresAt`, `refreshTokenExpiresAt`, `scope` | nullable | Unused |
+| `password` | text, nullable | Always null (AC-08). Better Auth's core table has it for its own email-and-password sign-in, which Muni does not turn on. Its schema check requires every core column, so it cannot be dropped. |
 | `createdAt`, `updatedAt` | timestamp | |
 
 ## Session (table `session`)

@@ -246,3 +246,23 @@ If `ADMIN_EMAIL` is missing, sign-in works, but nobody is the administrator, and
 - Feature 7 (AD-02) shows it.
 
 **Rationale**: it needs no extra write on each request.
+
+## R17. Limiting sign-in attempts
+
+**Finding**: Better Auth limits requests per client IP address, but by default only when `NODE_ENV=production`. Its default rules allow 100 requests per 10 seconds, and 3 per 10 seconds on `/sign-in*`. It takes the address from `x-forwarded-for`. It ignores a header that holds several addresses unless trusted proxies are configured, and then has no address to count by. Behind the Container Apps ingress, `x-forwarded-for` can hold more than one address.
+
+**Decision**:
+
+- `rateLimit.enabled: true` in every environment, so the tests run with the same limits as production.
+- Storage in memory. It resets when the app restarts, which is acceptable for one replica (ADR-023), and it never writes to the database.
+- Configure Better Auth's client IP options (header `x-forwarded-for`, with the ingress as the trusted proxy), so that the address counted is the visitor's, as the ingress adds it.
+- An integration test checks that two addresses are counted apart. In the test installation, a request log at debug level checks once which form `x-forwarded-for` takes behind the ingress. That log is removed afterwards and never kept, since IP addresses are personal data.
+- The addresses live only in memory, and are never logged or stored (OB-02, NF-13).
+
+**Rationale**:
+
+- Without this, either every visitor shares one count, so 3 family members signing in within 10 seconds would block each other, or nothing is limited at all.
+- 3 sign-in starts per 10 seconds per address is enough for a household, and slows down guessing.
+- The handoff code has its own limit of 5 attempts per handoff (R3).
+
+**Alternatives considered**: storing the counts in the database. Counts would survive restarts, but every sign-in attempt would write, and nothing is gained for one replica.

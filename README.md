@@ -4,7 +4,7 @@ Muni is a simple app for shared lists, built as a progressive web app (PWA) for 
 
 The name comes from Munin ("memory"), one of Odin's two ravens.
 
-> Status: The deployable skeleton (feature 1) is being built: a placeholder page, deployed to Azure on every push, with continuous backup. Lists and tasks come next.
+> Status: The deployable skeleton (feature 1) is being built: a placeholder page, deployed to Azure on every push that changes it, with continuous backup. Lists and tasks come next.
 
 ## Main features
 

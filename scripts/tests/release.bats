@@ -87,3 +87,61 @@ commit() {
   run "${SCRIPTS}/release-notes.sh" HEAD
   [ "${status}" -eq 1 ]
 }
+
+change() {
+  mkdir -p "$(dirname "$1")"
+  echo "$RANDOM" >>"$1"
+  git add "$1"
+  git commit -q -m "Change $1"
+}
+
+@test "with no release yet, a deploy is needed" {
+  change apps/server/src/main.ts
+  run "${SCRIPTS}/needs-deploy.sh"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "true" ]
+}
+
+@test "documentation, specs, tests and the workflow alone need no deploy" {
+  change apps/server/src/main.ts
+  git tag muniapp-2026-12-09_1432
+  change docs/deployment.md
+  change specs/001-deployable-skeleton/spec.md
+  change apps/server/README.md
+  change apps/server/tests/unit/app.test.ts
+  change infra/tests/deploy-args.bats
+  change .github/workflows/main.yml
+  change AGENTS.md
+  run "${SCRIPTS}/needs-deploy.sh"
+  [ "${output}" = "false" ]
+}
+
+@test "a change to the app, the image or the infrastructure needs a deploy" {
+  for file in apps/web/src/main.tsx packages/shared/src/i18n/nb.json Dockerfile pnpm-lock.yaml infra/main.bicep infra/deploy.sh; do
+    change apps/server/src/main.ts
+    git tag -f muniapp-2026-12-09_1432 >/dev/null
+    change docs/deployment.md
+    change "${file}"
+    run "${SCRIPTS}/needs-deploy.sh"
+    [ "${output}" = "true" ]
+  done
+}
+
+@test "a change since the last release still needs a deploy after a documentation-only commit" {
+  change apps/server/src/main.ts
+  git tag muniapp-2026-12-09_1432
+  change apps/server/src/app.ts
+  change docs/deployment.md
+  run "${SCRIPTS}/needs-deploy.sh"
+  [ "${output}" = "true" ]
+}
+
+@test "an older commit can be checked" {
+  change apps/server/src/main.ts
+  git tag muniapp-2026-12-09_1432
+  change docs/deployment.md
+  doc_commit="$(git rev-parse HEAD)"
+  change apps/server/src/app.ts
+  run "${SCRIPTS}/needs-deploy.sh" "${doc_commit}"
+  [ "${output}" = "false" ]
+}

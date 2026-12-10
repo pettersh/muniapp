@@ -168,7 +168,7 @@ The operator can follow what the app does through structured logs and traces in 
 
 **Deployment**
 
-- **FR-008**: Every push to `main` MUST build and test the code, and, only if both succeed, deploy it to the main installation (OS-08).
+- **FR-008**: Every push to `main` MUST build and test the code, and, only if both succeed, deploy it to the main installation (OS-08). A push that changes only files that are not deployed, such as documentation and tests, is not deployed; its changes are deployed with the next push that changes something deployed ([research R21](research.md#r21-pushes-that-change-nothing-deployed)).
 - **FR-009**: Each deployed version MUST be traceable to the change in the repository it was built from.
 - **FR-010**: The operator MUST be able to roll back to the previous version without a new build.
 - **FR-011**: The developer MUST be able to deploy by hand to another installation (for example a temporary test installation) without affecting the main installation.

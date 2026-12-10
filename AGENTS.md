@@ -14,7 +14,7 @@ Feature 1, the deployable skeleton, is being built ([specs/001-deployable-skelet
 ## Git workflow
 
 - Work directly on `main`. Do not create branches or pull requests.
-- Commit and push to `main` when asked. Every push to `main` is deployed to the main installation and published as a release, so every commit must pass `pnpm lint`, `pnpm build` and `pnpm test`.
+- Commit and push to `main` when asked. Every push to `main` that changes something deployed (not only documentation, specs or tests) is deployed to the main installation and published as a release, so every commit must pass `pnpm lint`, `pnpm build` and `pnpm test`.
 - If updating to a commit needs anything beyond running the deploy command again (for example a new Key Vault secret, a DNS change or a manual step), add an `Upgrade-Note:` trailer to its commit message that says what to do. The release notes list these under *Before you update* ([contracts/release.md](specs/001-deployable-skeleton/contracts/release.md)):
 
   ```text

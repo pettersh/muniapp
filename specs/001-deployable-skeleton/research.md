@@ -125,8 +125,8 @@ Feature 1 needs no secrets: Litestream and the app use the managed identity, and
 
 | Job | Runs | What it does |
 | --- | --- | --- |
-| `ci` | on every push and pull request | install, lint, build, test, Bicep build and lint, shellcheck, and integration tests with Azurite |
-| `image` | after `ci`, on push to `main` | builds and pushes `sha-<commit>` |
+| `ci` | on every push and pull request | install, lint, build, test, Bicep build and lint, shellcheck, and integration tests with Azurite; checks whether anything deployed changed since the last release ([R21](#r21-pushes-that-change-nothing-deployed)) |
+| `image` | after `ci`, on push to `main` when something deployed changed, or on a manual run on `main` | builds and pushes `sha-<commit>` |
 | `deploy` | after `image`, in environment `production`, only if `vars.AZURE_CLIENT_ID` is set | OIDC sign-in, masks `alertEmail` in the logs, writes the settings file from `INSTALLATION_SETTINGS` ([R20](#r20-the-main-installations-settings-in-github)), and runs the deploy command |
 | `release` | after `deploy` succeeds | computes the version, tags the image and the commit, and publishes the release |
 
@@ -203,3 +203,23 @@ Litestream's credential chain includes the Azure CLI sign-in, so the command run
 ADR-019 says the environment's variables, including the installation settings, are not secrets. This finding changes that detail; the rest of ADR-019 holds.
 
 **Alternatives considered**: Keeping the settings in a variable and masking `alertEmail` first, as first planned: it leaks the address in the masking step's own log. Keeping `alertEmail` out of GitHub, in Key Vault: the first deployment creates Key Vault, so it could not read the address from there.
+
+## R21. Pushes that change nothing deployed
+
+**Finding** (after the pipeline was built): the deploy command deploys the infrastructure and the app together, as one Bicep deployment, and Bicep leaves unchanged resources alone. But the image tag is `sha-<commit>`, so every push to `main` made a new Container App revision, with a writer handover (ADR-020), and published a release, also when the push changed only documentation, specs or tests. Those releases had nothing new for operators.
+
+**Decision**:
+
+- The `ci` job runs `scripts/release/needs-deploy.sh`. It compares the commit with the **last release**, not the previous commit, so a change whose deploy failed or was skipped is deployed with the next push.
+- `image`, `deploy` and `release` run only if a file changed that is deployed. The script lists the files that are not: Markdown, `docs/`, `specs/`, tests, `.github/`, agent and editor settings, and linter configuration. Any other file counts as deployed, so a forgotten pattern costs an extra deploy, never a missed one.
+- A manual run of the workflow on `main` (`workflow_dispatch`) always deploys, for example to test a change to the workflow itself.
+- The infrastructure and the app still deploy together, with the same command other operators use (FR-007b), and a release is still a matching pair of template and image.
+
+This changes FR-008: a push to `main` is always built and tested, but deployed only if it changes something deployed. ADR-019 says every push to `main` deploys; this refines that, and the rest of ADR-019 holds.
+
+**Alternatives considered**:
+
+- Deploying every push, as before: empty releases and needless restarts.
+- Deploying the infrastructure only when `infra/` changes, and the app only when the app changes: needs a second deploy path for the image alone, so the main installation no longer tests the command other operators use; an infra-only deploy must know the running image version; a change to both must deploy in the right order; and a release would no longer be one matching template and image.
+- Deploying the infrastructure only by hand: the same problems, and an infra change could reach a release without being deployed first.
+- Path filters on the workflow trigger (`paths-ignore`): they compare with the previous push only, so a failed deploy would not be retried, and they would also skip `ci`.

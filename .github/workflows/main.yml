@@ -1,7 +1,8 @@
 # Build, test, deploy and release (ADR-019, research R14).
 #
 #   ci      every push and pull request: secret scan, lint, build, test, Bicep, shell scripts
-#   image   push to main: build the image and push it as sha-<commit>
+#   image   push to main that changes what runs (research R21), or a manual run on main:
+#           build the image and push it as sha-<commit>
 #   deploy  after image: deploy it to the main installation with infra/deploy.sh
 #   release after a healthy deploy: tag the image and the commit, publish the release notes
 #
@@ -14,6 +15,8 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # Deploys main even when the last pushes changed only documentation or tests.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,6 +24,8 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    outputs:
+      needs-deploy: ${{ steps.needs-deploy.outputs.value }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,9 +74,17 @@ jobs:
       - name: ShellCheck
         run: shellcheck infra/*.sh infra/lib/*.sh scripts/release/*.sh apps/server/scripts/*.sh
 
+      # Compared with the last release, so a change whose deploy failed is deployed next time.
+      - name: Changes since the last release
+        id: needs-deploy
+        run: echo "value=$(scripts/release/needs-deploy.sh "${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
+
   image:
     needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && needs.ci.outputs.needs-deploy == 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

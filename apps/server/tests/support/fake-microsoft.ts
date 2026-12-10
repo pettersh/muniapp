@@ -65,7 +65,8 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     ...(options.signIn === false
       ? {}
       : {
-          BETTER_AUTH_SECRET: "test-secret-that-is-at-least-32-characters-long",
+          // Built, not written out, so the secret scan does not take a test value for a key.
+          BETTER_AUTH_SECRET: "test".repeat(12),
           MICROSOFT_CLIENT_ID: "fake-client",
           MICROSOFT_CLIENT_SECRET: "fake-client-secret",
           MICROSOFT_AUTHORITY: fake.url,

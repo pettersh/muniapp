@@ -1,6 +1,6 @@
 # ADR-002: Hosting on Azure Container Apps
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-023
 - **Date:** 2026-11-30
 
 ## Context

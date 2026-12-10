@@ -18,7 +18,7 @@ edit() {
 @test "the example passes and gets the defaults" {
   settings_load "${FILE}"
   [ "$(settings_get environmentName)" = "prod" ]
-  [ "$(settings_get budgetAmount)" = "50" ]
+  [ "$(settings_get budgetAmount)" = "100" ]
   [ "$(settings_get image)" = "ghcr.io/pettersh/muniapp" ]
 }
 
@@ -26,7 +26,7 @@ edit() {
   edit 'del(.customDomain, .budgetAmount, .image)'
   settings_load "${FILE}"
   [ "$(settings_get customDomain)" = "" ]
-  [ "$(settings_get budgetAmount)" = "50" ]
+  [ "$(settings_get budgetAmount)" = "100" ]
   [ "$(settings_get image)" = "ghcr.io/pettersh/muniapp" ]
 }
 

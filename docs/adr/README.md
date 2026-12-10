@@ -9,7 +9,7 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | No. | Decision | Status |
 | --- | --- | --- |
 | [ADR-001](0001-pwa-instead-of-native-apps.md) | Progressive web app (PWA) instead of native apps | Accepted |
-| [ADR-002](0002-hosting-on-azure-container-apps.md) | Hosting on Azure Container Apps | Accepted |
+| [ADR-002](0002-hosting-on-azure-container-apps.md) | Hosting on Azure Container Apps | Superseded by ADR-023 |
 | [ADR-003](0003-sqlite-as-database.md) | SQLite as the database | Accepted |
 | [ADR-004](0004-backup-with-litestream.md) | Backup with Litestream to Azure Blob Storage | Accepted |
 | [ADR-005](0005-reminders-with-scheduled-job-and-web-push.md) | Reminders with a scheduled job and web push | Accepted |
@@ -30,3 +30,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-020](0020-single-writer-with-a-blob-lease.md) | Single writer with a blob lease | Superseded by ADR-022 |
 | [ADR-021](0021-one-deploy-command-and-releases-of-deployed-changes.md) | Infrastructure as code with Bicep, one deploy command, and releases of deployed changes | Accepted |
 | [ADR-022](0022-single-writer-with-a-blob-lease-and-revision-order.md) | Single writer with a blob lease, in revision order | Accepted |
+| [ADR-023](0023-hosting-on-azure-container-apps-with-one-replica-always-running.md) | Hosting on Azure Container Apps with one replica always running | Accepted |

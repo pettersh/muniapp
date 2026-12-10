@@ -125,7 +125,7 @@ The operator can follow what the app does through structured logs and traces in 
 1. **Given** a request to the app, **When** the operator looks in the monitoring service, **Then** they find structured log entries for it that share one correlation ID.
 2. **Given** any log entry or trace, **When** it is inspected, **Then** it contains no personal data and no secrets, only IDs.
 3. **Given** the installation, **When** the operator checks its monitoring settings, **Then** stored logs are capped at 100 MB per day and kept for 30 days.
-4. **Given** the installation, **When** its cost reaches NOK 50 in a month, **Then** the operator gets an alert.
+4. **Given** the installation, **When** its cost reaches NOK 100 in a month, **Then** the operator gets an alert.
 5. **Given** a different monitoring tool, **When** the operator wants to send the data there instead, **Then** it is a configuration change, not a code change (OB-04).
 
 ---
@@ -156,7 +156,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **FR-003**: All resources of an installation MUST be in the region the operator chooses, and the guide MUST tell the operator to choose a region in the EU/EEA (HO-05, NF-12).
 - **FR-004**: The app MUST be served only over HTTPS on the operator's domain, with a free managed certificate (HO-09, PWA-04).
 - **FR-005**: Secrets and the installation's configuration that contains personal data MUST be kept in the installation's own secret store, never in the repository, and in the deployment pipeline only as a secret (ADR-021, OS-03).
-- **FR-006**: The installation MUST run at most one copy of the app, and MUST scale to zero when nobody uses it (HO-01).
+- **FR-006**: The installation MUST run at most one copy of the app, and MUST keep that copy running also when nobody uses it (HO-01, ADR-023).
 - **FR-007**: The repository MUST contain a deployment guide that takes an operator from an empty resource group to a working installation, including the steps that cannot be done in code (OS-02). It MUST cover both the main installation's pipeline and other operators' deploy command.
 
 **Releases for other operators**
@@ -195,7 +195,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **FR-023**: Logs, traces and metrics MUST contain no personal data and no secrets (OB-02).
 - **FR-024**: Logs and traces MUST be sent in a vendor-neutral format, so that another monitoring tool can be used with a configuration change only (OB-04).
 - **FR-025**: Stored logs MUST be capped at 100 MB per day and kept for 30 days (OB-09).
-- **FR-026**: The installation MUST have a budget alert at NOK 50 per month that notifies the operator (HO-06).
+- **FR-026**: The installation MUST have a budget alert at NOK 100 per month that notifies the operator (HO-06).
 
 ### Key Entities
 
@@ -213,7 +213,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **SC-002**: A change pushed to `main` is live on the main installation within 15 minutes, with no manual step.
 - **SC-003**: 100% of changes that fail to build or fail a test are stopped before they reach any installation, and the previous version keeps serving.
 - **SC-004**: After a sleep, restart or deployment, 100% of data written more than 10 seconds before the stop is present.
-- **SC-005**: After a period with no use, the first visitor sees the placeholder page within 10 seconds.
+- **SC-005**: After a period with no use, the first visitor sees the placeholder page within 2 seconds (ADR-023).
 - **SC-006**: A deployment interrupts service for typically under 30 seconds, and never more than 60 seconds.
 - **SC-007**: The operator can restore the database to a chosen point in the last 30 days in under 30 minutes, following the deployment guide.
 - **SC-008**: A developer can go from a fresh clone to the app running locally in under 15 minutes.
@@ -228,7 +228,7 @@ The operator can follow what the app does through structured logs and traces in 
 - The placeholder page may be public. It shows no data, and sign-in comes in feature 2.
 - A short pause in service during a deployment (SC-006) is acceptable, as ADR-002 already accepts that the server is gone for a few seconds during updates. Avoiding two writers to the database takes precedence over zero-downtime deployment.
 - "At most the last 10 seconds" is how this spec makes "a few seconds" in HO-03 measurable.
-- A cold start of up to 10 seconds (SC-005) is acceptable for an installation with fewer than 20 users that scales to zero.
+- Keeping one copy of the app running costs about NOK 40–60 a month, which is accepted so that the app never waits for a cold start (ADR-023).
 - The project owner has an Azure subscription, a domain with access to its DNS, and the GitHub repository. Other operators need an Azure subscription, a domain and a clone of the repository, but no GitHub account.
 - Releases for other operators and the shared deploy command are decided in ADR-021, which supersedes ADR-019 and ADR-018 before it.
 - Sign-in registrations, push keys and the administrator and allowlist settings are described in the guide but not used until later features.

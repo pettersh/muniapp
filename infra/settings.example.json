@@ -5,6 +5,6 @@
   "environmentName": "prod",
   "customDomain": "",
   "alertEmail": "operator@example.com",
-  "budgetAmount": 50,
+  "budgetAmount": 100,
   "image": "ghcr.io/pettersh/muniapp"
 }

@@ -201,7 +201,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
 - [X] T046 [US1] Create `infra/modules/container-app.bicep`, following [plan.md](plan.md#design-notes) and [contracts/runtime-config.md](contracts/runtime-config.md):
   - **Environment**: a Container Apps environment (consumption) that sends logs to the workspace.
   - **Identity and roles**: the app has the user-assigned identity, and *Storage Blob Data Contributor* on the storage account.
-  - **Scale and ingress**: `minReplicas: 0`, `maxReplicas: 1`, an HTTP scale rule, and external ingress on port 8080 with `allowInsecure: false`.
+  - **Scale and ingress**: `minReplicas: 1` (0 until ADR-023), `maxReplicas: 1`, an HTTP scale rule, and external ingress on port 8080 with `allowInsecure: false`.
   - **Probes and shutdown**: startup, readiness and liveness probes as in the plan, and `terminationGracePeriodSeconds: 60`.
   - **Environment variables**: `APP_VERSION`, `BACKUP_MODE=azure`, `AZURE_STORAGE_ACCOUNT`, `AZURE_CLIENT_ID` and `DATABASE_PATH=/data/muni.db`.
   - **Custom domain**: when a domain is given, a custom domain with `bindingType` taken from a parameter, plus a `managedCertificates` resource ([research R7](research.md#r7-first-time-setup-order-and-the-custom-domain)).
@@ -345,7 +345,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
   - `apps/web/README.md`
   - `packages/shared/README.md`
 - [ ] T075 Run the remaining quickstart scenarios on the main installation:
-  - Q7: cold start after scale to zero (SC-005, under 10 s), the pause during a deployment (SC-006, under 30 s), and start records kept (SC-004). Done on 2026-12-10, except that the cold start misses SC-005
+  - Q7: the first page after a period with no use (SC-005, under 2 s with ADR-023; was 10 s after scale to zero), the pause during a deployment (SC-006, under 30 s), and start records kept (SC-004). Done on 2026-12-10, except that the cold start misses SC-005
   - Q8: point-in-time restore (SC-007). Done on 2026-12-10
   - ~~Q9: other operators deploy an older release, then update (SC-011)~~ Not run: the project owner decided on 2026-12-10 to validate only what running the main installation needs.
   - SC-010: after the main installation has run with little use for at least a week, read the resource group's cost in Cost Management and project it to a month (under NOK 100)

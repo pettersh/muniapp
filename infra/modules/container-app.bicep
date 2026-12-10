@@ -1,5 +1,5 @@
 // The Container Apps environment and the app (ADR-002, plan.md Design notes).
-// One container, 0-1 replicas, external HTTPS ingress, and the probes the writer lease needs.
+// One container with one replica always running (ADR-023), external HTTPS ingress, and the probes the writer lease needs.
 
 @description('Azure region.')
 param location string
@@ -180,7 +180,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
           ]
           probes: [
             {
-              // Every second, so a cold start is served as soon as the app listens (SC-005); 60 s in all.
+              // Every second, so a new replica is served as soon as the app listens; 60 s in all.
               type: 'Startup'
               httpGet: { path: '/health', port: probePort }
               initialDelaySeconds: 0
@@ -208,7 +208,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         }
       ]
       scale: {
-        minReplicas: 0
+        // Always one replica, so no request waits for a cold start (ADR-023).
+        minReplicas: 1
         maxReplicas: 1
         rules: [
           {

@@ -33,7 +33,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 
 **Project Type**: Web service with a static single-page app, in a pnpm monorepo
 
-**Performance Goals**: first page after scale to zero within 10 s (SC-005); a deployment interrupts service for typically under 30 s and never more than 60 s (SC-006); push to live within 15 min (SC-002)
+**Performance Goals**: first page after a period with no use within 2 s (SC-005); a deployment interrupts service for typically under 30 s and never more than 60 s (SC-006); push to live within 15 min (SC-002)
 
 **Constraints**:
 
@@ -209,5 +209,5 @@ Every later feature that writes data depends on the writer lease, so it is decid
 ## Open points for later features
 
 - **Feature 2 (sign-in)** adds the first Key Vault secret references. A missing secret makes the revision fail to provision ([R8](research.md#r8-key-vault-references)), so the deploy command must check that the secrets exist before it references them.
-- **Cold start** must be measured after the first deployment. If it misses 10 s, an Azure container registry needs an ADR ([R16](research.md#r16-cold-start-sc-005)).
+- **Cold start** was measured at 24–29 s after scaling to zero, so the app now keeps one replica running ([R16](research.md#r16-cold-start-sc-005), ADR-023).
 - **The budget amount** is in the subscription's billing currency. The settings file takes the amount, and the guide tells operators billed in another currency than NOK to convert it.

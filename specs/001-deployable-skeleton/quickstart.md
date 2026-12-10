@@ -90,11 +90,11 @@ Then add the printed DNS records, set `customDomain`, and run the same command a
 3. Push two commits within a minute. **Expected**: the newest one ends up deployed.
 4. Roll back by running the deploy command with the previous `sha-<commit>` from a checkout of that commit. **Expected**: the previous version serves again within 5 minutes, with no build.
 
-## Q7. Data survives, and the cold start is fast (Story 3, SC-004, SC-005, SC-006)
+## Q7. Data survives, and the first page after a pause is fast (Story 3, SC-004, SC-005, SC-006)
 
 1. Note the number of start records (through the logs or a restore).
-2. Leave the app unused until it scales to zero, more than 5 minutes.
-3. Open the page and time it: **Expected**: under 10 seconds.
+2. Leave the app unused for more than 5 minutes. **Expected**: one replica is still running (ADR-023).
+3. Open the page and time it: **Expected**: under 2 seconds.
 4. Deploy a new version while a script calls `/health` every second. **Expected**: typically under 30 seconds without a `200`, never more than 60, and every earlier start record is still there.
 
 ## Q8. Point-in-time restore (Story 3, SC-007)

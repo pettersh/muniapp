@@ -21,7 +21,7 @@ The name comes from Munin ("memory"), one of Odin's two ravens.
 | Web app | React, Vite, React Aria, dnd-kit, Dexie, vite-plugin-pwa |
 | Server | TypeScript on Node.js, Hono, Drizzle ORM, Better Auth, web-push |
 | Database | SQLite, continuously replicated to Azure Blob Storage with Litestream |
-| Hosting | Azure Container Apps (one container, scales to zero) |
+| Hosting | Azure Container Apps (one container, one replica always running) |
 | Monitoring | OpenTelemetry and Application Insights |
 
 The reasons are given in the [architecture decision records](docs/adr/README.md).

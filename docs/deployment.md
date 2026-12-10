@@ -63,7 +63,7 @@ cp infra/settings.example.json ~/muni.settings.json
 | `environmentName` | A short name, 3–12 lowercase letters and digits, used in resource names, for example `home` |
 | `customDomain` | Leave it empty for now (step 5) |
 | `alertEmail` | Where the budget alert goes |
-| `budgetAmount` | Monthly budget, default 50. It is in your subscription's **billing currency**: if you are not billed in NOK, convert NOK 50 to your currency. |
+| `budgetAmount` | Monthly budget, default 100. It is in your subscription's **billing currency**: if you are not billed in NOK, convert NOK 100 to your currency. |
 | `image` | Leave it as it is, unless you publish your own images |
 
 The file holds your email address, so keep it out of the repo. The repo also ignores `infra/settings*.json`, so a settings file there is never committed by mistake. Unknown fields are rejected, so typos are caught.

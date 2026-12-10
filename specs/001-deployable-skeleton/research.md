@@ -148,6 +148,8 @@ Deploys use a `concurrency` group without cancelling, so only the newest pending
 - Cold start time is measured in the quickstart (Q7).
 - If 10 seconds is missed because of pulling from GitHub Container Registry, the fix is a registry in Azure, which is a new resource and needs an ADR first (constitution VII).
 
+**Measured** (2026-12-10, quickstart Q7): 28.8 s, and 24.4 s with probes every second. About 17 s are Container Apps scheduling a replica and pulling the image, so neither a registry in Azure nor a faster app reaches 10 s. **New decision**: keep one replica running (ADR-023), and SC-005 becomes 2 s for the first page after a period with no use.
+
 ## R17. Web app and languages
 
 **Decision**:

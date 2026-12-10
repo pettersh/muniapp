@@ -33,7 +33,7 @@ param alertEmail string
 
 @description('Monthly budget, in the subscription\'s billing currency (HO-06).')
 @minValue(1)
-param budgetAmount int = 50
+param budgetAmount int = 100
 
 @description('Start of the budget, yyyy-MM-01. deploy.sh keeps the existing budget\'s start date.')
 param budgetStartDate string

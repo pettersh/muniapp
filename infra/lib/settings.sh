@@ -67,7 +67,7 @@ JQ
 
   SETTINGS="$(jq -c '{
       customDomain: "",
-      budgetAmount: 50,
+      budgetAmount: 100,
       image: "ghcr.io/pettersh/muniapp"
     } + with_entries(select(.value != null))' "${file}")"
 }

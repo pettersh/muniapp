@@ -1,9 +1,10 @@
 <!--
 Sync Impact Report
-- Version change: 1.3.1 → 1.3.2
-- Modified principles: VII. Simple and Cheap to Run (the writer lease now cites ADR-022, which
-  supersedes ADR-020; the rule itself is unchanged: only the lease holder writes)
-- Modified sections: none
+- Version change: 1.3.2 → 1.4.0
+- Modified principles: VII. Simple and Cheap to Run (the server keeps one replica running instead of
+  scaling to zero, ADR-023, which supersedes ADR-002; that replica is the app itself, so the rule
+  against a new always-on process is unchanged; the reminder rule no longer says the server sleeps)
+- Modified sections: Technology table (Hosting cites ADR-023)
 - Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
 - Follow-up TODOs: none
 -->
@@ -68,12 +69,12 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
 
 ### VII. Simple and Cheap to Run
 
-- The whole server is one container on Azure Container Apps that scales to zero, with at most one
-  replica (ADR-002). It serves the web app, the API and real-time updates.
+- The whole server is one container on Azure Container Apps with exactly one replica, which always
+  runs so that no request waits for a cold start (ADR-023). It serves the web app, the API and
+  real-time updates. That replica is the app itself, not an extra always-on process.
 - Data lives in SQLite, replicated to Blob Storage with Litestream (ADR-003, ADR-004). Only the instance
   holding the writer lease writes the database or runs Litestream; all writes go through the server's
-  write path (ADR-022). Reminders use a scheduled job and web push, so the server can sleep until a
-  reminder is due (ADR-005).
+  write path (ADR-022). Reminders use a scheduled job and web push (ADR-005).
 - A plan MUST NOT add a new service, database, queue or always-on process. If a feature cannot be
   built within these limits, write a new ADR first.
 
@@ -94,7 +95,7 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
 | Web app | React, Vite (SPA), React Aria, dnd-kit, Dexie, vite-plugin-pwa | ADR-010 |
 | Server | TypeScript on Node.js LTS (22+), Hono or Fastify, Drizzle ORM, Better Auth, web-push | ADR-006, ADR-007 |
 | Database | SQLite with Litestream | ADR-003, ADR-004 |
-| Hosting | Azure Container Apps, infrastructure as code in Bicep in `infra/` | ADR-002, ADR-021 |
+| Hosting | Azure Container Apps, infrastructure as code in Bicep in `infra/` | ADR-023, ADR-021 |
 | Deployment | One deploy command for all installations; GitHub Actions with OIDC deploys the main installation when a push changes what runs, with a deploy identity limited to its resource group and the roles the template assigns, and publishes releases; images in GitHub Container Registry; secrets in Key Vault | ADR-021 |
 | Monitoring | OpenTelemetry to Application Insights | ADR-014 |
 | Domain | muniapp.no | ADR-016 |
@@ -119,4 +120,4 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   committed together with any ADR that caused them.
 - [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
 
-**Version**: 1.3.2 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-10
+**Version**: 1.4.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-10

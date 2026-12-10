@@ -292,7 +292,7 @@ Push notifications are sent with standard web push (VAPID keys), so neither an A
 
 ### 9.1 Chosen hosting: Azure Container Apps with SQLite
 
-The whole server runs in one container on Azure Container Apps: the web app, the API, the real-time updates and the database. The database is an SQLite file that Litestream continuously replicates to Azure Blob Storage. The container scales to zero when nobody uses the app, and restores the database from Blob Storage when it starts again.
+The whole server runs in one container on Azure Container Apps: the web app, the API, the real-time updates and the database. The database is an SQLite file that Litestream continuously replicates to Azure Blob Storage. One copy of the container always runs, so the app answers at once also after a pause (ADR-023). It restores the database from Blob Storage each time it starts.
 
 | Component | Service | Purpose |
 | --- | --- | --- |
@@ -306,18 +306,18 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| HO-01 | Container Apps is set to a minimum of 0 and a maximum of 1 replica. Only one process may write to SQLite. | Must |
+| HO-01 | Container Apps is set to a minimum of 1 and a maximum of 1 replica, so the app never waits for a cold start (ADR-023). Only one process may write to SQLite. | Must |
 | HO-02 | On startup, Litestream restores the database from Blob Storage before the server accepts requests. | Must |
 | HO-03 | Changes are copied to Blob Storage within a few seconds. After a crash, only the last few seconds of changes can be lost. | Must |
 | HO-04 | When someone sets a reminder, the server stores the time of the next reminder in Blob Storage. A scheduled job checks this every 5 minutes and wakes the server only when a reminder is due. | Must |
 | HO-05 | All resources are in Norway East or another region in the EU/EEA. | Must |
-| HO-06 | The installation's resource group has a budget alert at NOK 50 per month. | Must |
+| HO-06 | The installation's resource group has a budget alert at NOK 100 per month. | Must |
 | HO-07 | The Azure resources are described as code in Bicep in the repo, so that others can set up their own installation from a clone of the repo, without code changes (ADR-021). | Must |
 | HO-08 | The same container can run on a VM, at another cloud provider or locally with Docker, without code changes. | Must |
 | HO-09 | The app uses its own domain (muniapp.no) with a free HTTPS certificate from Container Apps. All sign-in redirect URLs at Microsoft and Google use this domain. | Must |
 | HO-10 | Whoever sets up an installation chooses the Azure tenant, subscription and resource group. They are set per installation, outside the code. The project's own deploy identity has rights only on its resource group (ADR-021). | Must |
 
-With 4–20 users, Container Apps is expected to stay within the monthly free grant, so the cost is mainly Blob Storage (a few kroner). The setup can handle several hundred users, but the cost then rises because the container is awake more of the time. The drawbacks are a few seconds' wait the first time the app is used after a pause, and the server being gone for a few seconds when a new version is deployed.
+With 4–20 users, the replica that always runs is idle almost all the time, and is expected to cost NOK 40–60 per month after the free grant, plus a few kroner for Blob Storage (ADR-023). The setup can handle several hundred users, but the cost then rises because the container is busy more of the time. The drawback is the server being gone for a few seconds when a new version is deployed.
 
 ### 9.2 Technology choices for the server
 
@@ -325,7 +325,7 @@ The server is written in TypeScript, so that app and server use the same languag
 
 | Area | Choice | Comment |
 | --- | --- | --- |
-| Language and runtime | TypeScript on Node.js (LTS version) | Fast startup, important when the container scales to zero |
+| Language and runtime | TypeScript on Node.js (LTS version) | Fast startup, which shortens restarts and deployments |
 | Web framework | Hono or Fastify | Chosen when development starts |
 | Sign-in | Better Auth | Microsoft, Google and Apple. Sessions in SQLite |
 | Database | SQLite with Drizzle ORM | Schema and migrations as code in the repo |

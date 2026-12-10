@@ -38,7 +38,8 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 
 | Feature | Question |
 | --- | --- |
-| 1 | Built and tested locally. Still to validate in Azure: a temporary installation (task T053), the main installation and its pipeline (T063), the logs (T072), and cold start, deployment pause, restore and cost (T075). If the cold start misses 10 s, a container registry in Azure needs an ADR (research R16). |
+| 1 | Validated in Azure: the main installation and its pipeline (T063) and the logs (T072). Still to validate: a temporary installation on a domain (T053), and restore, other operators and cost (T075). |
+| 1 | The cold start misses SC-005: 28.8 s, not under 10 s (quickstart Q7). About 17 s are Container Apps scheduling a replica and pulling the image (the pull itself 5 s), about 4 s the app starting, and about 7.5 s the probes before traffic arrives. A container registry in Azure (research R16) would save at most part of the 5 s pull, so it is not enough. Options: shorter probe periods (no ADR needed, saves a few seconds); always one replica (`minReplicas: 1`), which goes against ADR-002 and costs money while idle; or relaxing SC-005 for the first page after the app has been idle. |
 | 2 | Sign-in adds the first Key Vault secrets, and a revision that references a missing secret fails to start. How does the deploy command check that the secrets exist first? (feature 1 research R8) |
 | 2 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
 | 3 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |

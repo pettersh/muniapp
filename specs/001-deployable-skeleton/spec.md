@@ -155,7 +155,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **FR-002**: The tenant, subscription and resource group MUST be chosen per installation, outside the code (HO-10). For the main installation, the pipeline's deployment identity MUST have rights only on its resource group. Other operators deploy with their own sign-in to Azure.
 - **FR-003**: All resources of an installation MUST be in the region the operator chooses, and the guide MUST tell the operator to choose a region in the EU/EEA (HO-05, NF-12).
 - **FR-004**: The app MUST be served only over HTTPS on the operator's domain, with a free managed certificate (HO-09, PWA-04).
-- **FR-005**: Secrets and the installation's configuration that contains personal data MUST be kept in the installation's own secret store, never in the repository or the deployment pipeline (ADR-021, OS-03).
+- **FR-005**: Secrets and the installation's configuration that contains personal data MUST be kept in the installation's own secret store, never in the repository, and in the deployment pipeline only as a secret (ADR-021, OS-03).
 - **FR-006**: The installation MUST run at most one copy of the app, and MUST scale to zero when nobody uses it (HO-01).
 - **FR-007**: The repository MUST contain a deployment guide that takes an operator from an empty resource group to a working installation, including the steps that cannot be done in code (OS-02). It MUST cover both the main installation's pipeline and other operators' deploy command.
 

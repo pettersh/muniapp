@@ -1,6 +1,6 @@
 # ADR-019: Infrastructure as code with Bicep, one deploy command and automatic releases
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-021
 - **Date:** 2026-12-09
 - **Supersedes:** ADR-018
 

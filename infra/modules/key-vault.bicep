@@ -1,4 +1,4 @@
-// Key Vault for the installation's secrets (ADR-019). Feature 1 has no secrets, so it is created
+// Key Vault for the installation's secrets (ADR-021). Feature 1 has no secrets, so it is created
 // empty, with read access for the app's identity (research R8).
 
 @description('Azure region.')

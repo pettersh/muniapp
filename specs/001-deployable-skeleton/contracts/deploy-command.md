@@ -1,6 +1,6 @@
 # Contract: deploy command
 
-`infra/deploy.sh` is the one command that deploys an installation, used both by other operators and by the pipeline (FR-007b, ADR-019).
+`infra/deploy.sh` is the one command that deploys an installation, used both by other operators and by the pipeline (FR-007b, ADR-021).
 
 ## Usage
 

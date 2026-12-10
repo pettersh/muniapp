@@ -1,4 +1,4 @@
-# Build, test, deploy and release (ADR-019, research R14).
+# Build, test, deploy and release (ADR-021, research R14).
 #
 #   ci      every push and pull request: secret scan, lint, build, test, Bicep, shell scripts
 #   image   push to main that changes what runs (research R21), or a manual run on main:

@@ -200,7 +200,7 @@ Litestream's credential chain includes the Azure CLI sign-in, so the command run
 - `INSTALLATION_SETTINGS` is an **environment secret** of `production`, not a variable. It holds the operator's email address (`alertEmail`), which must not appear in public logs (OB-02, SC-009). The first step still masks `alertEmail` on its own, so it stays hidden if something prints it alone.
 - `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are **repository variables**. They are not secrets, and the `deploy` job's condition `vars.AZURE_CLIENT_ID != ''` can read them. A copy of the repo has none of them, and skips `deploy` and `release`.
 
-ADR-019 says the environment's variables, including the installation settings, are not secrets. This finding changes that detail; the rest of ADR-019 holds.
+ADR-019 said the environment's variables, including the installation settings, are not secrets. [ADR-021](../../docs/adr/0021-one-deploy-command-and-releases-of-deployed-changes.md) supersedes it with this decision.
 
 **Alternatives considered**: Keeping the settings in a variable and masking `alertEmail` first, as first planned: it leaks the address in the masking step's own log. Keeping `alertEmail` out of GitHub, in Key Vault: the first deployment creates Key Vault, so it could not read the address from there.
 
@@ -215,7 +215,7 @@ ADR-019 says the environment's variables, including the installation settings, a
 - A manual run of the workflow on `main` (`workflow_dispatch`) always deploys, for example to test a change to the workflow itself.
 - The infrastructure and the app still deploy together, with the same command other operators use (FR-007b), and a release is still a matching pair of template and image.
 
-This changes FR-008: a push to `main` is always built and tested, but deployed only if it changes something deployed. ADR-019 says every push to `main` deploys; this refines that, and the rest of ADR-019 holds.
+This changes FR-008: a push to `main` is always built and tested, but deployed only if it changes something deployed. ADR-019 said every push to `main` deploys; [ADR-021](../../docs/adr/0021-one-deploy-command-and-releases-of-deployed-changes.md) supersedes it with this decision.
 
 **Alternatives considered**:
 

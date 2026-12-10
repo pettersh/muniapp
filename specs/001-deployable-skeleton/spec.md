@@ -10,7 +10,7 @@
 
 **Covers**: OS-02, OS-04, OS-05, OS-08, HO-01, HO-02, HO-03, HO-05, HO-06, HO-07, HO-08, HO-09, HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md))
 
-**Relies on**: ADR-002, ADR-003, ADR-004, ADR-013, ADR-014, ADR-015, ADR-016, ADR-019, ADR-020
+**Relies on**: ADR-002, ADR-003, ADR-004, ADR-013, ADR-014, ADR-015, ADR-016, ADR-020, ADR-021
 
 ## Overview
 
@@ -99,7 +99,7 @@ The installation stores its data in one database that is continuously copied to 
 
 The developer can run the whole app on their own machine, both directly during development and as the same packaged image that runs in the cloud, without a cloud account.
 
-**Why this priority**: All development and most testing happen locally (ADR-019). It is P2 because the cloud installation can be proved first, but every later feature needs it.
+**Why this priority**: All development and most testing happen locally (ADR-021). It is P2 because the cloud installation can be proved first, but every later feature needs it.
 
 **Independent Test**: On a fresh clone, follow the local development section of the deployment guide and see the placeholder page and a healthy health check, first in development mode and then from the packaged image.
 
@@ -155,7 +155,7 @@ The operator can follow what the app does through structured logs and traces in 
 - **FR-002**: The tenant, subscription and resource group MUST be chosen per installation, outside the code (HO-10). For the main installation, the pipeline's deployment identity MUST have rights only on its resource group. Other operators deploy with their own sign-in to Azure.
 - **FR-003**: All resources of an installation MUST be in the region the operator chooses, and the guide MUST tell the operator to choose a region in the EU/EEA (HO-05, NF-12).
 - **FR-004**: The app MUST be served only over HTTPS on the operator's domain, with a free managed certificate (HO-09, PWA-04).
-- **FR-005**: Secrets and the installation's configuration that contains personal data MUST be kept in the installation's own secret store, never in the repository or the deployment pipeline (ADR-019, OS-03).
+- **FR-005**: Secrets and the installation's configuration that contains personal data MUST be kept in the installation's own secret store, never in the repository or the deployment pipeline (ADR-021, OS-03).
 - **FR-006**: The installation MUST run at most one copy of the app, and MUST scale to zero when nobody uses it (HO-01).
 - **FR-007**: The repository MUST contain a deployment guide that takes an operator from an empty resource group to a working installation, including the steps that cannot be done in code (OS-02). It MUST cover both the main installation's pipeline and other operators' deploy command.
 
@@ -223,13 +223,13 @@ The operator can follow what the app does through structured logs and traces in 
 
 ## Assumptions
 
-- The hosting, database, backup, monitoring and deployment choices are already made in ADR-002, ADR-003, ADR-004, ADR-014 and ADR-019. This spec does not reopen them.
+- The hosting, database, backup, monitoring and deployment choices are already made in ADR-002, ADR-003, ADR-004, ADR-014 and ADR-021. This spec does not reopen them.
 - The placeholder page does not work offline. It has no user features to use offline, and the service worker comes with lists and tasks in feature 3 (PWA-02). This is the reason constitution principle III requires the spec to state.
 - The placeholder page may be public. It shows no data, and sign-in comes in feature 2.
 - A short pause in service during a deployment (SC-006) is acceptable, as ADR-002 already accepts that the server is gone for a few seconds during updates. Avoiding two writers to the database takes precedence over zero-downtime deployment.
 - "At most the last 10 seconds" is how this spec makes "a few seconds" in HO-03 measurable.
 - A cold start of up to 10 seconds (SC-005) is acceptable for an installation with fewer than 20 users that scales to zero.
 - The project owner has an Azure subscription, a domain with access to its DNS, and the GitHub repository. Other operators need an Azure subscription, a domain and a clone of the repository, but no GitHub account.
-- Releases for other operators and the shared deploy command are decided in ADR-019, which supersedes ADR-018.
+- Releases for other operators and the shared deploy command are decided in ADR-021, which supersedes ADR-019 and ADR-018 before it.
 - Sign-in registrations, push keys and the administrator and allowlist settings are described in the guide but not used until later features.
 - The questions listed for feature 1 in the [roadmap](../../docs/roadmap.md) (how the backup is reached, the order of first-time setup steps, when database migrations run) are technical and are settled in the plan.

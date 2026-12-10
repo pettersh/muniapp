@@ -1,6 +1,6 @@
 # Contract: releases
 
-How a release looks to other operators (FR-007a, FR-007d, ADR-019).
+How a release looks to other operators (FR-007a, FR-007d, ADR-021).
 
 ## Version
 

@@ -12,7 +12,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 - **Backup**: Litestream continuously replicates the database to Blob Storage, using the app's managed identity.
 - **One writer**: a writer lease on a blob (ADR-020) makes sure only one instance writes at a time, also while Container Apps runs the old and new versions side by side during a deployment ([research R1](research.md#r1-two-copies-of-the-app-can-run-at-once-during-a-deployment)).
 - **Infrastructure**: a Bicep template at resource group scope, deployed by one Bash deploy command, `infra/deploy.sh`.
-- **Pipeline**: one GitHub Actions workflow builds, tests and deploys every push to `main` with that command, and publishes each healthy deployment as a release (ADR-019).
+- **Pipeline**: one GitHub Actions workflow builds and tests every push to `main`, deploys the pushes that change what runs with that command, and publishes each healthy deployment as a release (ADR-021).
 
 ## Technical Context
 
@@ -57,7 +57,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 | IV. One contract | Pass | The response shapes of `/health` and `/api/version` are Zod schemas in `packages/shared`. The server validates its own output with them in tests, and the web app parses with them. |
 | V. Accessible | Pass | The placeholder page is checked with axe in tests: language attribute, heading, contrast in light and dark mode. Keyboard and screen reader: the page has no interactive controls; its content is a heading and text. |
 | VI. Privacy and secrets | Pass | No secrets exist in this feature: Litestream and the app use a managed identity, and shared key access is disabled on storage. pino redacts headers and logs no bodies, query strings or IP addresses. `.env.example` is updated with the new variables, and the storage account key variable is removed. |
-| VII. Simple and cheap | Pass | Resources are exactly those listed in ADR-019 (Key Vault created empty). Litestream runs inside the one container. No new service. |
+| VII. Simple and cheap | Pass | Resources are exactly those listed in ADR-021 (Key Vault created empty). Litestream runs inside the one container. No new service. |
 | VIII. Two languages | Pass | All page text comes from `packages/shared/src/i18n/{nb,en}.json`. A test fails if a key is missing in either language. |
 | Workflow | Pass | Work on `main`. `pnpm lint`, `pnpm build` and `pnpm test` run in CI and must pass before deployment. |
 
@@ -143,7 +143,7 @@ compose.yaml                      # app + Azurite for local testing
 docs/deployment.md                # filled in with real commands
 ```
 
-**Structure Decision**: use the existing pnpm workspace layout from ADR-013 (`apps/server`, `apps/web`, `packages/shared`), with infrastructure in `infra/` (ADR-019). The Dockerfile sits at the repository root because the image is built from all three packages.
+**Structure Decision**: use the existing pnpm workspace layout from ADR-013 (`apps/server`, `apps/web`, `packages/shared`), with infrastructure in `infra/` (ADR-021). The Dockerfile sits at the repository root because the image is built from all three packages.
 
 ## Design notes
 

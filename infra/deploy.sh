@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one deploy command for every installation (ADR-019).
+# The one deploy command for every installation (ADR-021).
 # Contract: specs/001-deployable-skeleton/contracts/deploy-command.md
 #
 #   infra/deploy.sh --settings <file> --version <version> [--what-if] [--allow-older] [--json]

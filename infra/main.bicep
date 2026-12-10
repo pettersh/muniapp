@@ -1,4 +1,4 @@
-// One Muni installation, deployed at resource group scope by infra/deploy.sh (ADR-019).
+// One Muni installation, deployed at resource group scope by infra/deploy.sh (ADR-021).
 // Nothing here names a tenant, subscription or resource group.
 
 targetScope = 'resourceGroup'

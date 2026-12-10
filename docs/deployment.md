@@ -156,7 +156,17 @@ This section is for the project owner. The main installation is deployed by [.gi
 
 1. Create the resource group as in step 1 above.
 2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for the subject `repo:pettersh/muniapp:environment:production`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
-3. Give the deploy identity the roles **Contributor** and **Role Based Access Control Administrator** on the resource group only.
+3. Give the deploy identity the role **Contributor** on the resource group only. Then give it **Role Based Access Control Administrator** on the resource group, limited by the condition in [infra/deploy-identity-condition.txt](../infra/deploy-identity-condition.txt): it may only assign the two roles the template gives the app's managed identity (*Key Vault Secrets User* and *Storage Blob Data Contributor*), and only to service principals and managed identities. Without the condition, anyone who controls the pipeline could give any role, Owner included, to anyone (research R22). From the root of a clone:
+
+   ```sh
+   rg=$(az group show --name <resource-group> --subscription <subscription-id> --query id -o tsv)
+   az role assignment create --assignee <deploy identity client ID> --role Contributor --scope "$rg"
+   az role assignment create --assignee <deploy identity client ID> \
+     --role "Role Based Access Control Administrator" --scope "$rg" \
+     --condition "$(cat infra/deploy-identity-condition.txt)" --condition-version 2.0
+   ```
+
+   If a later release assigns another role, its release notes say so under *Before you update*: update the condition on this role assignment with the new file before that deploy, with `az role assignment update` or in the portal under the resource group's **Access control (IAM)**.
 4. In the repo, under **Settings → Secrets and variables → Actions**, add these **repository variables**. None of them are secrets. They are repository variables, not environment variables, because the workflow decides whether to deploy before it enters the environment, and a copy of the repo without them skips deploying:
 
    | Variable | Value |

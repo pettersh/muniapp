@@ -223,3 +223,20 @@ This changes FR-008: a push to `main` is always built and tested, but deployed o
 - Deploying the infrastructure only when `infra/` changes, and the app only when the app changes: needs a second deploy path for the image alone, so the main installation no longer tests the command other operators use; an infra-only deploy must know the running image version; a change to both must deploy in the right order; and a release would no longer be one matching template and image.
 - Deploying the infrastructure only by hand: the same problems, and an infra change could reach a release without being deployed first.
 - Path filters on the workflow trigger (`paths-ignore`): they compare with the previous push only, so a failed deploy would not be retried, and they would also skip `ci`.
+
+## R22. The deploy identity's rights
+
+**Finding**: the template assigns two roles to the app's managed identity, *Key Vault Secrets User* on the Key Vault and *Storage Blob Data Contributor* on the storage account. Creating role assignments needs `Microsoft.Authorization/roleAssignments/write`, which *Contributor* does not have, so the deploy identity also has *Role Based Access Control Administrator* on the resource group. Without limits, that role lets whoever controls the pipeline (a taken-over GitHub account, or a compromised action) give any role, Owner included, to any principal, and that access would outlive the incident. Azure can limit the role with a condition on which roles may be assigned, and to which kind of principal.
+
+**Decision**:
+
+- The deploy identity gets *Role Based Access Control Administrator* with the condition in `infra/deploy-identity-condition.txt`: it may create and delete only assignments of the two roles above, and only for service principals, which includes managed identities. The template sets `principalType: 'ServicePrincipal'` on both assignments, which the condition needs.
+- A bats test fails if the template assigns a role that the condition does not allow, so a new role cannot reach `main` without an updated condition. Such a commit needs an `Upgrade-Note`: the condition must be updated by hand before the deploy.
+- The workflow's actions are pinned to a commit, with the release in a comment, so a moved or compromised tag cannot change what runs with the deploy identity.
+
+This does not protect the data from someone who controls the pipeline: *Contributor* can still deploy any image, which runs with the app's managed identity. It stops access from being handed out, and from outliving the incident. The condition syntax is checked when the main installation's deploy identity is set up (task T063).
+
+**Alternatives considered**:
+
+- Creating the role assignments by hand, outside the template, and giving the deploy identity *Contributor* only: removes a little more, but adds a second way to deploy the main installation, a hand step for every new role, lost assignments when a resource is recreated, and the main installation would no longer test the part of the template other operators run.
+- GitOps from inside the platform, so GitHub has no rights on Azure: needs AKS instead of Container Apps (ADR-002), a cluster that costs and needs upkeep beyond SC-010 and NF-19, and still a push deploy for the Azure resources.

@@ -191,7 +191,7 @@ The reminder job (feature 6) and the alerts (feature 8) are not part of this fea
 
 | Identity | Roles | Scope |
 | --- | --- | --- |
-| Pipeline deploy identity | Contributor, Role Based Access Control Administrator | the main installation's resource group |
+| Pipeline deploy identity | Contributor, and Role Based Access Control Administrator limited to the two roles below ([research R22](research.md#r22-the-deploy-identitys-rights)) | the main installation's resource group |
 | App's managed identity | Storage Blob Data Contributor | the storage account |
 | App's managed identity | Key Vault Secrets User | Key Vault |
 | Operator | their own | for their own installation |

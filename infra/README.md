@@ -14,7 +14,8 @@ See [ADR-002](../docs/adr/0002-hosting-on-azure-container-apps.md), [ADR-019](..
 | [restore.sh](restore.sh) | Point-in-time restore of the database ([contract](../specs/001-deployable-skeleton/contracts/restore-command.md)) |
 | [lib/settings.sh](lib/settings.sh) | Validation of the settings file, used by both commands |
 | [settings.example.json](settings.example.json) | An example settings file with fake values ([contract](../specs/001-deployable-skeleton/contracts/settings-file.md)) |
-| [tests/](tests/) | bats tests for the settings and the deploy command's checks |
+| [deploy-identity-condition.txt](deploy-identity-condition.txt) | The condition that limits which roles the main installation's deploy identity may assign ([deployment guide](../docs/deployment.md#the-projects-main-installation)) |
+| [tests/](tests/) | bats tests for the settings, the deploy command's checks, and that the condition allows exactly the roles the template assigns |
 
 ## Use
 

@@ -240,7 +240,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
   - describe the DNS step with the output the deploy command prints
   - note that the budget amount is in the billing currency
   - note that a restore needs *Storage Blob Data Contributor*
-- [ ] T053 [US1] Validate [quickstart](quickstart.md) Q5 in a temporary resource group in `norwayeast`: install without a domain, add the DNS records for a test hostname, deploy again with the domain, confirm HTTPS works, then delete the resource group. Time the run from the empty resource group to HTTPS on the domain, and record it against SC-001 (under 2 hours) in a *Results* section at the end of `quickstart.md`.
+- [ ] T053 [US1] Validate the custom domain of [quickstart](quickstart.md) Q5 on the main installation: add the DNS records for `muniapp.no`, add `customDomain` to the settings, deploy again, and confirm HTTPS works with a valid certificate. The project owner decided on 2026-12-10 not to set up a temporary installation, so SC-001's timing for a new operator is not measured.
 
 **Checkpoint**: an operator can install Muni from a clone with one command.
 
@@ -347,7 +347,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
 - [ ] T075 Run the remaining quickstart scenarios on the main installation:
   - Q7: cold start after scale to zero (SC-005, under 10 s), the pause during a deployment (SC-006, under 30 s), and start records kept (SC-004)
   - Q8: point-in-time restore (SC-007)
-  - Q9: other operators deploy an older release, then update (SC-011)
+  - ~~Q9: other operators deploy an older release, then update (SC-011)~~ Not run: the project owner decided on 2026-12-10 to validate only what running the main installation needs.
   - SC-010: after the main installation has run with little use for at least a week, read the resource group's cost in Cost Management and project it to a month (under NOK 100)
 
   Record the measurements in a *Results* section at the end of `specs/001-deployable-skeleton/quickstart.md`. If the cold start misses 10 s, add an open question to `docs/roadmap.md` that a container registry in Azure needs an ADR ([research R16](research.md#r16-cold-start-sc-005)).

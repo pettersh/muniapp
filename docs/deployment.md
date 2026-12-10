@@ -197,9 +197,9 @@ This section is for the project owner. The main installation is deployed by [.gi
 ### What happens on every push to main
 
 1. `ci` builds, lints and tests the code, including the integration tests against Azurite, the Bicep template and the shell scripts. If that fails, nothing is deployed.
-   It also checks whether anything that is deployed changed since the last release. If the changes are only documentation, specs, tests, the workflow or linter settings, the run stops here: nothing is deployed or released, and those changes go out with the next push that changes something deployed. The list is in [scripts/release/needs-deploy.sh](../scripts/release/needs-deploy.sh). To deploy anyway, run the workflow by hand on `main` under **Actions → main → Run workflow**.
+   It also checks whether anything that is deployed changed since the last release or the previous commit. If the changes are only documentation, specs, tests, the workflow or linter settings, the run stops here: nothing is deployed or released, and those changes go out with the next push that changes something deployed. The list is in [scripts/release/needs-deploy.sh](../scripts/release/needs-deploy.sh). To deploy anyway, run the workflow by hand on `main` under **Actions → main → Run workflow**.
 2. `image` builds the container image and pushes it as `sha-<commit>`.
-3. `deploy` runs `infra/deploy.sh --version sha-<commit>` with the settings from `INSTALLATION_SETTINGS`. Deployments run one at a time, and a newer push waits for the one in progress, so the newest version ends up deployed.
+3. `deploy` runs one at a time, and a newer push waits for the one in progress. When its turn comes, it does not deploy if a newer commit is already on `main` (that commit's run decides), or if nothing deployed changed since the last release. Otherwise it runs `infra/deploy.sh --version sha-<commit>` with the settings from `INSTALLATION_SETTINGS`. So the newest commit on `main` is what ends up deployed.
 4. `release` runs only if the deploy command reported the new version healthy. It publishes a release: the image tag `muniapp-YYYY-MM-DD_HHmm` (UTC), a git tag on the deployed commit, and release notes with the changes since the previous release.
 
 A copy of the repo without the `production` environment builds and tests, but skips `deploy` and `release`.

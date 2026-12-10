@@ -145,3 +145,26 @@ change() {
   run "${SCRIPTS}/needs-deploy.sh" "${doc_commit}"
   [ "${output}" = "false" ]
 }
+
+@test "a change that a later commit undoes needs no deploy, but --or-parent still says to build it" {
+  mkdir -p apps && echo "one" >apps/main.ts
+  git add apps/main.ts
+  git commit -q -m "first"
+  git tag muniapp-2026-12-09_1432
+  echo "two" >apps/main.ts
+  git commit -q -am "change"
+  echo "one" >apps/main.ts
+  git commit -q -am "undo the change"
+  run "${SCRIPTS}/needs-deploy.sh"
+  [ "${output}" = "false" ]
+  run "${SCRIPTS}/needs-deploy.sh" --or-parent
+  [ "${output}" = "true" ]
+}
+
+@test "--or-parent says false when neither the parent nor the last release differ" {
+  change apps/server/src/main.ts
+  git tag muniapp-2026-12-09_1432
+  change docs/deployment.md
+  run "${SCRIPTS}/needs-deploy.sh" --or-parent
+  [ "${output}" = "false" ]
+}

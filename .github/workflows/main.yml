@@ -1,9 +1,10 @@
 # Build, test, deploy and release (ADR-021, research R14).
 #
 #   ci      every push and pull request: secret scan, lint, build, test, Bicep, shell scripts
-#   image   push to main that changes what runs (research R21), or a manual run on main:
-#           build the image and push it as sha-<commit>
-#   deploy  after image: deploy it to the main installation with infra/deploy.sh
+#   image   push to main that changes what runs since its parent or the last release (research
+#           R21), or a manual run on main: build the image and push it as sha-<commit>
+#   deploy  after image, one at a time: skip if a newer commit is on main, or if nothing deployed
+#           changed since the last release; else deploy it with infra/deploy.sh
 #   release after a healthy deploy: tag the image and the commit, publish the release notes
 #
 # A copy of the repo without the repository variable AZURE_CLIENT_ID builds and tests, and skips
@@ -28,7 +29,7 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     outputs:
-      needs-deploy: ${{ steps.needs-deploy.outputs.value }}
+      needs-image: ${{ steps.needs-image.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,17 +78,19 @@ jobs:
       - name: ShellCheck
         run: shellcheck infra/*.sh infra/lib/*.sh scripts/release/*.sh apps/server/scripts/*.sh
 
-      # Compared with the last release, so a change whose deploy failed is deployed next time.
-      - name: Changes since the last release
-        id: needs-deploy
-        run: echo "value=$(scripts/release/needs-deploy.sh "${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
+      # Compared with the last release, so a change whose deploy failed is deployed next time,
+      # and with the parent, because an older push may be deployed before this one's turn. The
+      # deploy job makes the final decision (research R21).
+      - name: Changes since the parent or the last release
+        id: needs-image
+        run: echo "value=$(scripts/release/needs-deploy.sh --or-parent "${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
 
   image:
     needs: ci
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && needs.ci.outputs.needs-deploy == 'true'))
+      (github.event_name == 'push' && needs.ci.outputs.needs-image == 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -133,6 +136,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
     steps:
       # Before anything else can print it: the logs of a public repo are public (OB-02).
       # INSTALLATION_SETTINGS is a secret, so this step's header shows it as ***.
@@ -143,24 +148,50 @@ jobs:
           email="$(jq -r '.alertEmail // empty' <<<"${INSTALLATION_SETTINGS}")"
           if [[ -n "${email}" ]]; then echo "::add-mask::${email}"; fi
 
+      # Fetched now, in this job's turn, so the tags include releases made since the run started.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      # Deploys run one at a time, so this decides with what is released now (research R21).
+      - name: Decide whether to deploy
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          newest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "${newest}" != "${GITHUB_SHA}" ]]; then
+            echo "A newer commit is on main (${newest}); its run decides. Not deploying."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${EVENT}" != "workflow_dispatch" &&
+            "$(scripts/release/needs-deploy.sh "${GITHUB_SHA}")" != "true" ]]; then
+            echo "Nothing deployed changed since the last release. Not deploying."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.decide.outputs.deploy == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy sha-${{ github.sha }}
+        id: deploy
+        if: steps.decide.outputs.deploy == 'true'
         env:
           INSTALLATION_SETTINGS: ${{ secrets.INSTALLATION_SETTINGS }}
         run: |
           settings="${RUNNER_TEMP}/settings.json"
           (umask 077 && printf '%s' "${INSTALLATION_SETTINGS}" > "${settings}")
           infra/deploy.sh --settings "${settings}" --version "sha-${GITHUB_SHA}" --json
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
 
   release:
     needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: release-production

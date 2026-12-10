@@ -210,10 +210,14 @@ ADR-019 said the environment's variables, including the installation settings, a
 
 **Decision**:
 
-- The `ci` job runs `scripts/release/needs-deploy.sh`. It compares the commit with the **last release**, not the previous commit, so a change whose deploy failed or was skipped is deployed with the next push.
-- `image`, `deploy` and `release` run only if a file changed that is deployed. The script lists the files that are not: Markdown, `docs/`, `specs/`, tests, `.github/`, agent and editor settings, and linter configuration. Any other file counts as deployed, so a forgotten pattern costs an extra deploy, never a missed one.
+- `scripts/release/needs-deploy.sh` compares the commit with the **last release**, not the previous commit, so a change whose deploy failed or was skipped is deployed with the next push.
+- The final decision is made in the `deploy` job, where deploys run one at a time, with the releases as they are at that moment. The job does not deploy if a newer commit is already on `main` (that commit's run decides), or if nothing deployed changed since the last release. `release` runs only after a deploy.
+- The `ci` job decides only whether to build the image: if deployed files changed since the last release **or since the parent commit**. The parent matters because an older push may be deployed and released before this push's turn, and this push must then be deployable.
+- Files that are not deployed: the script lists them: Markdown, `docs/`, `specs/`, tests, `.github/`, agent and editor settings, and linter configuration. Any other file counts as deployed, so a forgotten pattern costs an extra deploy, never a missed one.
 - A manual run of the workflow on `main` (`workflow_dispatch`) always deploys, for example to test a change to the workflow itself.
 - The infrastructure and the app still deploy together, with the same command other operators use (FR-007b), and a release is still a matching pair of template and image.
+
+**Also found** (Q6 step 3, 2026-12-10): the first version decided in the `ci` job, before waiting for its turn to deploy. Two quick pushes where the second undid the first: the second run found nothing changed since the last release and skipped, and the first run would then have deployed code that was no longer on `main`. The run was cancelled before it deployed. Deciding in the `deploy` job, and never deploying a commit that is no longer the newest, removes this.
 
 This changes FR-008: a push to `main` is always built and tested, but deployed only if it changes something deployed. ADR-019 said every push to `main` deploys; [ADR-021](../../docs/adr/0021-one-deploy-command-and-releases-of-deployed-changes.md) supersedes it with this decision.
 

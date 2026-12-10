@@ -57,7 +57,7 @@ The handoff endpoints are a small Better Auth plugin (`createAuthEndpoint`). Tha
 - **A forged link**: if an attacker sends a victim a sign-in link the attacker started, the victim's sign-in ends on the code page. The code is useless without the attacker's handoff cookie, unless the victim is tricked into giving the code to the attacker. That residual phishing risk is accepted for a small circle of users, and the code page warns not to share the code.
 - **Guessing the code**: 6 digits, 5 attempts per handoff and 10 minutes give at most a 5 in 1,000,000 chance.
 
-**Spike first**: the first implementation task tests a plain redirect on a real iPhone, with the app installed (iOS 18 or newer), against `login.live.com`. It records where the callback lands and in which cookie store. If the sheet does hand back to the app, the code path still stays as the fallback; it costs nothing when it is not used.
+**Test on a real iPhone later**: the project owner tests on Android first. When an iPhone is available, signing in from the installed app (iOS 18 or newer) shows whether the callback comes straight back or the code appears, and the result is recorded here. The handoff is built either way: if the sheet does hand back to the app, the code path stays as a fallback that costs nothing when it is not used.
 
 **Consequences**:
 

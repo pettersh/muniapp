@@ -162,12 +162,12 @@ docs/deployment.md   # Microsoft app registration, Key Vault Secrets Officer, se
 
 ## Order of work
 
-1. **iPhone spike** on the main installation, with a throwaway registration: does a plain redirect return into the installed app, and which cookie store holds the cookie? Record the result in research R3. The handoff is built either way; the spike decides only how prominent the code path is in testing.
-2. **Shared schemas and translations**, then the **access layer** and its tests. These need no sign-in.
-3. **Better Auth** with the gated adapter, the fake Microsoft, hooks and integration tests.
-4. **The handoff plugin** and its page.
-5. **Web app pages**.
-6. **Deploy command check 7**, the template and the guide. Set the secrets on the main installation **before** pushing the commit that references them.
+1. **Shared schemas and translations**, then the **access layer** and its tests. These need no sign-in.
+2. **Better Auth** with the gated adapter, the fake Microsoft, hooks and integration tests.
+3. **The handoff plugin** and its page.
+4. **Web app pages**.
+5. **Deploy command check 7**, the template and the guide. Set the secrets on the main installation only after the allowlist gate (US2) is pushed.
+6. **Real phones**: Android first. The iPhone test, which shows whether iOS returns straight to the installed app or shows the code, can wait until an iPhone is available; the handoff is built either way.
 
 ## Complexity Tracking
 

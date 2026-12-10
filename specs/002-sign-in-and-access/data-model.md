@@ -6,7 +6,7 @@ All IDs are UUIDs made in the app (ADR-011, `generateId: "uuid"`). All times are
 
 The names follow Better Auth's camelCase fields, stored in snake_case columns. The table name `user` is kept as Better Auth's default.
 
-## User (`user`)
+## User (table `user`)
 
 One person with an account in this installation. This is the requirements' *User* entity.
 
@@ -26,7 +26,7 @@ One person with an account in this installation. This is the requirements' *User
 
 **Not in this feature**: `blockedAt` (AC-14, feature 7), `deletedAt` (AC-05, feature 4) and `invitedBy` (feature 4). They come with their migrations in those features.
 
-## Sign-in identity (`account`)
+## Account: sign-in identity (table `account`)
 
 Links a user to one account at a sign-in provider. This is the requirements' *AuthIdentity* entity.
 
@@ -40,7 +40,7 @@ Links a user to one account at a sign-in provider. This is the requirements' *Au
 | `accessTokenExpiresAt`, `refreshTokenExpiresAt`, `scope`, `password` | nullable | Unused. `password` is always null (AC-08). |
 | `createdAt`, `updatedAt` | timestamp | |
 
-## Session (`session`)
+## Session (table `session`)
 
 One signed-in device.
 
@@ -66,7 +66,7 @@ created (unconfirmed) ──confirm in same browser──▶ confirmed ──use
 
 Sessions are deleted, not kept with `deletedAt`. They are not synced to devices and hold no user content, so ADR-011's rule for deleted rows does not apply to them. An unconfirmed session that is never confirmed expires after 10 minutes: its `expiresAt` is set to the handoff's expiry when it is created.
 
-## OAuth state (`verification`)
+## Verification: OAuth state (table `verification`)
 
 Better Auth's table for short-lived values. In this feature it holds only the OAuth state of a sign-in in progress: the PKCE verifier, the callback URL and the expiry (10 minutes). Each row is used once. Rows are deleted when used or when they expire.
 
@@ -77,7 +77,7 @@ Better Auth's table for short-lived values. In this feature it holds only the OA
 | `value` | text |
 | `expiresAt`, `createdAt`, `updatedAt` | timestamp |
 
-## Sign-in handoff (`sign_in_handoff`)
+## SignInHandoff: sign-in handoff (table `sign_in_handoff`)
 
 Carries a sign-in back to the app when Microsoft's callback lands in another cookie store, as in the iPhone sheet ([R3](research.md#r3-sign-in-in-the-app-installed-on-the-home-screen-of-an-iphone)).
 

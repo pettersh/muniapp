@@ -45,7 +45,7 @@ secrets_set_command() {
 
 secrets_check() {
   local subscription="$1" resource_group="$2" container_app="$3"
-  local listing running name missing=() referenced=() pairs stale=()
+  local listing page url pages running name missing=() referenced=() pairs stale=()
 
   SIGN_IN_STATE="not_configured"
   SIGN_IN_SECRETS="[]"
@@ -60,14 +60,24 @@ secrets_check() {
   fi
 
   # Names and update times only, through Resource Manager: the deploy identity's Contributor role
-  # allows it, and it never returns a value.
-  if ! listing="$(az rest --method get --only-show-errors \
-    --url "https://management.azure.com/subscriptions/${subscription}/resourceGroups/${resource_group}/providers/Microsoft.KeyVault/vaults/${SECRETS_VAULT}/secrets?api-version=2023-07-01&\$top=25" \
-    --query "value[].{name: name, updated: properties.attributes.updated}" -o json 2>/dev/null)"; then
-    secrets_log "check 7: cannot list the secrets in Key Vault ${SECRETS_VAULT}"
+  # allows it, and it never returns a value. Resource Manager pages even a short list, so follow
+  # nextLink until there is none.
+  url="https://management.azure.com/subscriptions/${subscription}/resourceGroups/${resource_group}/providers/Microsoft.KeyVault/vaults/${SECRETS_VAULT}/secrets?api-version=2023-07-01"
+  listing="[]"
+  for ((pages = 0; pages < 50; pages++)); do
+    if ! page="$(az rest --method get --only-show-errors --url "${url}" -o json 2>/dev/null)"; then
+      secrets_log "check 7: cannot list the secrets in Key Vault ${SECRETS_VAULT}"
+      return 1
+    fi
+    listing="$(jq -c --argjson acc "${listing}" \
+      '$acc + [(.value // [])[] | { name: .name, updated: .properties.attributes.updated }]' <<<"${page}")"
+    url="$(jq -r '.nextLink // empty' <<<"${page}")"
+    [[ -n "${url}" ]] || break
+  done
+  if [[ -n "${url}" ]]; then
+    secrets_log "check 7: too many pages of secrets in Key Vault ${SECRETS_VAULT}"
     return 1
   fi
-  listing="${listing:-[]}"
 
   # The secrets the running app references, by their container app names (lower case).
   running="$(az containerapp show --subscription "${subscription}" --only-show-errors \

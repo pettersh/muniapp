@@ -14,9 +14,16 @@ setup() {
 case "$*" in
   "keyvault list"*) echo "${STUB_VAULT:-}" ;;
   "rest"*)
+    # Like Resource Manager, two secrets a page, with a nextLink while more remain.
+    url=""
+    while [[ $# -gt 0 ]]; do [[ "$1" == "--url" ]] && url="$2"; shift; done
+    skip=0
+    [[ "${url}" == *'$skiptoken='* ]] && skip="${url##*\$skiptoken=}"
     for pair in ${STUB_SECRETS:-}; do
-      jq -n --arg n "${pair%%=*}" --arg u "${pair#*=}" '{ name: $n, updated: $u }'
-    done | jq -s .
+      jq -n --arg n "${pair%%=*}" --arg u "${pair#*=}" '{ name: $n, properties: { attributes: { updated: $u } } }'
+    done | jq -s --argjson skip "${skip}" --arg base "${url%%&\$skiptoken=*}" '
+      { value: .[$skip:$skip + 2] }
+      + (if length > $skip + 2 then { nextLink: "\($base)&$skiptoken=\($skip + 2)" } else {} end)'
     ;;
   "containerapp show"*)
     [[ -n "${STUB_RUNNING:-}" ]] || exit 3
@@ -74,6 +81,13 @@ check() {
   check
   [ "${status}" -eq 0 ]
   [[ "${output}" == *'state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL"] stamp='* ]]
+}
+
+@test "secrets on later pages of the listing are found" {
+  STUB_SECRETS="OTHER-ONE=7 OTHER-TWO=8 ${ALL} ALLOWED-EMAILS=5"
+  check
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *'state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL","ALLOWED-EMAILS"]'* ]]
 }
 
 @test "the allowlist is referenced when it exists" {

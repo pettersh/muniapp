@@ -240,7 +240,7 @@ pnpm monorepo, as set out in the plan's Project Structure:
   - describe the DNS step with the output the deploy command prints
   - note that the budget amount is in the billing currency
   - note that a restore needs *Storage Blob Data Contributor*
-- [ ] T053 [US1] Validate the custom domain of [quickstart](quickstart.md) Q5 on the main installation: add the DNS records for `muniapp.no`, add `customDomain` to the settings, deploy again, and confirm HTTPS works with a valid certificate. The project owner decided on 2026-12-10 not to set up a temporary installation, so SC-001's timing for a new operator is not measured.
+- [X] T053 [US1] Validate the custom domain of [quickstart](quickstart.md) Q5 on the main installation: add the DNS records for `muniapp.no`, add `customDomain` to the settings, deploy again, and confirm HTTPS works with a valid certificate. The project owner decided on 2026-12-10 not to set up a temporary installation, so SC-001's timing for a new operator is not measured.
 
 **Checkpoint**: an operator can install Muni from a clone with one command.
 

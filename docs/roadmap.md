@@ -38,7 +38,7 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 
 | Feature | Question |
 | --- | --- |
-| 1 | Validated in Azure: the main installation and its pipeline (T063) and the logs (T072), and the restore (T075). Still to validate: the custom domain on the main installation (T053) and the cost (T075). Not validated, by the project owner's decision (2026-12-10): SC-001's timing for a new operator, and other operators installing and updating (SC-011, quickstart Q9). |
+| 1 | Validated in Azure: the main installation and its pipeline (T063) and the logs (T072), the restore (T075), and the custom domain muniapp.no (T053). Still to validate: the cost after a week (T075). Not validated, by the project owner's decision (2026-12-10): SC-001's timing for a new operator, and other operators installing and updating (SC-011, quickstart Q9). |
 | 2 | Sign-in adds the first Key Vault secrets, and a revision that references a missing secret fails to start. How does the deploy command check that the secrets exist first? (feature 1 research R8) |
 | 2 | Signing in again after installing the app on iPhone: does the installed app share the session with Safari? (requirements section 12) |
 | 3 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |

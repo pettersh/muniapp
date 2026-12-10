@@ -29,6 +29,14 @@ az group create --name <resource-group> --location norwayeast --subscription <su
 
 All resources are created in the region from your settings file. The deploy command refuses regions outside the EU/EEA.
 
+The subscription must be registered for the resource providers the template uses. Most are registered in most subscriptions, but `Microsoft.App` (Container Apps) often is not, and without it the deployment fails with `MissingSubscriptionRegistration`. Registering needs rights on the subscription, not only the resource group, so do it once yourself, also for the main installation, whose deploy identity cannot:
+
+```sh
+for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.Insights Microsoft.KeyVault Microsoft.Storage Microsoft.ManagedIdentity Microsoft.Consumption; do
+  az provider register --namespace "$ns" --subscription <subscription-id> --wait
+done
+```
+
 ### 2. Pick a release
 
 Releases are listed on the repo's [Releases page](https://github.com/pettersh/muniapp/releases). Read the release notes, then check out the release you want, so that the infrastructure code matches the app version:
@@ -154,8 +162,8 @@ This section is for the project owner. The main installation is deployed by [.gi
 
 ### One-time setup
 
-1. Create the resource group as in step 1 above.
-2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for the subject `repo:pettersh/muniapp:environment:production`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
+1. Create the resource group and register the resource providers as in step 1 above.
+2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for GitHub Actions: issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and the subject that GitHub sends for the environment `production`. The subject must match exactly. The repo uses GitHub's immutable subjects, which hold the numeric IDs of the owner and the repo, so that someone who later takes over the name cannot sign in as the deploy identity. The main installation's subject is `repo:pettersh@2064929/muniapp@1478505517:environment:production`. For another repo, get the first part with `gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix` and add `:environment:production`. The Azure sign-in step of a failed deploy also prints the subject it sent, as `subject claim`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
 3. Give the deploy identity the role **Contributor** on the resource group only. Then give it **Role Based Access Control Administrator** on the resource group, limited by the condition in [infra/deploy-identity-condition.txt](../infra/deploy-identity-condition.txt): it may only assign the two roles the template gives the app's managed identity (*Key Vault Secrets User* and *Storage Blob Data Contributor*), and only to service principals and managed identities. Without the condition, anyone who controls the pipeline could give any role, Owner included, to anyone (research R22). From the root of a clone:
 
    ```sh

@@ -1,0 +1,305 @@
+// Drives sign-in against the fake Microsoft (research R12). The app runs in-process; the fake runs
+// as a real HTTP server, because Better Auth calls its token endpoint over the network. Each
+// `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
+import { afterAll, beforeAll } from "vitest";
+import {
+  startFakeMicrosoft,
+  type FakeIdentity,
+  type FakeMicrosoft,
+} from "../../scripts/fake-microsoft.js";
+import { createApp } from "../../src/app.js";
+import { AccessRules } from "../../src/auth/access-rules.js";
+import { createAuth } from "../../src/auth/auth.js";
+import { loadConfig } from "../../src/config.js";
+import { WriteGate } from "../../src/db/write-gate.js";
+import { Health } from "../../src/health.js";
+import { createLogger } from "../../src/logger.js";
+import { temporaryDatabase } from "../unit/helpers.js";
+
+export { personalAccountTenant, oidFor } from "../../scripts/fake-microsoft.js";
+
+export const appUrl = "http://muni.test";
+
+/**
+ * Each browser gets its own client address, so Better Auth's rate limit (3 sign-in starts per 10 s
+ * per address, research R17) counts them apart, as it would count real devices.
+ */
+let addressCounter = 0;
+export function nextAddress(): string {
+  addressCounter++;
+  return `10.${(addressCounter >> 16) & 255}.${(addressCounter >> 8) & 255}.${addressCounter & 255}`;
+}
+
+/** Starts the fake Microsoft once for the test file. */
+export function useFakeMicrosoft(): () => FakeMicrosoft {
+  let fake: FakeMicrosoft | undefined;
+  beforeAll(async () => {
+    fake = await startFakeMicrosoft({ port: 0 });
+  });
+  afterAll(async () => {
+    await fake?.close();
+  });
+  return () => {
+    if (!fake) throw new Error("The fake Microsoft has not started");
+    return fake;
+  };
+}
+
+export interface TestAppOptions {
+  adminEmail?: string;
+  allowedEmails?: string;
+  /** Set false to run without sign-in configured. */
+  signIn?: boolean;
+  gate?: WriteGate;
+  /** Reuse a database, as a new app instance with new configuration would. */
+  database?: ReturnType<typeof temporaryDatabase>;
+}
+
+/** A migrated database, the app with sign-in against the fake, and the captured log lines. */
+export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {}) {
+  const database = options.database ?? temporaryDatabase();
+  const logLines: string[] = [];
+  const logger = createLogger("debug", { write: (line: string) => logLines.push(line) });
+  const config = loadConfig({
+    APP_URL: appUrl,
+    ...(options.signIn === false
+      ? {}
+      : {
+          BETTER_AUTH_SECRET: "test-secret-that-is-at-least-32-characters-long",
+          MICROSOFT_CLIENT_ID: "fake-client",
+          MICROSOFT_CLIENT_SECRET: "fake-client-secret",
+          MICROSOFT_AUTHORITY: fake.url,
+        }),
+    ADMIN_EMAIL: options.adminEmail ?? "admin@example.com",
+    ALLOWED_EMAILS: options.allowedEmails ?? "kari@example.com",
+  });
+  const gate = options.gate ?? WriteGate.alwaysOpen();
+  const rules = new AccessRules(config.access);
+  const auth = createAuth({ config, db: database.db, gate, logger, rules });
+  const health = new Health({
+    version: "test",
+    writerLease: () => true,
+    replicating: () => true,
+    mayWrite: () => gate.isOpen(),
+  });
+  const app = createApp({
+    version: "test",
+    health,
+    logger,
+    webDistPath: "/nonexistent",
+    auth,
+    rules,
+    appUrl,
+    db: database.db,
+    gate,
+  });
+  return {
+    app,
+    auth,
+    rules,
+    database,
+    db: database.db,
+    sqlite: database.sqlite,
+    logLines,
+    fake,
+    /** A new browser with its own cookies and its own client address. */
+    browser: (address = nextAddress()) => new Browser(app, fake, address),
+  };
+}
+
+export type TestApp = ReturnType<typeof createTestApp>;
+
+interface StoredCookie {
+  value: string;
+  path: string;
+}
+
+export interface FollowResult {
+  status: number;
+  /** Where the browser ended up outside `/api`, such as `/settings` or `/sign-in?error=…`. */
+  location: string | null;
+  response: Response;
+  /** Every `set-cookie` header seen on the way. */
+  setCookies: string[];
+}
+
+export class Browser {
+  readonly cookies = new Map<string, StoredCookie>();
+
+  constructor(
+    /** The app this browser talks to. Can be swapped for a new instance on the same database. */
+    public app: ReturnType<typeof createApp>,
+    private readonly fake: FakeMicrosoft,
+    /** The address the ingress puts in `x-forwarded-for`. */
+    readonly address: string,
+  ) {}
+
+  cookieHeader(path: string): string {
+    return [...this.cookies.entries()]
+      .filter(([, cookie]) => path.startsWith(cookie.path))
+      .map(([name, cookie]) => `${name}=${cookie.value}`)
+      .join("; ");
+  }
+
+  /** The session cookie's value, if any. */
+  sessionCookie(): string | undefined {
+    return [...this.cookies.entries()].find(([name]) => name.endsWith("session_token"))?.[1].value;
+  }
+
+  /** The session token in the session cookie, without its signature. */
+  sessionToken(): string | undefined {
+    const value = this.sessionCookie();
+    return value ? decodeURIComponent(value).split(".")[0] : undefined;
+  }
+
+  /**
+   * Runs a sign-in up to Better Auth's callback, and stops there: the browser then holds an
+   * unconfirmed session.
+   */
+  async signInUnconfirmed(identity: FakeIdentity, callbackURL?: string): Promise<Response> {
+    const { microsoftUrl } = callbackURL
+      ? await this.startSocial(callbackURL)
+      : await this.startSignIn();
+    const callback = await this.approveAtMicrosoft(microsoftUrl, identity);
+    return this.request(callback);
+  }
+
+  /** Better Auth's social sign-in with any callback URL, without a handoff. */
+  async startSocial(callbackURL: string): Promise<{ microsoftUrl: URL }> {
+    const social = await this.request("/api/auth/sign-in/social", {
+      method: "POST",
+      json: { provider: "microsoft", callbackURL, errorCallbackURL: "/sign-in" },
+    });
+    if (social.status !== 200) throw new Error(`sign-in/social answered ${social.status}`);
+    const { url } = (await social.json()) as { url: string };
+    return { microsoftUrl: new URL(url) };
+  }
+
+  private store(response: Response): string[] {
+    const setCookies = response.headers.getSetCookie();
+    for (const header of setCookies) {
+      const [pair = "", ...attributes] = header.split(";").map((part) => part.trim());
+      const index = pair.indexOf("=");
+      const name = pair.slice(0, index);
+      const value = pair.slice(index + 1);
+      const attr = (key: string) =>
+        attributes.find((a) => a.toLowerCase().startsWith(`${key.toLowerCase()}=`))?.split("=")[1];
+      const maxAge = attr("Max-Age");
+      const expires = attr("Expires");
+      const expired =
+        value === "" ||
+        (maxAge !== undefined && Number(maxAge) <= 0) ||
+        (expires !== undefined && new Date(expires).getTime() <= Date.now());
+      if (expired) this.cookies.delete(name);
+      else this.cookies.set(name, { value, path: attr("Path") ?? "/" });
+    }
+    return setCookies;
+  }
+
+  /** A request to the app from this browser. JSON bodies are sent as the app's own `fetch` would. */
+  async request(
+    path: string,
+    init: { method?: string; json?: unknown; headers?: Record<string, string> } = {},
+  ): Promise<Response> {
+    const method = init.method ?? "GET";
+    const headers = new Headers(init.headers);
+    const cookie = this.cookieHeader(path.split("?")[0] ?? path);
+    if (cookie && !headers.has("cookie")) headers.set("cookie", cookie);
+    if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", this.address);
+    if (init.json !== undefined) headers.set("content-type", "application/json");
+    if (method !== "GET" && !headers.has("origin") && !init.headers?.["origin"]) {
+      headers.set("origin", appUrl);
+    }
+    const response = await this.app.request(`${appUrl}${path}`, {
+      method,
+      headers,
+      body: init.json === undefined ? undefined : JSON.stringify(init.json),
+    });
+    this.store(response);
+    return response;
+  }
+
+  /** Follows redirects inside `/api`, as a browser navigation would. */
+  async follow(path: string): Promise<FollowResult> {
+    const setCookies: string[] = [];
+    let next = path;
+    for (let hop = 0; hop < 10; hop++) {
+      const response = await this.request(next);
+      setCookies.push(...response.headers.getSetCookie());
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status >= 400 || !location) {
+        return { status: response.status, location: null, response, setCookies };
+      }
+      const target = new URL(location, appUrl);
+      const relative = `${target.pathname}${target.search}`;
+      if (target.origin !== appUrl || !target.pathname.startsWith("/api/")) {
+        return { status: response.status, location: relative, response, setCookies };
+      }
+      next = relative;
+    }
+    throw new Error("Too many redirects");
+  }
+
+  /** Starts a sign-in as the app does: a handoff, then Better Auth's social sign-in. */
+  async startSignIn(returnTo = "/"): Promise<{ handoffId: string; microsoftUrl: URL }> {
+    const start = await this.request("/api/auth/handoff/start", {
+      method: "POST",
+      json: { returnTo },
+    });
+    if (start.status !== 200) throw new Error(`handoff/start answered ${start.status}`);
+    const { handoffId } = (await start.json()) as { handoffId: string };
+    const social = await this.request("/api/auth/sign-in/social", {
+      method: "POST",
+      json: {
+        provider: "microsoft",
+        callbackURL: `/api/auth/handoff/complete?h=${handoffId}`,
+        errorCallbackURL: "/sign-in",
+      },
+    });
+    if (social.status !== 200) throw new Error(`sign-in/social answered ${social.status}`);
+    const { url } = (await social.json()) as { url: string };
+    return { handoffId, microsoftUrl: new URL(url) };
+  }
+
+  /** Signs in at the fake Microsoft, and returns the callback URL Microsoft redirects to. */
+  async approveAtMicrosoft(
+    microsoftUrl: URL,
+    identity: FakeIdentity & { cancel?: boolean },
+  ): Promise<string> {
+    if (!microsoftUrl.toString().startsWith(this.fake.url)) {
+      throw new Error("The sign-in does not go to the fake Microsoft");
+    }
+    const form = new URLSearchParams();
+    for (const name of ["redirect_uri", "state", "code_challenge", "client_id"]) {
+      form.set(name, microsoftUrl.searchParams.get(name) ?? "");
+    }
+    for (const [name, value] of Object.entries(identity)) {
+      if (value !== undefined && name !== "cancel") form.set(name, String(value));
+    }
+    if (identity.cancel) form.set("cancel", "1");
+    const response = await fetch(`${microsoftUrl.origin}${microsoftUrl.pathname}`, {
+      method: "POST",
+      body: form,
+      redirect: "manual",
+    });
+    const location = response.headers.get("location");
+    if (response.status !== 302 || !location)
+      throw new Error("The fake Microsoft did not redirect");
+    const callback = new URL(location);
+    return `${callback.pathname}${callback.search}`;
+  }
+
+  /**
+   * The whole sign-in. The callback runs in `callbackIn`, which is this browser unless another is
+   * given (the iPhone Safari sheet case).
+   */
+  async signIn(
+    identity: FakeIdentity & { cancel?: boolean },
+    options: { returnTo?: string; callbackIn?: Browser } = {},
+  ): Promise<FollowResult & { handoffId: string }> {
+    const { handoffId, microsoftUrl } = await this.startSignIn(options.returnTo);
+    const callback = await this.approveAtMicrosoft(microsoftUrl, identity);
+    const result = await (options.callbackIn ?? this).follow(callback);
+    return { ...result, handoffId };
+  }
+}

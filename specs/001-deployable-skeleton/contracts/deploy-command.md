@@ -2,6 +2,8 @@
 
 `infra/deploy.sh` is the one command that deploys an installation, used both by other operators and by the pipeline (FR-007b, ADR-021).
 
+Feature 2 adds check 7, the sign-in secrets, two template parameters and a `signIn` field in the JSON summary: see [specs/002-sign-in-and-access/contracts/deploy-command.md](../../002-sign-in-and-access/contracts/deploy-command.md).
+
 ## Usage
 
 ```sh

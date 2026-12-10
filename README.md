@@ -4,7 +4,7 @@ Muni is a simple app for shared lists, built as a progressive web app (PWA) for 
 
 The name comes from Munin ("memory"), one of Odin's two ravens.
 
-> Status: The deployable skeleton (feature 1) is being built: a placeholder page, deployed to Azure on every push that changes it, with continuous backup. Lists and tasks come next.
+> Status: Sign-in and access (feature 2) is being built on the deployable skeleton: sign-in with a personal Microsoft account for invited people, a home page, settings and an admin page, with one access layer on the server. Lists and tasks come next.
 
 ## Main features
 
@@ -53,7 +53,7 @@ cp .env.example .env
 pnpm dev
 ```
 
-Then open <http://localhost:5173>. The [local development](docs/deployment.md#local-development) section explains how to run the same image as in Azure, test on a phone and run the checks.
+Then open <http://localhost:5173>. To sign in locally, set the sign-in variables in `.env` and run a fake Microsoft next to the app with `pnpm --filter @muni/server dev:fake-microsoft`: see [local development](docs/deployment.md#run-the-app-in-development-mode). The [local development](docs/deployment.md#local-development) section explains how to run the same image as in Azure, test on a phone and run the checks.
 
 To run your own installation on Azure, follow [set up your own installation](docs/deployment.md#set-up-your-own-installation). You deploy a published release with one command, and need no fork.
 

@@ -3,6 +3,9 @@
 import type { Server } from "node:http";
 import { serve, type ServerType } from "@hono/node-server";
 import { createApp } from "./app.js";
+import { AccessRules } from "./auth/access-rules.js";
+import { createAuth } from "./auth/auth.js";
+import { removeExpiredHandoffs } from "./auth/handoff-plugin.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDatabase, type DatabaseHandle } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
@@ -83,12 +86,31 @@ async function main(): Promise<void> {
     health.setRestored(database.sqlite);
     backup.startReplicating();
     createStartRecords(database.db, backup.gate).insert(config.appVersion, config.revision);
+    removeExpiredHandoffs(database.db, backup.gate);
+
+    // Sign-in (research R11): name what is missing, never a value.
+    const rules = new AccessRules(config.access);
+    if (config.signIn.mode === "not_configured") {
+      logger.warn({ missing: config.signIn.missing }, "sign-in is turned off: variables missing");
+    }
+    if (rules.allowlist.invalidCount > 0) {
+      logger.warn(
+        { invalidEntries: rules.allowlist.invalidCount },
+        "ALLOWED_EMAILS has invalid entries, which are ignored",
+      );
+    }
+    const auth = createAuth({ config, db: database.db, gate: backup.gate, logger, rules });
 
     const app = createApp({
       version: config.appVersion,
       health,
       logger,
       webDistPath: config.webDistPath,
+      auth,
+      rules,
+      appUrl: config.appUrl,
+      db: database.db,
+      gate: backup.gate,
     });
     server = await listen(app.fetch, config.port);
   } catch (error) {

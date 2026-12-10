@@ -9,7 +9,7 @@ const css = fs.readFileSync(new URL("../src/styles.css", import.meta.url), "utf8
 
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries(
-    [...block.matchAll(/--color-([a-z]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!]),
+    [...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!]),
   );
 }
 
@@ -33,8 +33,20 @@ const modes = {
 };
 
 describe.each(Object.entries(modes))("%s mode", (_mode, colors) => {
-  it.each(["text", "muted", "accent"])("%s has at least 4.5:1 contrast", (name) => {
+  it.each(["text", "muted", "accent", "danger"])("%s has at least 4.5:1 contrast", (name) => {
     expect(colors[name], name).toBeDefined();
     expect(contrast(colors[name]!, colors.background!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has at least 4.5:1 for text on the accent colour, as on buttons and initials", () => {
+    expect(contrast(colors["on-accent"]!, colors.accent!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has at least 4.5:1 for text on the surface colour, as in the offline notice", () => {
+    expect(contrast(colors.text!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has at least 3:1 for borders of fields and cards (WCAG 1.4.11)", () => {
+    expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
   });
 });

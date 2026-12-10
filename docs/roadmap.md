@@ -18,7 +18,7 @@ The MVP contains all Must requirements. Each one belongs to exactly one feature 
 | No. | Feature | Must requirements | Spec | Status |
 | --- | --- | --- | --- | --- |
 | 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | [001-deployable-skeleton](../specs/001-deployable-skeleton/spec.md) | In progress |
-| 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | [002-sign-in-and-access](../specs/002-sign-in-and-access/spec.md) | Planned |
+| 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-12, AD-01, SV-01 to SV-06 | [002-sign-in-and-access](../specs/002-sign-in-and-access/spec.md) | In progress |
 | 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
 | 4 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05 | | Not started |
 | 5 | My Day | MD-01 to MD-06, MD-09 | | Not started |

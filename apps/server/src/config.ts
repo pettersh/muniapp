@@ -24,7 +24,34 @@ const environment = z.object({
   CONTAINER_APP_REVISION: optional(z.string()),
   WEB_DIST_PATH: optional(z.string()),
   LITESTREAM_PATH: optional(z.string()),
+  NODE_ENV: optional(z.string()),
+  APP_URL: optional(z.url({ protocol: /^https?$/ })),
+  BETTER_AUTH_SECRET: optional(z.string().min(32)),
+  MICROSOFT_CLIENT_ID: optional(z.string()),
+  MICROSOFT_CLIENT_SECRET: optional(z.string()),
+  MICROSOFT_AUTHORITY: optional(z.url({ protocol: /^https?$/ })),
+  ADMIN_EMAIL: optional(z.string()),
+  ALLOWED_EMAILS: optional(z.string()),
+  MUNI_SECRETS_STAMP: optional(z.string()),
 });
+
+/** Microsoft's real authority. Any other value is for the fake Microsoft (research R12). */
+export const defaultMicrosoftAuthority = "https://login.microsoftonline.com";
+
+/** The variables sign-in needs. Without any of them, sign-in is turned off (research R11). */
+const signInVariables = [
+  "BETTER_AUTH_SECRET",
+  "MICROSOFT_CLIENT_ID",
+  "MICROSOFT_CLIENT_SECRET",
+] as const;
+
+export type SignInConfig =
+  | {
+      mode: "configured";
+      secret: string;
+      microsoft: { clientId: string; clientSecret: string; authority: string };
+    }
+  | { mode: "not_configured"; missing: string[] };
 
 export type LogLevel = (typeof logLevels)[number];
 
@@ -52,6 +79,12 @@ export interface Config {
   revision: string | null;
   webDistPath: string;
   litestreamPath: string;
+  /** The app's public origin, without a trailing slash (contracts/runtime-config.md). */
+  appUrl: string;
+  signIn: SignInConfig;
+  /** Raw values; parsed by `AccessRules`. They are personal data: never log them. */
+  access: { adminEmail: string | undefined; allowedEmails: string | undefined };
+  secretsStamp: string | null;
 }
 
 export class ConfigError extends Error {
@@ -92,6 +125,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     };
   }
 
+  const authority = (e.MICROSOFT_AUTHORITY ?? defaultMicrosoftAuthority).replace(/\/+$/, "");
+  if (e.NODE_ENV === "production" && authority !== defaultMicrosoftAuthority) {
+    throw new ConfigError(
+      "Invalid configuration: MICROSOFT_AUTHORITY may not be changed when NODE_ENV=production",
+    );
+  }
+  const missing = signInVariables.filter((name) => e[name] === undefined);
+  const signIn: SignInConfig =
+    missing.length > 0
+      ? { mode: "not_configured", missing }
+      : {
+          mode: "configured",
+          secret: e.BETTER_AUTH_SECRET!,
+          microsoft: {
+            clientId: e.MICROSOFT_CLIENT_ID!,
+            clientSecret: e.MICROSOFT_CLIENT_SECRET!,
+            authority,
+          },
+        };
+
   return {
     port: e.PORT ?? 8080,
     appVersion: e.APP_VERSION ?? "dev",
@@ -106,5 +159,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     revision: e.CONTAINER_APP_REVISION ?? null,
     webDistPath: path.resolve(e.WEB_DIST_PATH ?? path.join(serverRoot, "../web/dist")),
     litestreamPath: e.LITESTREAM_PATH ?? path.join(serverRoot, ".bin/litestream"),
+    appUrl: new URL(e.APP_URL ?? "http://localhost:8080").origin,
+    signIn,
+    access: { adminEmail: e.ADMIN_EMAIL, allowedEmails: e.ALLOWED_EMAILS },
+    secretsStamp: e.MUNI_SECRETS_STAMP ?? null,
   };
 }

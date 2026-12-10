@@ -1,0 +1,73 @@
+import { translations } from "@muni/shared";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "./support";
+
+const en = translations.en;
+
+describe("navigation (research R15, FR-035)", () => {
+  it("greets the user on the home page, with initials hidden from screen readers", async () => {
+    mockApi({ "GET /api/me": json(kari) });
+    await renderApp("/");
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("KNHi, Kari Nordmann");
+    expect(heading.querySelector(".initials")?.getAttribute("aria-hidden")).toBe("true");
+    expect(document.title).toBe(`${en["home.title"]} – Muni`);
+  });
+
+  it("moves focus to the h1 and changes the title on each route change", async () => {
+    mockApi({ "GET /api/me": json(kari), "GET /api/admin": json({ error: "forbidden" }, 403) });
+    await renderApp("/");
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.click(screen.getByRole("link", { name: en["home.settingsLink"] }));
+    const settings = await screen.findByRole("heading", { level: 1, name: en["settings.title"] });
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+    expect(document.title).toBe(`${en["settings.title"]} – Muni`);
+    await userEvent.click(screen.getByRole("link", { name: en["settings.homeLink"] }));
+    const home = await screen.findByRole("heading", { level: 1, name: /Hi, Kari/ });
+    await waitFor(() => expect(document.activeElement).toBe(home));
+    expect(document.title).toBe(`${en["home.title"]} – Muni`);
+  });
+
+  it("shows the offline notice on a network error, and does not sign the user out", async () => {
+    mockApi({ "GET /api/me": json(kari), "GET /api/admin": () => "offline" });
+    await renderApp("/admin");
+    const notice = await screen.findByText(en["offline.notice"]);
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(current.location).toBe("/admin");
+    expect(screen.getByRole("heading", { level: 1, name: en["admin.title"] })).toBeTruthy();
+  });
+
+  it("keeps a signed-in user when /api/me fails offline on a visit", async () => {
+    let online = true;
+    mockApi({ "GET /api/me": () => (online ? Response.json(kari) : "offline") });
+    await renderApp("/settings");
+    await screen.findByRole("heading", { level: 1, name: en["settings.title"] });
+    online = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText(en["offline.notice"])).toBeTruthy();
+    expect(current.location).toBe("/settings");
+    expect(screen.getByRole("heading", { level: 1, name: en["settings.title"] })).toBeTruthy();
+  });
+
+  it("reloads the profile when the app becomes visible, so a change elsewhere shows (FR-021)", async () => {
+    let me = kari;
+    mockApi({ "GET /api/me": () => Response.json(me) });
+    await renderApp("/");
+    await screen.findByRole("heading", { level: 1, name: /Kari Nordmann/ });
+    me = { ...kari, displayName: "Kari Changed", language: "nb" };
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Hei, Kari Changed/ }),
+    ).toBeTruthy();
+    expect(document.documentElement.lang).toBe("nb");
+  });
+
+  it.each([["nb"], ["en"]])("has no axe violations on the home page in %s", async (language) => {
+    mockApi({ "GET /api/me": json(kari) });
+    await renderApp("/", [language]);
+    await screen.findByRole("heading", { level: 1 });
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});

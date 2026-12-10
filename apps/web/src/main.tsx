@@ -1,11 +1,18 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { BrowserRouter } from "react-router";
+import { App } from "./app";
 import { createI18n } from "./i18n";
-import { PlaceholderPage } from "./placeholder-page";
+import { storedLanguage } from "./session";
 import "./styles.css";
 
-const i18n = await createI18n(navigator.languages ?? [navigator.language]);
+// The last known account language first, then the device's (research R15).
+const stored = storedLanguage();
+const i18n = await createI18n([
+  ...(stored ? [stored] : []),
+  ...(navigator.languages ?? [navigator.language]),
+]);
 document.title = i18n.t("app.name");
 
 const root = document.getElementById("root");
@@ -13,7 +20,9 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
-        <PlaceholderPage />
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
       </I18nextProvider>
     </StrictMode>,
   );

@@ -58,6 +58,10 @@ describe("loadConfig", () => {
     ["BACKUP_MODE", "s3"],
     ["LOG_LEVEL", "verbose"],
     ["AZURE_STORAGE_ENDPOINT", "not a url"],
+    ["APP_URL", "not a url"],
+    ["APP_URL", "ftp://muniapp.no"],
+    ["BETTER_AUTH_SECRET", "too-short-secret-value"],
+    ["MICROSOFT_AUTHORITY", "nowhere"],
   ])("rejects %s=%s and names the variable without its value", (name, value) => {
     let error: unknown;
     try {
@@ -68,5 +72,79 @@ describe("loadConfig", () => {
     expect(error).toBeInstanceOf(ConfigError);
     expect((error as Error).message).toContain(name);
     expect((error as Error).message).not.toContain(value);
+  });
+});
+
+const secret = "s3cr3t-value-that-is-long-enough-0123456789";
+const signInEnv = {
+  BETTER_AUTH_SECRET: secret,
+  MICROSOFT_CLIENT_ID: "client-id-value",
+  MICROSOFT_CLIENT_SECRET: "client-secret-value",
+};
+
+describe("sign-in configuration (contracts/runtime-config.md)", () => {
+  it("defaults APP_URL to localhost, and keeps only the origin", () => {
+    expect(loadConfig({}).appUrl).toBe("http://localhost:8080");
+    expect(loadConfig({ APP_URL: "https://muniapp.no/" }).appUrl).toBe("https://muniapp.no");
+  });
+
+  it("turns sign-in off and names the missing variables when any is missing", () => {
+    expect(loadConfig({}).signIn).toEqual({
+      mode: "not_configured",
+      missing: ["BETTER_AUTH_SECRET", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
+    });
+    expect(loadConfig({ ...signInEnv, MICROSOFT_CLIENT_SECRET: "" }).signIn).toEqual({
+      mode: "not_configured",
+      missing: ["MICROSOFT_CLIENT_SECRET"],
+    });
+  });
+
+  it("is configured with all three, with Microsoft's authority by default", () => {
+    expect(loadConfig(signInEnv).signIn).toEqual({
+      mode: "configured",
+      secret,
+      microsoft: {
+        clientId: "client-id-value",
+        clientSecret: "client-secret-value",
+        authority: "https://login.microsoftonline.com",
+      },
+    });
+  });
+
+  it("accepts another authority outside production, for the fake Microsoft", () => {
+    const config = loadConfig({ ...signInEnv, MICROSOFT_AUTHORITY: "http://localhost:8090/" });
+    expect(config.signIn.mode === "configured" && config.signIn.microsoft.authority).toBe(
+      "http://localhost:8090",
+    );
+  });
+
+  it("refuses another authority in production, without naming its value", () => {
+    expect(() =>
+      loadConfig({
+        ...signInEnv,
+        NODE_ENV: "production",
+        MICROSOFT_AUTHORITY: "http://fake.example",
+      }),
+    ).toThrow(/^(?!.*fake\.example).*MICROSOFT_AUTHORITY/);
+    expect(() =>
+      loadConfig({
+        ...signInEnv,
+        NODE_ENV: "production",
+        MICROSOFT_AUTHORITY: "https://login.microsoftonline.com",
+      }),
+    ).not.toThrow();
+  });
+
+  it("keeps the access variables and the stamp", () => {
+    const config = loadConfig({
+      ADMIN_EMAIL: "admin@example.com",
+      ALLOWED_EMAILS: "a@example.com",
+      MUNI_SECRETS_STAMP: "abc",
+    });
+    expect(config.access).toEqual({
+      adminEmail: "admin@example.com",
+      allowedEmails: "a@example.com",
+    });
+    expect(config.secretsStamp).toBe("abc");
   });
 });

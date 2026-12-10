@@ -48,6 +48,16 @@ param customDomain string = ''
 ])
 param domainStage string = 'none'
 
+@description('The vault URI, ending in a slash, that the sign-in secrets are read from.')
+param keyVaultUri string
+
+@description('Key Vault secret names to reference (specs/002-sign-in-and-access/contracts/runtime-config.md). Each becomes the environment variable of the same name with _ for -.')
+param signInSecrets array = []
+
+@description('Hash of the referenced secrets\' names and update times. A change gives a new revision, which reads the new values.')
+#disable-next-line secure-secrets-in-params // A hash of names and update times, not a secret
+param secretsStamp string = ''
+
 param tags object = {}
 
 // Built-in role: Storage Blob Data Contributor.
@@ -109,6 +119,11 @@ resource certificate 'Microsoft.App/managedEnvironments/managedCertificates@2024
   ]
 }
 
+// The app's public address: Better Auth's baseURL and the origin the CSRF check compares with.
+var appUrl = customDomain != '' && domainStage == 'bound'
+  ? 'https://${customDomain}'
+  : 'https://${containerAppName}.${environment.properties.defaultDomain}'
+
 var customDomains = !hasDomain
   ? []
   : domainStage == 'bound'
@@ -128,6 +143,21 @@ var customDomains = !hasDomain
 
 var probePort = 8080
 
+// Key Vault references without a version, so a new revision always reads the latest value (research R10).
+var keyVaultSecrets = [
+  for name in signInSecrets: {
+    name: toLower(name)
+    keyVaultUrl: '${keyVaultUri}secrets/${name}'
+    identity: identityId
+  }
+]
+var keyVaultEnv = [
+  for name in signInSecrets: {
+    name: replace(name, '-', '_')
+    secretRef: toLower(name)
+  }
+]
+
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
   name: containerAppName
   location: location
@@ -144,12 +174,15 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       activeRevisionsMode: 'Single'
       // Read from the resource, not from Key Vault: it is an identifier, and exists only once the
       // template has run.
-      secrets: [
-        {
-          name: 'appinsights-connection-string'
-          value: appInsights.properties.ConnectionString
-        }
-      ]
+      secrets: concat(
+        [
+          {
+            name: 'appinsights-connection-string'
+            value: appInsights.properties.ConnectionString
+          }
+        ],
+        keyVaultSecrets
+      )
       ingress: {
         external: true
         targetPort: 8080
@@ -168,16 +201,21 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: [
-            { name: 'APP_VERSION', value: appVersion }
-            { name: 'BACKUP_MODE', value: 'azure' }
-            { name: 'AZURE_STORAGE_ACCOUNT', value: storageAccountName }
-            { name: 'AZURE_STORAGE_CONTAINER', value: storageContainerName }
-            { name: 'AZURE_CLIENT_ID', value: identityClientId }
-            { name: 'DATABASE_PATH', value: '/data/muni.db' }
-            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
-            { name: 'OTEL_SERVICE_NAME', value: 'muni' }
-          ]
+          env: concat(
+            [
+              { name: 'APP_VERSION', value: appVersion }
+              { name: 'APP_URL', value: appUrl }
+              { name: 'BACKUP_MODE', value: 'azure' }
+              { name: 'AZURE_STORAGE_ACCOUNT', value: storageAccountName }
+              { name: 'AZURE_STORAGE_CONTAINER', value: storageContainerName }
+              { name: 'AZURE_CLIENT_ID', value: identityClientId }
+              { name: 'DATABASE_PATH', value: '/data/muni.db' }
+              { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
+              { name: 'OTEL_SERVICE_NAME', value: 'muni' }
+              { name: 'MUNI_SECRETS_STAMP', value: secretsStamp }
+            ],
+            keyVaultEnv
+          )
           probes: [
             {
               // Every second, so a new replica is served as soon as the app listens; 60 s in all.

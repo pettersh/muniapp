@@ -88,7 +88,7 @@ deploy:   CNAME  <your domain>    ca-muni-home.happyfield-1234abcd.norwayeast.az
 
 Exit codes: `0` deployed and healthy, `1` a check failed and nothing was changed, `2` the deployment failed, `3` deployed but not healthy in time. The full contract is in [specs/001-deployable-skeleton/contracts/deploy-command.md](../specs/001-deployable-skeleton/contracts/deploy-command.md).
 
-This release has no secrets to set: the app reaches Blob Storage with its managed identity, and Key Vault is created empty, ready for sign-in in a later release.
+The first deployment has no secrets to set: the app reaches Blob Storage with its managed identity, and Key Vault is created empty. Sign-in stays turned off until you set its secrets in step 6, and the command ends by printing which ones.
 
 ### 5. Connect your domain
 
@@ -99,6 +99,42 @@ This release has no secrets to set: the app reaches Blob Storage with its manage
 3. Set `customDomain` in your settings file, and run the same deploy command again.
 
 The command adds the domain, creates a free managed certificate (HO-09), and binds it. This takes a few minutes. If the records are not in place yet, it stops with exit code 2 and prints them again; the app keeps working on its default address.
+
+### 6. Turn on sign-in
+
+People sign in with a personal Microsoft account (Outlook.com, Hotmail, Live). Only the administrator and the addresses on the allowlist can create an account (ADR-008).
+
+1. **Register the app at Microsoft.** In the [Microsoft Entra admin center](https://entra.microsoft.com), go to *App registrations* and choose *New registration*:
+   - **Supported account types**: *Personal Microsoft accounts only*.
+   - **Redirect URI**: platform *Web*, `https://<your domain>/api/auth/callback/microsoft`. Use the app's default address instead if you have no domain yet, and add the domain's URI when you connect it.
+   - Under *API permissions*, keep only the delegated Microsoft Graph permissions `openid`, `profile` and `email`.
+   - Under *Certificates & secrets*, add a client secret. Copy its **value**, and note its expiry date (see [Renew the Microsoft client secret](#renew-the-microsoft-client-secret)).
+   - Copy the **Application (client) ID** from the *Overview* page.
+2. **Give yourself access to the secrets.** The deploy command found or created the Key Vault; its name starts with `kv-muni-`. Give yourself the role **Key Vault Secrets Officer** on it:
+
+   ```sh
+   vault=$(az keyvault list --resource-group <resource group> --query "[?tags.app=='muni'].name | [0]" -o tsv)
+   az role assignment create --role "Key Vault Secrets Officer" \
+     --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+     --scope "$(az keyvault show --name "$vault" --query id -o tsv)"
+   ```
+
+3. **Set the secrets**, all four required ones before you deploy again:
+
+   ```sh
+   az keyvault secret set --vault-name "$vault" --name BETTER-AUTH-SECRET --value "$(openssl rand -base64 48)"
+   az keyvault secret set --vault-name "$vault" --name MICROSOFT-CLIENT-ID --value <client ID>
+   az keyvault secret set --vault-name "$vault" --name MICROSOFT-CLIENT-SECRET --value <client secret value>
+   az keyvault secret set --vault-name "$vault" --name ADMIN-EMAIL --value <your email address>
+   az keyvault secret set --vault-name "$vault" --name ALLOWED-EMAILS --value "kari@example.com, ola@example.com"   # optional
+   ```
+
+   `ALLOWED-EMAILS` holds the addresses that may create an account, separated by commas. The administrator does not need to be on it.
+4. **Run the deploy command again** with the version that runs now. It prints `sign-in: configured`.
+
+The secrets never leave Key Vault: the template references them by name, and the app's managed identity reads them when a revision starts. The deploy command reads only their names and update times.
+
+**If some secrets are missing**, the deploy command stops before it changes anything (check 7), names the missing secrets, and prints the command that sets each. This also happens when a secret the running app uses has been deleted. Set the secrets and run the command again. The full contract is in [specs/002-sign-in-and-access/contracts/deploy-command.md](../specs/002-sign-in-and-access/contracts/deploy-command.md).
 
 ## Update your installation
 
@@ -112,6 +148,21 @@ The command adds the domain, creates a free managed certificate (HO-09), and bin
    ```
 
 You can skip releases and go straight to the newest one. Your data is kept: the app restores its database from the backup on every start.
+
+## Change who may sign in
+
+To change the allowlist or the administrator, set the secret, then run the deploy command with the version that runs now:
+
+```sh
+az keyvault secret set --vault-name <vault> --name ALLOWED-EMAILS --value "kari@example.com, ola@example.com, nora@example.com"
+infra/deploy.sh --settings ~/muni.settings.json --version <the running version>
+```
+
+Nothing is built. The secrets' update times change, so a new revision starts and reads the new values. Taking an address off the allowlist stops new accounts for it; an account that exists already keeps working.
+
+### Renew the Microsoft client secret
+
+The client secret expires; Microsoft allows at most 24 months. Before it does, add a new client secret to the app registration, set it with `az keyvault secret set --vault-name <vault> --name MICROSOFT-CLIENT-SECRET --value <new value>`, and run the deploy command with the running version. Then delete the old client secret at Microsoft. If it expires first, nobody can sign in until you do this, but people who are signed in already stay signed in.
 
 ## Roll back and restore
 
@@ -250,6 +301,19 @@ pnpm dev
 
 - <http://localhost:5173> shows the web app, served by Vite with live reload. Its API calls go to the server through Vite's proxy.
 - <http://localhost:8080/health> is the server. `.env` sets `BACKUP_MODE=none`: no backup and no writer lease, with the database in `data/muni.db`.
+
+Sign-in works locally against a fake Microsoft, which asks for an email address and a name instead of a password. Set these in `.env`:
+
+```sh
+BETTER_AUTH_SECRET=<at least 32 random characters, for example from openssl rand -base64 48>
+MICROSOFT_CLIENT_ID=local
+MICROSOFT_CLIENT_SECRET=local
+MICROSOFT_AUTHORITY=http://localhost:8090
+ADMIN_EMAIL=admin@example.com
+ALLOWED_EMAILS=kari@example.com
+```
+
+Then start the fake next to the app with `pnpm --filter @muni/server dev:fake-microsoft`. Keep `APP_URL=http://localhost:5173`, the address the browser uses. Without the first three variables the server starts with sign-in turned off.
 
 ### Run the same image as in Azure
 

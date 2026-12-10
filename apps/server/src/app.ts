@@ -6,6 +6,17 @@ import type { VersionResponse } from "@muni/shared";
 import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { Hono, type Context } from "hono";
 import { matchedRoutes } from "hono/route";
+import { actorMiddleware, type SessionInfo } from "./access/actor.js";
+import { originCheck } from "./access/origin-check.js";
+import type { Actor } from "./access/policy.js";
+import { protectedRoute } from "./access/routes.js";
+import { registerAdmin } from "./api/admin.js";
+import { registerMe } from "./api/me.js";
+import { registerSessionStatus } from "./api/session-status.js";
+import { AccessRules } from "./auth/access-rules.js";
+import { clientIpHeader, type Auth } from "./auth/auth.js";
+import type { Db } from "./db/client.js";
+import { WriteNotAllowedError, type WriteGate } from "./db/write-gate.js";
 import type { Health } from "./health.js";
 import type { Logger } from "./logger.js";
 
@@ -17,14 +28,50 @@ export interface AppOptions {
   webDistPath: string;
   /** Returns the ID to use for a request. Defaults to the trace ID, or a new UUID without one. */
   correlationId?: () => string;
+  /** Better Auth, or null when sign-in is not configured (research R11). Default null. */
+  auth?: Auth | null;
+  /** The administrator and the allowlist. Default: nobody. */
+  rules?: AccessRules;
+  /** The app's public origin, for the CSRF check. Default `http://localhost:8080`. */
+  appUrl?: string;
+  /** For Muni's own writes, such as `PATCH /api/me`. */
+  db?: Db;
+  gate?: WriteGate;
 }
 
-export type AppEnv = { Variables: { correlationId: string; log: Logger } };
+export type AppEnv = {
+  Variables: { correlationId: string; log: Logger; actor: Actor; session: SessionInfo };
+};
+
+/**
+ * Better Auth endpoints that work without a confirmed session: starting and finishing a sign-in,
+ * the handoff, and signing out. Every other one refuses an unconfirmed session, which counts as no
+ * session (research R3).
+ */
+const openAuthPaths = [
+  "/api/auth/sign-in/",
+  "/api/auth/callback/",
+  "/api/auth/handoff/",
+  "/api/auth/sign-out",
+  "/api/auth/error",
+  "/api/auth/ok",
+];
+
+const isOpenAuthPath = (path: string) => openAuthPaths.some((open) => path.startsWith(open));
 
 export function createApp(options: AppOptions): Hono<AppEnv> {
   const { health, logger, webDistPath } = options;
   const correlationId = options.correlationId ?? traceIdOrUuid;
+  const auth = options.auth ?? null;
+  const rules =
+    options.rules ?? new AccessRules({ adminEmail: undefined, allowedEmails: undefined });
   const app = new Hono<AppEnv>();
+
+  app.onError((error, c) => {
+    if (error instanceof WriteNotAllowedError) return c.json({ error: "unavailable" }, 503);
+    c.get("log")?.error({ err: error.name }, "unhandled error");
+    return c.json({ error: "internal" }, 500);
+  });
 
   // Correlation ID and request log (OB-01, OB-02). The log has the method, the route pattern
   // (never the raw path or query string), the status and the duration: no IP addresses, headers
@@ -50,7 +97,41 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     );
   });
 
-  app.get("/api/version", (c) => c.json({ version: options.version } satisfies VersionResponse));
+  // Every /api response is private and changes with the session.
+  app.use("/api/*", async (c, next) => {
+    await next();
+    c.res.headers.set("cache-control", "no-store");
+  });
+  app.use("/api/*", originCheck(options.appUrl ?? "http://localhost:8080"));
+  const actor = actorMiddleware(auth, rules);
+  app.use("/api/*", async (c, next) => {
+    if (isOpenAuthPath(c.req.path)) {
+      c.set("actor", null);
+      c.set("session", { state: "none", user: null });
+      return next();
+    }
+    return actor(c, next);
+  });
+
+  // Better Auth (research R1). Mounted before the /api not-found route.
+  app.all("/api/auth/*", async (c) => {
+    if (!auth) return c.json({ error: "sign_in_not_configured" }, 503);
+    if (options.gate && !options.gate.isOpen()) return c.json({ error: "unavailable" }, 503);
+    if (!isOpenAuthPath(c.req.path) && c.get("session").state === "unconfirmed") {
+      return c.json({ error: "not_signed_in" }, 401);
+    }
+    return auth.handler(withClientIp(c.req.raw));
+  });
+
+  protectedRoute(app, {
+    method: "get",
+    path: "/api/version",
+    access: "public",
+    handler: (c) => c.json({ version: options.version } satisfies VersionResponse),
+  });
+  registerSessionStatus(app, auth !== null);
+  registerMe(app, { db: options.db, gate: options.gate });
+  registerAdmin(app);
 
   app.get("/health", (c) => {
     const result = c.req.query("probe") === "live" ? health.liveness() : health.readiness();
@@ -58,7 +139,12 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     return c.json(result.body, result.code);
   });
 
-  app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+  protectedRoute(app, {
+    method: "all",
+    path: "/api/*",
+    access: "public",
+    handler: (c) => c.json({ error: "not_found" }, 404),
+  });
 
   const indexPath = path.join(webDistPath, "index.html");
   if (fs.existsSync(indexPath)) {
@@ -82,6 +168,25 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   }
 
   return app;
+}
+
+/**
+ * Copies the request with the client address in `x-muni-client-ip`, for Better Auth's rate limit
+ * (research R17). The address is the last one in `x-forwarded-for`: the one the Container Apps
+ * ingress added. Earlier entries come from the client and cannot be trusted. Any
+ * `x-muni-client-ip` the client sent is replaced. The address is never logged or stored.
+ */
+function withClientIp(request: Request): Request {
+  const headers = new Headers(request.headers);
+  headers.delete(clientIpHeader);
+  const forwarded = request.headers.get("x-forwarded-for");
+  const last = forwarded
+    ?.split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .at(-1);
+  if (last) headers.set(clientIpHeader, last);
+  return new Request(request, { headers });
 }
 
 /**

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The one deploy command for every installation (ADR-021).
-# Contract: specs/001-deployable-skeleton/contracts/deploy-command.md
+# Contract: specs/001-deployable-skeleton/contracts/deploy-command.md, with check 7 (the sign-in
+# secrets) from specs/002-sign-in-and-access/contracts/deploy-command.md
 #
 #   infra/deploy.sh --settings <file> --version <version> [--what-if] [--allow-older] [--json]
 #
@@ -12,6 +13,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/.." && pwd)"
 # shellcheck source=lib/settings.sh
 source "${script_dir}/lib/settings.sh"
+# shellcheck source=lib/secrets.sh
+source "${script_dir}/lib/secrets.sh"
 
 readonly deployment_name="muni"
 # az containerapp is a CLI extension. Install it when needed, also where nobody can answer a prompt.
@@ -159,6 +162,11 @@ if [[ "${version_kind}" == "release" && "${running_version}" =~ ${release_patter
   fi
 fi
 
+# --- Check 7: the sign-in secrets ----------------------------------------------------------------
+# Names and update times only, never values. Sets SIGN_IN_STATE, SIGN_IN_SECRETS and SECRETS_STAMP.
+secrets_check "${subscription}" "${resource_group}" "${container_app}" ||
+  check_failed "the sign-in secrets in Key Vault are incomplete"
+
 # --- Deploy --------------------------------------------------------------------------------------
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
@@ -210,6 +218,8 @@ write_parameters() {
     --argjson budgetAmount "${budget_amount}" \
     --arg budgetStartDate "${budget_start}" \
     --argjson keyVaultRecover "${key_vault_recover}" \
+    --argjson signInSecrets "${SIGN_IN_SECRETS}" \
+    --arg secretsStamp "${SECRETS_STAMP}" \
     '{
       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
       contentVersion: "1.0.0.0",
@@ -221,6 +231,7 @@ write_parameters() {
 if [[ "${what_if}" == true ]]; then
   write_parameters "${domain_stages[-1]}"
   log "what-if for ${version} in ${resource_group}; nothing will be changed"
+  log "sign-in: ${SIGN_IN_STATE}; Key Vault secrets referenced: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${SIGN_IN_SECRETS}")"
   az_ deployment group what-if --resource-group "${resource_group}" --name "${deployment_name}" \
     --template-file "${script_dir}/main.bicep" --parameters "@${work}/parameters.json" >&2 ||
     deploy_failed "what-if failed"
@@ -303,9 +314,15 @@ log "version: ${version}"
 if [[ "${domain_stages[-1]}" != "bound" ]]; then
   print_dns_records "${verification_id}" "${fqdn}" "$(output staticIp)"
 fi
+log "sign-in: ${SIGN_IN_STATE}"
+if [[ "${SIGN_IN_STATE}" != "configured" ]]; then
+  SECRETS_VAULT="${SECRETS_VAULT:-$(output keyVaultName)}"
+  secrets_print_next_steps
+fi
 if [[ "${json}" == true ]]; then
   jq -n --arg version "${version}" --arg url "${url}" --arg id "${verification_id}" \
-    '{ version: $version, url: $url, domainVerificationId: $id }'
+    --arg signIn "${SIGN_IN_STATE}" \
+    '{ version: $version, url: $url, domainVerificationId: $id, signIn: $signIn }'
 fi
 
 if [[ "${healthy}" != true ]]; then

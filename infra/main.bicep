@@ -41,6 +41,13 @@ param budgetStartDate string
 @description('Recover a soft-deleted Key Vault with the same name. deploy.sh sets it when one exists.')
 param keyVaultRecover bool = false
 
+@description('Key Vault secrets the app references, such as BETTER-AUTH-SECRET. Empty: sign-in is off. deploy.sh check 7 sets it.')
+param signInSecrets array = []
+
+@description('A hash of those secrets\' names and update times, so a changed secret gives a new revision. deploy.sh sets it.')
+#disable-next-line secure-secrets-in-params // A hash of names and update times, not a secret
+param secretsStamp string = ''
+
 var tags = {
   app: 'muni'
   environment: environmentName
@@ -114,6 +121,9 @@ module containerApp 'modules/container-app.bicep' = {
     appVersion: appVersion
     customDomain: customDomain
     domainStage: domainStage
+    keyVaultUri: keyVault.outputs.keyVaultUri
+    signInSecrets: signInSecrets
+    secretsStamp: secretsStamp
     tags: tags
   }
 }

@@ -16,7 +16,8 @@
     "pretest:integration": "scripts/install-litestream.sh",
     "test:integration": "vitest run --project integration",
     "lint": "eslint .",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "dev:fake-microsoft": "tsx scripts/fake-microsoft.ts"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",
@@ -38,6 +39,7 @@
     "@opentelemetry/sdk-node": "~0.223.2",
     "@opentelemetry/sdk-trace-base": "~2.12.1",
     "@opentelemetry/semantic-conventions": "^1.45.0",
+    "better-auth": "~1.7.30",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.0",
@@ -48,6 +50,8 @@
     "@opentelemetry/context-async-hooks": "~2.12.1",
     "@types/better-sqlite3": "^9.6.0",
     "drizzle-kit": "^0.31.11",
-    "tsx": "^4.23.15"
+    "jsdom": "^31.0.1",
+    "tsx": "^4.23.15",
+    "vitest-axe": "^0.1.0"
   }
 }

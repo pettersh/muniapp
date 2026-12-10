@@ -33,15 +33,15 @@ This is a pnpm monorepo (ADR-013):
 
 **Purpose**: The new dependencies and the configuration.
 
-- [ ] T001 Add the dependencies.
+- [X] T001 Add the dependencies.
   - `better-auth` (1.7.x) to `apps/server/package.json`.
   - `react-router` (7.x) and `react-aria-components` to `apps/web/package.json`.
   - A `dev:fake-microsoft` script to `apps/server/package.json` that runs `tsx scripts/fake-microsoft.ts`.
   - Then run `pnpm install` and commit `pnpm-lock.yaml`.
-- [ ] T002 [P] Update `.env.example` following [contracts/runtime-config.md](contracts/runtime-config.md).
+- [X] T002 [P] Update `.env.example` following [contracts/runtime-config.md](contracts/runtime-config.md).
   - Add `MICROSOFT_AUTHORITY` (empty, with a comment that it is for the fake Microsoft only) and `MUNI_SECRETS_STAMP` (empty, set by the deploy command).
   - Update the comments on `APP_URL`, `ADMIN_EMAIL` and `ALLOWED_EMAILS` (separated by commas, semicolons or whitespace).
-- [ ] T003 [P] Add a minimal web app manifest in `apps/web/public/manifest.webmanifest`, following [contracts/http-api.md](contracts/http-api.md) "App pages", and link it from `apps/web/index.html`.
+- [X] T003 [P] Add a minimal web app manifest in `apps/web/public/manifest.webmanifest`, following [contracts/http-api.md](contracts/http-api.md) "App pages", and link it from `apps/web/index.html`.
 
 ---
 
@@ -51,28 +51,28 @@ This is a pnpm monorepo (ADR-013):
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T004 Extend `apps/server/src/config.ts` with the variables in [contracts/runtime-config.md](contracts/runtime-config.md).
+- [X] T004 Extend `apps/server/src/config.ts` with the variables in [contracts/runtime-config.md](contracts/runtime-config.md).
   - `APP_URL`, with the default `http://localhost:8080`.
   - `BETTER_AUTH_SECRET` (at least 32 characters), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_AUTHORITY`, `ADMIN_EMAIL`, `ALLOWED_EMAILS` and `MUNI_SECRETS_STAMP`.
   - Expose `signIn: { mode: "configured", … } | { mode: "not_configured", missing: string[] }` ([research R11](research.md#r11-running-without-sign-in-configured)).
   - Refuse a non-default `MICROSOFT_AUTHORITY` when `NODE_ENV=production`.
   - Extend `apps/server/tests/unit/config.test.ts`. Error messages must never contain values.
-- [ ] T005 [P] Create `packages/shared/src/api/errors.ts`:
+- [X] T005 [P] Create `packages/shared/src/api/errors.ts`:
   - the API error bodies and the sign-in error codes in [contracts/http-api.md](contracts/http-api.md) (`not_signed_in`, `forbidden`, `invalid`, `invalid_origin`, `unsupported_media_type`, `sign_in_not_configured`, `unavailable`, `not_invited`, `personal_accounts_only`, `email_not_found`, `handoff_expired`, `wrong_code`);
   - `sessionStatusResponse` in `packages/shared/src/api/session-status.ts`.
   - Export both from `packages/shared/src/index.ts`.
-- [ ] T006 [P] Create `packages/shared/src/api/me.ts` with `meResponse` and `updateMeRequest`.
+- [X] T006 [P] Create `packages/shared/src/api/me.ts` with `meResponse` and `updateMeRequest`.
   - `displayName` follows data-model.md `User.name`. Narrowing: the length is counted in code points with `[...value].length`.
   - `language` follows data-model.md `User.language`.
   - `updateMeRequest` requires at least one field.
   - Add `packages/shared/src/profile/initials.ts`, following data-model.md "Derived values: Initials".
   - Tests in `packages/shared/tests/me.test.ts` and `packages/shared/tests/initials.test.ts`: 50 and 51 characters, emoji, only spaces, one word, no letters.
-- [ ] T007 [P] Create `packages/shared/src/api/handoff.ts`:
+- [X] T007 [P] Create `packages/shared/src/api/handoff.ts`:
   - `handoffStartRequest`, where `returnTo` follows data-model.md `SignInHandoff.returnTo`: it must start with `/` and not `//`, and falls back to `/`;
   - `handoffStartResponse`, `handoffStatusResponse` (`waiting`, `code_needed`, `none`);
   - `handoffRedeemRequest`, with a code of exactly 6 digits.
   - Tests in `packages/shared/tests/handoff.test.ts`.
-- [ ] T008 [P] Add the translation keys to `packages/shared/src/i18n/nb.json` and `packages/shared/src/i18n/en.json`:
+- [X] T008 [P] Add the translation keys to `packages/shared/src/i18n/nb.json` and `packages/shared/src/i18n/en.json`:
   - the sign-in page: title, button, "Sign-in needs a connection", "Sign-in is not set up yet", and one message per error code in contracts/http-api.md;
   - the code entry field;
   - the handoff code page: heading, instruction, warning not to share the code, and the Close button;
@@ -81,18 +81,18 @@ This is a pnpm monorepo (ADR-013):
   - the admin page: title, "more will come" and "not available";
   - the offline notice and the validation messages.
   - Remove the `placeholder.*` keys. The existing translation test must pass with both languages complete (FR-034).
-- [ ] T009 Add the Better Auth tables and the handoff table to `apps/server/src/db/schema.ts`, following data-model.md.
+- [X] T009 Add the Better Auth tables and the handoff table to `apps/server/src/db/schema.ts`, following data-model.md.
   - Generate the core tables with `pnpm dlx auth@latest generate` and copy them in ([research R1](research.md#r1-sign-in-library-and-how-it-is-mounted)).
   - Add the extra fields data-model.md `User.language`, `User.registeredVia`, `User.lastActiveAt` and `Session.confirmedAt`.
   - Check that the generated `account` table has a unique index on data-model.md `Account.providerId` together with `Account.accountId`, and add one if it does not. Keep data-model.md `Account.password` as a nullable column that nothing writes.
   - Add the table `sign_in_handoff` with data-model.md `SignInHandoff.id`, `SignInHandoff.secretHash`, `SignInHandoff.returnTo`, `SignInHandoff.userId`, `SignInHandoff.codeHash`, `SignInHandoff.attempts`, `SignInHandoff.expiresAt` and `SignInHandoff.createdAt`.
   - Generate `apps/server/drizzle/0001_sign_in.sql` with `pnpm --filter @muni/server db:generate`.
-- [ ] T010 Implement `apps/server/src/auth/gated-adapter.ts`, following [research R8](research.md#r8-every-write-through-the-write-gate).
+- [X] T010 Implement `apps/server/src/auth/gated-adapter.ts`, following [research R8](research.md#r8-every-write-through-the-write-gate).
   - It wraps `drizzleAdapter(db, { provider: "sqlite", schema })`, and runs `create`, `update`, `updateMany`, `delete`, `deleteMany`, `consumeOne` and `incrementOne` through `WriteGate.run`.
   - It also wraps `transaction`, including the adapter passed to its callback.
   - Map `WriteNotAllowedError` to `503 unavailable` in `apps/server/src/app.ts`.
   - Unit test in `apps/server/tests/unit/auth/gated-adapter.test.ts`: with a closed gate, every write method throws and no row changes.
-- [ ] T011 Implement `apps/server/src/auth/auth.ts`: `createAuth({ config, db, gate, logger })` returns the Better Auth instance with:
+- [X] T011 Implement `apps/server/src/auth/auth.ts`: `createAuth({ config, db, gate, logger })` returns the Better Auth instance with:
   - `baseURL: APP_URL`, `secret`, `basePath: "/api/auth"`, `advanced.database.generateId: "uuid"`, and the gated adapter;
   - `socialProviders.microsoft`, following [research R2](research.md#r2-microsoft-personal-accounts-only-name-and-email-only): `tenantId: "consumers"`, `authority` from config, `disableDefaultScope: true`, scope `openid profile email`, `disableProfilePhoto: true`, and `mapProfileToUser`, which sets data-model.md `User.name` from `name` or the email's local part cut to 50 code points, `User.image` to undefined and `User.emailVerified` to true;
   - `user.validateUserInfo`, which checks `tid`;
@@ -107,22 +107,22 @@ This is a pnpm monorepo (ADR-013):
   - `overrideUserInfoOnSignIn: true`.
   - Limiting sign-in attempts, following [research R17](research.md#r17-limiting-sign-in-attempts): `rateLimit.enabled: true` in every environment, memory storage, and Better Auth's client IP options set so the address comes from the `x-forwarded-for` header that Container Apps sets.
   - When `config.signIn.mode` is `not_configured`, return null instead of an instance.
-- [ ] T012 Implement `apps/server/src/access/origin-check.ts`, following [research R9](research.md#r9-csrf-and-origin-checks) and contracts/http-api.md "CSRF".
+- [X] T012 Implement `apps/server/src/access/origin-check.ts`, following [research R9](research.md#r9-csrf-and-origin-checks) and contracts/http-api.md "CSRF".
   - On `POST`, `PUT`, `PATCH` and `DELETE` to `/api/*` outside `/api/auth/*`: `403 invalid_origin` unless `Origin` equals the origin of `APP_URL` (or there is no `Origin` and `Sec-Fetch-Site: same-origin`).
   - `415 unsupported_media_type` unless the body is `application/json`.
   - Unit tests in `apps/server/tests/unit/access/origin-check.test.ts`.
-- [ ] T013 Implement `apps/server/src/access/actor.ts`, following [contracts/access-layer.md](contracts/access-layer.md) "The actor".
+- [X] T013 Implement `apps/server/src/access/actor.ts`, following [contracts/access-layer.md](contracts/access-layer.md) "The actor".
   - Middleware that calls `auth.api.getSession({ headers, returnHeaders: true })` once per request, and passes on any `set-cookie` header.
   - It sets `actor` to null for no session, an expired session, or a null data-model.md `Session.confirmedAt`.
   - It computes `isAdmin` by comparing the normalised data-model.md `User.email` with `ADMIN_EMAIL`, using `apps/server/src/auth/access-rules.ts` (T014).
-- [ ] T014 [P] Implement `apps/server/src/auth/access-rules.ts`, following [research R5](research.md#r5-who-may-create-an-account).
+- [X] T014 [P] Implement `apps/server/src/auth/access-rules.ts`, following [research R5](research.md#r5-who-may-create-an-account).
   - `normaliseEmail`, `parseAllowlist` (split on commas, semicolons and whitespace; drop empty entries; drop and count entries without exactly one `@`), and `isAdmin(email)`.
   - `newAccountRoute(email)`, which returns `"admin" | "allowlist" | null`.
   - Tests in `apps/server/tests/unit/auth/access-rules.test.ts`: case and spaces, invalid entries, empty `ADMIN_EMAIL`, and an administrator not on the allowlist.
-- [ ] T015 Implement `apps/server/src/access/policy.ts` and `apps/server/src/access/routes.ts`, following contracts/access-layer.md.
+- [X] T015 Implement `apps/server/src/access/policy.ts` and `apps/server/src/access/routes.ts`, following contracts/access-layer.md.
   - The `Action` type and `decide(actor, action, target?)`, with the actions that do not depend on a list (`profile.update`, `admin.view`) and the `MembershipLookup` interface. The list actions come in US3.
   - `protectedRoute(app, { method, path, access, handler })`, which records each declaration in a registry and answers `401 not_signed_in` or `403 forbidden`.
-- [ ] T016 Wire it together in `apps/server/src/app.ts` and `apps/server/src/main.ts`.
+- [X] T016 Wire it together in `apps/server/src/app.ts` and `apps/server/src/main.ts`.
   - Pass `auth` (or null) into `createApp`.
   - Mount `app.all("/api/auth/*")`: the Better Auth handler, or `503 sign_in_not_configured` when `auth` is null. Mount it before the `/api/*` not-found route.
   - Add the origin check and the actor middleware.
@@ -130,11 +130,11 @@ This is a pnpm monorepo (ADR-013):
   - Register `GET /api/session-status` as `public` in `apps/server/src/api/session-status.ts`, and register feature 1's `GET /api/version` as `public` through `protectedRoute` too.
   - Register the `/api/*` not-found route through `protectedRoute` with access `public`, so every `/api` route has a declaration.
   - In `main.ts`, log one warning at start that names the missing sign-in variables and gives the count of invalid allowlist entries, without values. Delete expired handoff rows at start.
-- [ ] T017 Create `apps/server/scripts/fake-microsoft.ts`, following [research R12](research.md#r12-a-fake-microsoft-for-tests-and-local-development).
+- [X] T017 Create `apps/server/scripts/fake-microsoft.ts`, following [research R12](research.md#r12-a-fake-microsoft-for-tests-and-local-development).
   - A small Hono server with `/consumers/oauth2/v2.0/authorize`, which shows a form to pick an email, a name and a `tid`, and redirects with a code.
   - `/consumers/oauth2/v2.0/token`, which returns an unsigned-but-well-formed `id_token` with `tid`, `oid`, `iss`, `email` and `name`, matching what Better Auth's `verifyClaims` checks.
   - Export `startFakeMicrosoft({ port })` for the tests, and add `apps/server/tests/support/fake-microsoft.ts`, which starts it and drives sign-in with `fetch`, following redirects and keeping cookies per simulated browser.
-- [ ] T018 Set up the web app shell in `apps/web/src/main.tsx`, `apps/web/src/api.ts` and `apps/web/src/session.tsx`.
+- [X] T018 Set up the web app shell in `apps/web/src/main.tsx`, `apps/web/src/api.ts` and `apps/web/src/session.tsx`.
   - React Router with the routes `/sign-in`, `/`, `/settings` and `/admin`.
   - `api.ts`: a fetch wrapper that sends JSON, sends a 401 to `/sign-in?next=<path>`, and reports network failures as offline without signing out.
   - `session.tsx`: loads `GET /api/me`, holds the user, and sets the language in use (data-model.md "Derived values: Language in use").
@@ -154,7 +154,7 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 1
 
-- [ ] T019 [P] [US1] Write `apps/server/tests/integration/sign-in.test.ts` against the fake Microsoft (T017), with `ALLOWED_EMAILS` set. It covers:
+- [X] T019 [P] [US1] Write `apps/server/tests/integration/sign-in.test.ts` against the fake Microsoft (T017), with `ALLOWED_EMAILS` set. It covers:
   - the first sign-in creates one user and one session, and lands on `returnTo` (scenario 1.3);
   - a second sign-in reuses the user (scenario 1.4, FR-007);
   - a `tid` other than the personal-account tenant redirects to `/sign-in?error=personal_accounts_only` with no user row;
@@ -166,14 +166,14 @@ This is a pnpm monorepo (ADR-013):
   - the `account` row has data-model.md `Account.providerId` `microsoft`, `Account.accountId` equal to the token's `oid`, and a null `Account.password`; and `POST /api/auth/sign-up/email` and `POST /api/auth/sign-in/email` are refused, because Better Auth's email-and-password sign-in is not turned on (FR-003, AC-08);
   - two sign-ins for the same new allowlisted address that reach the callback at the same time create exactly one user: the second ends signed in to that user, or on `/sign-in` with an error it can retry (edge case "Two tabs or devices");
   - limiting sign-in attempts ([research R17](research.md#r17-limiting-sign-in-attempts)): with `x-forwarded-for` as Container Apps sends it, a fourth sign-in start from one address within 10 seconds gets `429`, while a start from another address in the same window succeeds.
-- [ ] T020 [P] [US1] Write `apps/server/tests/integration/handoff.test.ts`, following [contracts/http-api.md](contracts/http-api.md) "The sign-in handoff", with two simulated cookie stores:
+- [X] T020 [P] [US1] Write `apps/server/tests/integration/handoff.test.ts`, following [contracts/http-api.md](contracts/http-api.md) "The sign-in handoff", with two simulated cookie stores:
   - **the same store**: the session is confirmed and `/api/me` answers `200`;
   - **another store**: `/complete` shows the code page and deletes that store's session; `status` gives `code_needed`; the right code signs in the store holding the handoff cookie;
   - **the attempts limit**: 4 wrong codes leave one attempt, and the fifth deletes the handoff (data-model.md `SignInHandoff.attempts`);
   - **expiry**: an expired handoff gives `handoff_expired` (data-model.md `SignInHandoff.expiresAt`);
   - **an unconfirmed session** gets `401` on `/api/me`;
   - **an unknown handoff**: Better Auth's callback with a `callbackURL` other than `/complete` leaves the session unconfirmed (login CSRF, [research R3](research.md#r3-sign-in-in-the-app-installed-on-the-home-screen-of-an-iphone)).
-- [ ] T021 [P] [US1] Write `apps/web/tests/sign-in-page.test.tsx`:
+- [X] T021 [P] [US1] Write `apps/web/tests/sign-in-page.test.tsx`:
   - the page shows the Microsoft button;
   - with `signIn: not_configured` it shows the "not set up" text instead;
   - every `?error=` code shows its message in `role="alert"`;
@@ -183,28 +183,28 @@ This is a pnpm monorepo (ADR-013):
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Implement `apps/server/src/auth/handoff-plugin.ts`, a Better Auth plugin with `createAuthEndpoint`, following contracts/http-api.md "The sign-in handoff" and the state diagram in data-model.md "Sign-in handoff".
+- [X] T022 [US1] Implement `apps/server/src/auth/handoff-plugin.ts`, a Better Auth plugin with `createAuthEndpoint`, following contracts/http-api.md "The sign-in handoff" and the state diagram in data-model.md "Sign-in handoff".
   - **`start`**: stores data-model.md `SignInHandoff.secretHash` (SHA-256 of 32 random bytes) and `SignInHandoff.returnTo`, and sets the `muni.handoff` cookie (Path `/api/auth/handoff`, 600 s).
   - **`complete`**: confirms data-model.md `Session.confirmedAt` and sets `Session.expiresAt` to 90 days ahead in the same store. Otherwise it sets `SignInHandoff.userId` and `SignInHandoff.codeHash`, deletes the session, and renders the code page.
   - **`status`**: reports the handoff's state.
   - **`redeem`**: compares in constant time and counts `SignInHandoff.attempts`. On the right code it creates a confirmed session with `internalAdapter.createSession` and `setSessionCookie`.
   - Delete expired handoffs whenever one is read. Register the plugin in `apps/server/src/auth/auth.ts`.
-- [ ] T023 [US1] Implement `apps/server/src/auth/handoff-page.ts`.
+- [X] T023 [US1] Implement `apps/server/src/auth/handoff-page.ts`.
   - A server-rendered HTML page in the language of the request's `Accept-Language` (`nb` or `en`, as `pickLanguage` decides), with the texts from T008.
   - `lang`, an `h1`, the code grouped as `482 913` with an `aria-label` that spells it digit by digit, the warning, and a Close button that calls `window.close()`.
   - Inline CSS with WCAG AA contrast in light and dark mode, and no script except the button.
   - Unit test with axe in `apps/server/tests/unit/auth/handoff-page.test.ts`.
-- [ ] T024 [US1] Implement the sign-in page in `apps/web/src/pages/sign-in-page.tsx`.
+- [X] T024 [US1] Implement the sign-in page in `apps/web/src/pages/sign-in-page.tsx`.
   - Read `GET /api/session-status`.
   - The button (React Aria `Button`) calls `POST /api/auth/handoff/start` with `returnTo` from `?next=`, then `POST /api/auth/sign-in/social` with `callbackURL: /api/auth/handoff/complete?h=<id>` and `errorCallbackURL: /sign-in`, then sets `window.location` to the returned `url`.
   - Store "sign-in in progress" in `sessionStorage`.
   - Show the error messages from `?error=` (T008) in `role="alert"`.
-- [ ] T025 [US1] Implement `apps/web/src/components/code-entry.tsx` and use it on the sign-in page.
+- [X] T025 [US1] Implement `apps/web/src/components/code-entry.tsx` and use it on the sign-in page.
   - On `visibilitychange` to visible, while a sign-in is in progress, call `GET /api/auth/handoff/status`.
   - On `code_needed`, show a React Aria `TextField` (`inputMode="numeric"`, `autocomplete="one-time-code"`) and a submit `Button`, which call `POST /api/auth/handoff/redeem`.
   - Show `wrong_code` with the attempts left, and `handoff_expired` with a "Start again" button, in `role="alert"`.
   - On success, load `/api/me` and go to `returnTo`.
-- [ ] T026 [US1] Implement the home page in `apps/web/src/pages/home-page.tsx`: an `h1` greeting with the display name, and a React Aria `Link` to `/settings`. Add `apps/web/src/components/user-initials.tsx`, which shows the initials from `packages/shared/src/profile/initials.ts`, hidden from screen readers next to the visible name, or with `aria-label` set to the name when it stands alone (FR-035).
+- [X] T026 [US1] Implement the home page in `apps/web/src/pages/home-page.tsx`: an `h1` greeting with the display name, and a React Aria `Link` to `/settings`. Add `apps/web/src/components/user-initials.tsx`, which shows the initials from `packages/shared/src/profile/initials.ts`, hidden from screen readers next to the visible name, or with `aria-label` set to the name when it stands alone (FR-035).
 
 **Checkpoint**: sign-in works end to end locally against the fake Microsoft, including the code path. US1 is demonstrable on its own.
 
@@ -218,14 +218,14 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 2
 
-- [ ] T027 [P] [US2] Extend `apps/server/tests/integration/sign-in.test.ts`:
+- [X] T027 [P] [US2] Extend `apps/server/tests/integration/sign-in.test.ts`:
   - an address that is neither administrator nor allowlisted redirects to `/sign-in?error=not_invited`, and creates no user, account or session row (scenario 2.1, SC-002);
   - the administrator who is not on the allowlist gets data-model.md `User.registeredVia` `admin` (scenario 2.2);
   - an allowlisted address in different case gets `allowlist` (scenario 2.5);
   - a user whose address is removed from the allowlist can still sign in (scenario 2.4);
   - a new Microsoft account with an existing user's email is linked to that user, and no second user is created (clarification 3);
   - an empty allowlist lets only the administrator in.
-- [ ] T028 [P] [US2] Write `infra/tests/secrets.bats`, with `az` stubbed in the style of the existing bats tests, for check 7 in [contracts/deploy-command.md](contracts/deploy-command.md):
+- [X] T028 [P] [US2] Write `infra/tests/secrets.bats`, with `az` stubbed in the style of the existing bats tests, for check 7 in [contracts/deploy-command.md](contracts/deploy-command.md):
   - a new installation;
   - an existing vault with none of the secrets;
   - some secrets missing (exit 1, names printed, no deployment);
@@ -236,21 +236,21 @@ This is a pnpm monorepo (ADR-013):
 
 ### Implementation for User Story 2
 
-- [ ] T029 [US2] Add the user-create gate to `apps/server/src/auth/auth.ts`, following [research R5](research.md#r5-who-may-create-an-account).
+- [X] T029 [US2] Add the user-create gate to `apps/server/src/auth/auth.ts`, following [research R5](research.md#r5-who-may-create-an-account).
   - `databaseHooks.user.create.before` normalises data-model.md `User.email`, and uses `newAccountRoute` (T014) to return `{ data: { email, registeredVia } }` for data-model.md `User.registeredVia`.
   - Otherwise it throws `new APIError("FORBIDDEN", { code: "not_invited" })`, and logs only `{ outcome: "rejected", reason: "not_invited" }`.
   - Configure `account.accountLinking = { enabled: true, trustedProviders: ["microsoft"] }` ([research R6](research.md#r6-linking-a-new-sign-in-account-to-an-existing-user)).
-- [ ] T030 [US2] Implement `infra/lib/secrets.sh`, following contracts/deploy-command.md "Check 7".
+- [X] T030 [US2] Implement `infra/lib/secrets.sh`, following contracts/deploy-command.md "Check 7".
   - List `Microsoft.KeyVault/vaults/secrets` for the installation's vault through Resource Manager (`az resource list` or `az rest`): names and `attributes.updated` only.
   - Read which secrets the running container app references (`az containerapp show`, secret names only).
   - Decide continue, sign-in not set up, or stop. Compute `signInSecrets` and `secretsStamp`.
   - Call it from `infra/deploy.sh` after check 6, and include it in `--what-if` and in the `--json` field `signIn`.
-- [ ] T031 [US2] Update the template, following [research R10](research.md#r10-configuration-secrets-and-the-deploy-command) and [contracts/runtime-config.md](contracts/runtime-config.md).
+- [X] T031 [US2] Update the template, following [research R10](research.md#r10-configuration-secrets-and-the-deploy-command) and [contracts/runtime-config.md](contracts/runtime-config.md).
   - Add the parameters `signInSecrets` (array) and `secretsStamp` (string) in `infra/main.bicep`, and pass them and the Key Vault URI to `infra/modules/container-app.bicep`.
   - In the module, add a `keyVaultUrl` secret (with the app's identity, no version) for each name in `signInSecrets`, and the matching environment variable (`-` becomes `_`).
   - Set `APP_URL` (the custom domain when bound, otherwise `https://<app>.<environment default domain>`) and `MUNI_SECRETS_STAMP`.
   - Check with `az bicep build` and the linter.
-- [ ] T032 [US2] Update `docs/deployment.md` for operators.
+- [X] T032 [US2] Update `docs/deployment.md` for operators.
   - Register the app at Microsoft: personal accounts only, the redirect URI `https://<domain>/api/auth/callback/microsoft`, the delegated permissions `openid`, `profile` and `email`, and a client secret with its expiry date noted.
   - Give yourself *Key Vault Secrets Officer* on the vault, and set the five secrets (`BETTER-AUTH-SECRET` with `openssl rand -base64 48`).
   - Change the allowlist or the administrator: set the secret, then run the deploy command with the running version.
@@ -270,23 +270,23 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 3
 
-- [ ] T033 [P] [US3] Write `apps/server/tests/unit/access/policy.test.ts`, a table-driven test.
+- [X] T033 [P] [US3] Write `apps/server/tests/unit/access/policy.test.ts`, a table-driven test.
   - Its expected values are the two tables in [contracts/access-layer.md](contracts/access-layer.md), copied from requirements section 3.
   - It runs every action for owner, editor, non-member, administrator as non-member, and `null` actor, with an in-memory `MembershipLookup` (SV-05, FR-029, SC-004).
-- [ ] T034 [P] [US3] Write `apps/server/tests/unit/access/routes.test.ts`. It builds the app and lists every route Hono has registered. It fails if any route under `/api` outside `/api/auth/*` lacks a `protectedRoute` declaration, and names the route. It must pass with `/api/version`, `/api/session-status` and the `/api/*` not-found route (T016).
-- [ ] T035 [P] [US3] Write `apps/server/tests/integration/access.test.ts`.
+- [X] T034 [P] [US3] Write `apps/server/tests/unit/access/routes.test.ts`. It builds the app and lists every route Hono has registered. It fails if any route under `/api` outside `/api/auth/*` lacks a `protectedRoute` declaration, and names the route. It must pass with `/api/version`, `/api/session-status` and the `/api/*` not-found route (T016).
+- [X] T035 [P] [US3] Write `apps/server/tests/integration/access.test.ts`.
   - For every declared route: no session (`401`), an unconfirmed session (`401`), a user (`200` or `403` as declared) and the administrator.
   - A `PATCH /api/me` with a foreign `Origin` gets `403 invalid_origin`, without `Origin` and without `Sec-Fetch-Site` gets `403`, and as a form gets `415` (scenario 3.3, SV-06).
   - A body that does not match `updateMeRequest` gets `400 invalid`, with issues that do not contain the input (scenario 3.4, SV-04).
 
 ### Implementation for User Story 3
 
-- [ ] T036 [US3] Complete `apps/server/src/access/policy.ts` with the list actions, following contracts/access-layer.md:
+- [X] T036 [US3] Complete `apps/server/src/access/policy.ts` with the list actions, following contracts/access-layer.md:
   - `list.view`, `task.create`, `task.update`, `task.complete`, `task.delete`, `list.update`, `member.invite`, `member.remove`, `list.delete`, `list.transferOwnership` and `list.leave`;
   - the `{ list: Action; listId }` access in `apps/server/src/access/routes.ts`, using an injected `MembershipLookup`;
   - administrator status never changes a list decision (FR-026);
   - document in a comment that feature 3 provides the database lookup and feature 4 calls `decide` for real-time messages.
-- [ ] T037 [US3] Add `validateJson(schema)` in `apps/server/src/api/validate.ts`, following [research R14](research.md#r14-validation-with-shared-schemas). It answers `400 { error: "invalid", issues: [{ path, code }] }` without echoing input. Use it for every Muni endpoint with a body.
+- [X] T037 [US3] Add `validateJson(schema)` in `apps/server/src/api/validate.ts`, following [research R14](research.md#r14-validation-with-shared-schemas). It answers `400 { error: "invalid", issues: [{ path, code }] }` without echoing input. Use it for every Muni endpoint with a body.
 
 **Checkpoint**: the role table is proven in tests, and a new `/api` route cannot be added without an access declaration.
 
@@ -300,13 +300,13 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 4
 
-- [ ] T038 [P] [US4] Write `apps/server/tests/integration/me.test.ts`:
+- [X] T038 [P] [US4] Write `apps/server/tests/integration/me.test.ts`:
   - `GET /api/me` returns the fields in [contracts/http-api.md](contracts/http-api.md);
   - `PATCH` a display name of 1 and 50 code points works; empty, only spaces and 51 are refused (data-model.md `User.name`, scenario 4.3);
   - `PATCH` `language` `en` is stored, and `fr` is refused (data-model.md `User.language`, scenario 4.4);
   - `POST /api/auth/sign-out` ends only this session (scenario 4.5);
   - `POST /api/auth/revoke-sessions` ends all of the user's sessions, and the next request from each gets `401` (scenario 4.6).
-- [ ] T039 [P] [US4] Write `apps/web/tests/settings-page.test.tsx`:
+- [X] T039 [P] [US4] Write `apps/web/tests/settings-page.test.tsx`:
   - the name field shows a validation message in `role="alert"`;
   - choosing a language switches i18next and `<html lang>` at once;
   - "Sign out on all devices" asks for confirmation in an `AlertDialog`;
@@ -316,10 +316,10 @@ This is a pnpm monorepo (ADR-013):
 
 ### Implementation for User Story 4
 
-- [ ] T040 [US4] Implement `GET /api/me` and `PATCH /api/me` in `apps/server/src/api/me.ts`, both `signedIn`, following contracts/http-api.md.
+- [X] T040 [US4] Implement `GET /api/me` and `PATCH /api/me` in `apps/server/src/api/me.ts`, both `signedIn`, following contracts/http-api.md.
   - `PATCH` validates with `updateMeRequest` and writes data-model.md `User.name` and `User.language` through the write gate.
   - The response includes `initials` and `isAdmin`. Register both routes in `apps/server/src/app.ts`.
-- [ ] T041 [US4] Implement the settings page in `apps/web/src/pages/settings-page.tsx`.
+- [X] T041 [US4] Implement the settings page in `apps/web/src/pages/settings-page.tsx`.
   - **Profile**: initials and name, and a React Aria `Form` and `TextField` for the display name, validated with `updateMeRequest` before sending.
   - **Language**: a React Aria `RadioGroup` (Bokmål, English). It sends `PATCH /api/me`, switches i18next and `<html lang>`, and keeps the account language in `localStorage` for the sign-in page ([research R15](research.md#r15-web-app-routing-components-and-language)).
   - **Sign out**: a `Button` that calls `POST /api/auth/sign-out`.
@@ -336,11 +336,11 @@ This is a pnpm monorepo (ADR-013):
 
 **Independent Test**: Quickstart section 2, two browsers as Kari. Quickstart section 4, two phones.
 
-- [ ] T042 [P] [US5] Extend `apps/server/tests/integration/sign-in.test.ts`:
+- [X] T042 [P] [US5] Extend `apps/server/tests/integration/sign-in.test.ts`:
   - the same Microsoft account in two simulated browsers gives one user and two sessions (scenario 5.1);
   - ending one session leaves the other working (scenario 5.2);
   - a name and language changed in one browser are returned by `/api/me` in the other (FR-021, clarification 2).
-- [ ] T043 [US5] In `apps/web/src/session.tsx`, reload `/api/me` when the app becomes visible again (`visibilitychange`), so that a display name or language changed on another device is shown without a manual reload.
+- [X] T043 [US5] In `apps/web/src/session.tsx`, reload `/api/me` when the app becomes visible again (`visibilitychange`), so that a display name or language changed on another device is shown without a manual reload.
 
 **Checkpoint**: multi-device use is proven in tests. Feature 3 builds on it.
 
@@ -352,12 +352,12 @@ This is a pnpm monorepo (ADR-013):
 
 **Independent Test**: Quickstart section 2, the `/admin` steps as Kari and as the administrator.
 
-- [ ] T044 [P] [US6] Extend `apps/server/tests/integration/access.test.ts`:
+- [X] T044 [P] [US6] Extend `apps/server/tests/integration/access.test.ts`:
   - `GET /api/admin` gives `200` for the administrator and `403` for another user, also when called with `fetch` outside the app (scenario 6.3);
   - after `ADMIN_EMAIL` changes (a new app instance with new config), the former administrator gets `403` and the new one `200` (scenario 6.4, FR-025);
   - the administrator gets `forbidden` on a list action as a non-member (scenario 3.5, FR-026).
-- [ ] T045 [US6] Implement `GET /api/admin` in `apps/server/src/api/admin.ts` as an `admin` route, following contracts/http-api.md. It returns `{ ok: true }`.
-- [ ] T046 [US6] Implement the admin page in `apps/web/src/pages/admin-page.tsx`.
+- [X] T045 [US6] Implement `GET /api/admin` in `apps/server/src/api/admin.ts` as an `admin` route, following contracts/http-api.md. It returns `{ ok: true }`.
+- [X] T046 [US6] Implement the admin page in `apps/web/src/pages/admin-page.tsx`.
   - An `h1` and the "more will come" text, shown after `GET /api/admin` answers `200`.
   - "Not available" on `403`.
   - A React Aria `Link` to `/admin` in settings, only when `isAdmin` is true (scenarios 6.1 and 6.2).
@@ -369,12 +369,12 @@ This is a pnpm monorepo (ADR-013):
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T047 [P] Write `apps/server/tests/integration/logs.test.ts`, following FR-033 and SC-008.
+- [X] T047 [P] Write `apps/server/tests/integration/logs.test.ts`, following FR-033 and SC-008.
   - Capture pino's output through sign-ins, a rejected sign-in, the handoff with a code, a profile change and sign-outs.
   - Fail if the output contains the test email addresses, names, data-model.md `Session.token`, the handoff secret or the code.
-- [ ] T048 [P] Write `apps/web/tests/navigation.test.tsx`: focus moves to the `h1` on each route change, and the document title changes. Also check the offline notice: a network error shows it, and the user is not sent to `/sign-in`.
-- [ ] T049 [P] Update `README.md` and `apps/web/README.md`: sign-in, the fake Microsoft for local development (`pnpm --filter @muni/server dev:fake-microsoft`), and the pages.
-- [ ] T050 Run `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm test:infra`, and fix everything until they pass (quickstart section 1).
+- [X] T048 [P] Write `apps/web/tests/navigation.test.tsx`: focus moves to the `h1` on each route change, and the document title changes. Also check the offline notice: a network error shows it, and the user is not sent to `/sign-in`.
+- [X] T049 [P] Update `README.md` and `apps/web/README.md`: sign-in, the fake Microsoft for local development (`pnpm --filter @muni/server dev:fake-microsoft`), and the pages.
+- [X] T050 Run `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm test:infra`, and fix everything until they pass (quickstart section 1).
 - [ ] T051 Main installation: once US2 is pushed (so the allowlist gate is live), set the Key Vault secrets (quickstart section 3, step 1), and run the deploy command with the running version so sign-in turns on. Commit the change that adds check 7 and the secret references (T030, T031) with the trailer `Upgrade-Note: Register the app at Microsoft (personal accounts only) and add the Key Vault secrets BETTER-AUTH-SECRET, MICROSOFT-CLIENT-ID, MICROSOFT-CLIENT-SECRET and ADMIN-EMAIL (and optionally ALLOWED-EMAILS) before updating. See docs/deployment.md.`. After the secrets are set, confirm that the pipeline's next deploy passes check 7 and the app reports healthy with sign-in available.
 - [ ] T052 Run quickstart section 3, steps 4 and 5, on the main installation: change the allowlist, and search the logs for personal data. The step that removes a secret is done in a temporary test installation, which is deleted afterwards.
 - [ ] T053 Run quickstart section 4 on a real Android phone, including TalkBack. The iPhone rows, including VoiceOver, can wait until an iPhone is available: then record in research R3, under **iPhone result** with the iOS version and date, whether sign-in from the installed app came straight back or showed the code.

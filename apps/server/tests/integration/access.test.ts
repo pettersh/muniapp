@@ -1,0 +1,168 @@
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { actorMiddleware } from "../../src/access/actor.js";
+import { declaredRoutes, protectedRoute, type RouteDeclaration } from "../../src/access/routes.js";
+import type { AppEnv } from "../../src/app.js";
+import {
+  appUrl,
+  createTestApp,
+  useFakeMicrosoft,
+  type Browser,
+  type TestApp,
+} from "../support/fake-microsoft.js";
+
+const fake = useFakeMicrosoft();
+const kari = { email: "kari@example.com", name: "Kari Nordmann" };
+const admin = { email: "admin@example.com", name: "Admin" };
+
+/** A request that exercises a declared route: a concrete path, and a valid body for changes. */
+function exercise(route: RouteDeclaration): { path: string; method: string; json?: unknown } {
+  const path = route.path === "/api/*" ? "/api/does-not-exist" : route.path;
+  const method = route.method === "all" ? "GET" : route.method.toUpperCase();
+  return method === "PATCH" ? { path, method, json: { language: "nb" } } : { path, method };
+}
+
+type Who = "none" | "unconfirmed" | "user" | "admin";
+
+function expected(route: RouteDeclaration, who: Who): number[] {
+  if (route.access === "public") return route.path === "/api/*" ? [404] : [200];
+  if (who === "none" || who === "unconfirmed") return [401];
+  if (route.access === "signedIn") return [200];
+  if (route.access === "admin") return who === "admin" ? [200] : [403];
+  return [403];
+}
+
+async function browsers(t: TestApp): Promise<Record<Who, Browser>> {
+  const none = t.browser();
+  const unconfirmed = t.browser();
+  await unconfirmed.signInUnconfirmed(kari);
+  const user = t.browser();
+  await user.signIn(kari);
+  const adminBrowser = t.browser();
+  await adminBrowser.signIn(admin);
+  return { none, unconfirmed, user, admin: adminBrowser };
+}
+
+describe("every declared route through Hono (contracts/access-layer.md, SV-05)", () => {
+  it("answers as declared for no session, an unconfirmed session, a user and the administrator", async () => {
+    const t = createTestApp(fake());
+    const who = await browsers(t);
+    const routes = declaredRoutes(t.app);
+    expect(routes.length).toBeGreaterThanOrEqual(6);
+    for (const route of routes) {
+      const request = exercise(route);
+      for (const [name, browser] of Object.entries(who) as [Who, Browser][]) {
+        const res = await browser.request(request.path, {
+          method: request.method,
+          json: request.json,
+        });
+        expect(expected(route, name), `${request.method} ${request.path} as ${name}`).toContain(
+          res.status,
+        );
+        expect(res.headers.get("cache-control")).toBe("no-store");
+      }
+    }
+  });
+});
+
+describe("CSRF and validation (scenarios 3.3, 3.4, SV-04, SV-06)", () => {
+  it("refuses a change from another origin, a change without Origin, and a form", async () => {
+    const t = createTestApp(fake());
+    const user = t.browser();
+    await user.signIn(kari);
+    const foreign = await user.request("/api/me", {
+      method: "PATCH",
+      json: { language: "en" },
+      headers: { origin: "https://evil.example" },
+    });
+    expect(foreign.status).toBe(403);
+    expect(await foreign.json()).toEqual({ error: "invalid_origin" });
+
+    const noOrigin = await t.app.request(`${appUrl}/api/me`, {
+      method: "PATCH",
+      headers: { cookie: user.cookieHeader("/api/me"), "content-type": "application/json" },
+      body: JSON.stringify({ language: "en" }),
+    });
+    expect(noOrigin.status).toBe(403);
+
+    const form = await user.request("/api/me", {
+      method: "PATCH",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+    });
+    expect(form.status).toBe(415);
+    expect((await (await user.request("/api/me")).json()).language).toBeNull();
+  });
+
+  it("refuses a body that does not match its schema, without echoing the input", async () => {
+    const t = createTestApp(fake());
+    const user = t.browser();
+    await user.signIn(kari);
+    const secretish = "x".repeat(51);
+    const res = await user.request("/api/me", {
+      method: "PATCH",
+      json: { displayName: secretish },
+    });
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).not.toContain(secretish);
+    expect(JSON.parse(text)).toEqual({
+      error: "invalid",
+      issues: [{ path: "displayName", code: "too_big" }],
+    });
+  });
+});
+
+describe("the administrator (US6)", () => {
+  it("gives /api/admin to the administrator, and 403 to another user, also outside the app (scenario 6.3)", async () => {
+    const t = createTestApp(fake());
+    const who = await browsers(t);
+    expect((await who.admin.request("/api/admin")).status).toBe(200);
+    expect(await (await who.admin.request("/api/admin")).json()).toEqual({ ok: true });
+    const res = await t.app.request(`${appUrl}/api/admin`, {
+      headers: { cookie: who.user.cookieHeader("/api/admin") },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
+  });
+
+  it("follows a changed ADMIN_EMAIL on the next request (scenario 6.4, FR-025)", async () => {
+    const before = createTestApp(fake(), { allowedEmails: "kari@example.com,ola@example.com" });
+    const former = before.browser();
+    await former.signIn(admin);
+    const next = before.browser();
+    await next.signIn({ email: "ola@example.com", name: "Ola" });
+    expect((await former.request("/api/admin")).status).toBe(200);
+
+    const after = createTestApp(fake(), {
+      adminEmail: "ola@example.com",
+      allowedEmails: "kari@example.com",
+      database: before.database,
+    });
+    former.app = after.app;
+    next.app = after.app;
+    expect((await former.request("/api/admin")).status).toBe(403);
+    expect((await next.request("/api/admin")).status).toBe(200);
+    expect((await (await next.request("/api/me")).json()).isAdmin).toBe(true);
+  });
+
+  it("gives the administrator no access to a list they are not a member of (scenario 3.5, FR-026)", async () => {
+    const t = createTestApp(fake());
+    const who = await browsers(t);
+    // A list route as feature 3 will declare it, behind the same actor middleware.
+    const app = new Hono<AppEnv>();
+    app.use("*", actorMiddleware(t.auth, t.rules));
+    protectedRoute(app, {
+      method: "delete",
+      path: "/api/lists/:id",
+      access: { list: "list.delete", listId: (c) => c.req.param("id") ?? "" },
+      membership: () => null,
+      handler: (c) => c.json({ ok: true }),
+    });
+    const res = await app.request(`${appUrl}/api/lists/1`, {
+      method: "DELETE",
+      headers: { cookie: who.admin.cookieHeader("/api/lists/1") },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
+  });
+});

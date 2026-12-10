@@ -1,0 +1,67 @@
+import {
+  initials,
+  language as languageSchema,
+  updateMeRequest,
+  type MeResponse,
+} from "@muni/shared";
+import { eq } from "drizzle-orm";
+import type { Hono } from "hono";
+import type { AppEnv } from "../app.js";
+import { protectedRoute } from "../access/routes.js";
+import type { Db } from "../db/client.js";
+import { user as userTable } from "../db/schema.js";
+import type { WriteGate } from "../db/write-gate.js";
+import { validateJson } from "./validate.js";
+
+function toMe(
+  user: { id: string; name: string; email: string; language: string | null },
+  isAdmin: boolean,
+): MeResponse {
+  const language = languageSchema.safeParse(user.language);
+  return {
+    id: user.id,
+    displayName: user.name,
+    initials: initials(user.name),
+    email: user.email,
+    language: language.success ? language.data : null,
+    isAdmin,
+  };
+}
+
+/** `GET /api/me` and `PATCH /api/me`, both signedIn (contracts/http-api.md). */
+export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate }): void {
+  protectedRoute(app, {
+    method: "get",
+    path: "/api/me",
+    access: "signedIn",
+    handler: (c) => {
+      const { user } = c.get("session");
+      const actor = c.get("actor");
+      if (!user || !actor) return c.json({ error: "not_signed_in" }, 401);
+      return c.json(toMe(user, actor.isAdmin));
+    },
+  });
+
+  protectedRoute(app, {
+    method: "patch",
+    path: "/api/me",
+    access: "signedIn",
+    handler: async (c) => {
+      const actor = c.get("actor");
+      const { db, gate } = deps;
+      if (!actor || !db || !gate) return c.json({ error: "not_signed_in" }, 401);
+      const body = await validateJson(c, updateMeRequest);
+      if (!body.ok) return body.response;
+      const changes: { name?: string; language?: string; updatedAt: Date } = {
+        updatedAt: new Date(),
+      };
+      if (body.data.displayName !== undefined) changes.name = body.data.displayName;
+      if (body.data.language !== undefined) changes.language = body.data.language;
+      gate.run(() => db.update(userTable).set(changes).where(eq(userTable.id, actor.userId)).run());
+      const user = db.select().from(userTable).where(eq(userTable.id, actor.userId)).get();
+      if (!user) return c.json({ error: "not_signed_in" }, 401);
+      c.get("log").info({ outcome: "profile_updated", fields: Object.keys(body.data) }, "profile");
+      return c.json(toMe(user, actor.isAdmin));
+    },
+  });
+}

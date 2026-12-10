@@ -1,0 +1,87 @@
+/**
+ * The access policy (contracts/access-layer.md, research R13, SV-03, ADR-009): one pure function
+ * that decides what an actor may do. Every request goes through it via `protectedRoute`, and from
+ * feature 4 every real-time message does too, by calling `decide` with the same actions.
+ */
+
+export type Actor = { userId: string; isAdmin: boolean } | null;
+
+/** The list actions: the role table in section 3 of docs/requirements.md. */
+export const listActions = [
+  "list.view",
+  "task.create",
+  "task.update",
+  "task.complete",
+  "task.delete",
+  "list.update",
+  "member.invite",
+  "member.remove",
+  "list.delete",
+  "list.transferOwnership",
+  "list.leave",
+] as const;
+
+export type ListAction = (typeof listActions)[number];
+
+/** Actions that do not depend on a list. */
+export const userActions = ["profile.update", "admin.view"] as const;
+
+export type UserAction = (typeof userActions)[number];
+
+export type Action = ListAction | UserAction;
+
+export type ListRole = "owner" | "editor";
+
+/**
+ * Reads a user's role in a list, or null for a non-member. Feature 3 provides the version that reads
+ * the `membership` table; the tests use one held in memory.
+ */
+export type MembershipLookup = (userId: string, listId: string) => ListRole | null;
+
+export type Decision = { allow: true } | { allow: false; reason: "not_signed_in" | "forbidden" };
+
+const allow: Decision = { allow: true };
+const forbidden: Decision = { allow: false, reason: "forbidden" };
+const notSignedIn: Decision = { allow: false, reason: "not_signed_in" };
+
+/** Who may do each list action. The owner must transfer ownership before leaving. */
+const listRules: Record<ListAction, readonly ListRole[]> = {
+  "list.view": ["owner", "editor"],
+  "task.create": ["owner", "editor"],
+  "task.update": ["owner", "editor"],
+  "task.complete": ["owner", "editor"],
+  "task.delete": ["owner", "editor"],
+  "list.update": ["owner", "editor"],
+  "member.invite": ["owner"],
+  "member.remove": ["owner"],
+  "list.delete": ["owner"],
+  "list.transferOwnership": ["owner"],
+  "list.leave": ["editor"],
+};
+
+export function isListAction(action: Action): action is ListAction {
+  return (listActions as readonly string[]).includes(action);
+}
+
+/**
+ * Decides whether `actor` may do `action`. List actions need the list's ID and a membership lookup.
+ * Being the administrator never changes a list decision (FR-026).
+ */
+export function decide(
+  actor: Actor,
+  action: Action,
+  target?: { listId: string; lookup: MembershipLookup },
+): Decision {
+  if (actor === null) return notSignedIn;
+  switch (action) {
+    case "profile.update":
+      return allow;
+    case "admin.view":
+      return actor.isAdmin ? allow : forbidden;
+    default: {
+      if (!target) return forbidden;
+      const role = target.lookup(actor.userId, target.listId);
+      return role !== null && listRules[action].includes(role) ? allow : forbidden;
+    }
+  }
+}

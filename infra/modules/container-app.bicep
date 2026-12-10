@@ -180,18 +180,22 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
           ]
           probes: [
             {
+              // Every second, so a cold start is served as soon as the app listens (SC-005); 60 s in all.
               type: 'Startup'
               httpGet: { path: '/health', port: probePort }
-              periodSeconds: 2
-              failureThreshold: 30
-              timeoutSeconds: 2
+              initialDelaySeconds: 0
+              periodSeconds: 1
+              failureThreshold: 60
+              timeoutSeconds: 1
             }
             {
+              // Two misses a second apart take a draining instance out of traffic within about 2 s.
               type: 'Readiness'
               httpGet: { path: '/health', port: probePort }
-              periodSeconds: 5
-              failureThreshold: 1
-              timeoutSeconds: 2
+              initialDelaySeconds: 0
+              periodSeconds: 1
+              failureThreshold: 2
+              timeoutSeconds: 1
             }
             {
               type: 'Liveness'

@@ -122,7 +122,7 @@ Sharing happens through an invitation link or an email address, and all changes 
 | SH-02 | Whoever opens the link must sign in or create an account before getting access. When the setting in AC-13 is on, the link cannot be used to create an account: only people who already have an account can use it. | Must |
 | SH-03 | An invitation link can be used once. It stops working when someone has used it to join the list, after 7 days, or when the owner revokes it. To invite several people, the owner creates one link per person. | Must |
 | SH-04 | Everyone who is invited gets the role Editor. | Must |
-| SH-05 | The list shows who the members are, with name and profile picture or initials. | Must |
+| SH-05 | The list shows who the members are, with name and initials. | Must |
 | SH-06 | The owner can remove members. The server denies a removed member access immediately, and the list is deleted from the member's device at the next sync. Changes the member made offline after being removed are rejected. | Must |
 | SH-07 | A member can leave a shared list. | Must |
 | SH-08 | The owner can add an existing user directly by email address. The user becomes a member at once, without accepting first, and gets a push notification (NO-02). No email is sent. A user who does not want to be on the list can leave it (SH-07). | Should |
@@ -162,7 +162,7 @@ Notifications should be few and useful, and sign-in should not require a separat
 | AC-01 | The user can sign in with a personal Microsoft account (for example Outlook.com, Hotmail or Live). Work and school accounts are not supported. The app asks only for name and email address, and reads no other data from the account. | Must |
 | AC-02 | The user can sign in with a Google account. | Should |
 | AC-03 | The user can sign in with an Apple ID. Comes in a later version. Requires an Apple Developer account (USD 99 per year), and the app must handle Apple hiding the real email address. | Could |
-| AC-04 | The user can change their display name and profile picture. | Must |
+| AC-04 | The user can change their display name. The app has no profile pictures. | Must |
 | AC-05 | The user can delete their account and all their own data from the app. | Must |
 | AC-06 | The user can export their lists as text or CSV. | Should |
 | AC-07 | The user can use the app on several devices with the same account. | Must |
@@ -377,7 +377,7 @@ The data model has nine entities. The core is User, List and Task, and Membershi
 
 | Entity | Main fields | Comment |
 | --- | --- | --- |
-| User | id, email (unique), display\_name, avatar, created\_at, last\_active\_at, registered\_via, blocked\_at | One per person, regardless of how many sign-in methods the person uses. |
+| User | id, email (unique), display\_name, language, created\_at, last\_active\_at, registered\_via, blocked\_at | One per person, regardless of how many sign-in methods the person uses. language is empty until the user picks a language; until then the app follows the device's language (NF-18). |
 | AuthIdentity | id, user\_id, provider (microsoft, google, apple), external\_id, created\_at | Makes it possible to link several sign-in methods to the same user (AC-01 to AC-03). provider + external\_id is unique. |
 | List | id, name, color, icon, created\_at, updated\_at, deleted\_at | deleted\_at is used for the trash (L-07). |
 | Membership | list\_id, user\_id, role (owner, editor), sort\_order, task\_sort, notify\_changes, added\_at | Links users to lists. Exactly one row per list has the role owner. sort\_order is the user's own order on the home page (L-05), task\_sort is the user's sort choice for the list (UX-05), and notify\_changes controls NO-04. |

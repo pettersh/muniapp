@@ -56,9 +56,9 @@ A person on the allowlist opens the app and sees only a sign-in page. They choos
 4. **Given** a user with an account, **When** they sign in again with the same Microsoft account, **Then** they come to the same account, and no second account is created.
 5. **Given** a signed-in user, **When** they close the app and open it again within 90 days of last using it, **Then** they are still signed in, and the 90 days start over.
 6. **Given** a person signing in, **When** Microsoft asks for their consent, **Then** the app asks only for name and email address (AC-01).
-7. **Given** a person who signs in with a Microsoft work or school account, **When** they come back to the app, **Then** they are told that only personal Microsoft accounts are supported, and no account is created.
+7. **Given** a person who tries to sign in with a Microsoft work or school account, **When** they try, **Then** they are told that only personal Microsoft accounts can be used, by Microsoft's sign-in page or by the app, and no account is created.
 8. **Given** a person who cancels at Microsoft or whose sign-in fails, **When** they come back to the app, **Then** they see the sign-in page with a short message, and can try again.
-9. **Given** the app installed on the home screen of an iPhone, **When** the user signs in from the installed app, **Then** sign-in completes and returns to the installed app, not to Safari.
+9. **Given** the app installed on the home screen of an iPhone, **When** the user signs in from the installed app, **Then** they end up signed in in the installed app, not in Safari. If iOS finishes the sign-in in a Safari window instead, that window shows a short one-time code, and typing it into the app completes the sign-in.
 
 ---
 
@@ -155,6 +155,7 @@ The administrator sees a link to the admin page in the app. Other users see no s
 
 ### Edge Cases
 
+- **Sign-in finishes in another window**: on iPhone, iOS may finish the sign-in at Microsoft in a Safari window that does not share the installed app's sign-in. That window is then not left signed in. It shows a 6-digit code that works for 10 minutes and only in the app that started the sign-in, and the user types it into the app. After 5 wrong codes the user must start again.
 - **Sign-in interrupted**: the user closes the app or loses the connection during sign-in at Microsoft. Next time they open the app, they see the sign-in page and can start again, with no half-made account.
 - **Offline**: sign-in needs a connection. A visitor who is offline sees the sign-in page with a message that sign-in needs a connection. A user who is already signed in is not signed out because the device is offline. Using the app offline comes in feature 3.
 - **Session expired**: when a session has expired, the next request is refused and the app returns the user to the sign-in page, then back to where they were after sign-in.
@@ -177,7 +178,7 @@ The administrator sees a link to the admin page in the app. Other users see no s
 - **FR-001**: Users MUST be able to sign in with a personal Microsoft account. Work and school accounts MUST be rejected with a message (AC-01).
 - **FR-002**: The app MUST ask Microsoft only for the user's name and email address, and MUST NOT read or store other data from the account (AC-01, NF-13).
 - **FR-003**: The app MUST NOT have usernames, passwords or one-time codes of its own (AC-08).
-- **FR-004**: Sign-in MUST use redirects in the same window, not pop-up windows, and MUST work in the app installed on the home screen of iPhone and Android (SV-02).
+- **FR-004**: Sign-in MUST use redirects in the same window, not pop-up windows, and MUST work in the app installed on the home screen of iPhone and Android (SV-02). When the sign-in finishes in a different window than the app that started it, the user MUST be able to complete it in the app with a one-time code shown in that window. The code MUST work only for the app that started the sign-in, for at most 10 minutes and 5 attempts.
 - **FR-005**: The server MUST handle the whole sign-in, and MUST give the app a session cookie that cannot be read by the app's scripts, is sent only over HTTPS and only with requests from the app's own site and links to it, and lasts 90 days from the last time it was used (SV-01, ADR-007). Each use of the session MUST start the 90 days over. The app MUST NOT hold access tokens from Microsoft or the server in its scripts.
 - **FR-006**: Every page and every server request except the sign-in page, the sign-in flow, static app files and the health check MUST require a valid session. There MUST be no guest mode (AC-09).
 - **FR-007**: A user MUST be recognised by the Microsoft account they signed in with. The same Microsoft account MUST always lead to the same user. A sign-in account the app has not seen before, whose email address matches an existing user, MUST be linked to that user instead of creating a new one. One user MUST be able to have several linked sign-in accounts, so that Google and Apple can be added later (AC-02, AC-03).

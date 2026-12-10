@@ -137,7 +137,7 @@ Measured while implementing feature 1. Scenarios that need Azure are filled in w
 | Q3 same image with Azurite | 2026-12-09 | Passed. `docker compose up --build` gives `/health` `200`; after `docker compose restart app` there are two start records; with Azurite stopped the app exits with code 1 after 8 s without listening (FR-015). |
 | Q4 handover | 2026-12-09 | Passed. `pnpm test:integration` starts two servers against Azurite: the first reports `drained` before the second restores, the second has the first's start record, and they never both report `writerLease: true`. |
 | Q5 first installation (SC-001) | | Not run yet (task T053). |
-| Q6 push to main (SC-002, SC-003) | | Not run yet (task T063). |
+| Q6 push to main (SC-002, SC-003) | Partly | Run on 2026-12-10 against the main installation. Step 1 passed: healthy with the new version 4 min 40 s after the push, release and image tag published. Step 2 passed: the failing test stopped `ci`, nothing was deployed. Step 3 deployed the newest push, but a takeover by the old revision took the site down for about 10 minutes ([research R23](research.md#r23-a-takeover-by-an-older-revision)); fixed in ADR-022, to be run again. Step 4 (rollback) not run yet. |
 | Q7 cold start and deployment pause (SC-004–SC-006) | | Not run yet (task T075). |
 | Q8 point-in-time restore (SC-007) | | Not run yet (task T075). Verified against Azurite in research R19. |
 | Q9 other operators (SC-011) | | Not run yet (task T075). |

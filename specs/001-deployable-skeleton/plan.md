@@ -10,7 +10,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 
 - **The app**: one container image with a Hono server on Node.js 24 that serves a bilingual React placeholder page, `/health` and `/api/version`. It stores a start record in SQLite.
 - **Backup**: Litestream continuously replicates the database to Blob Storage, using the app's managed identity.
-- **One writer**: a writer lease on a blob (ADR-020) makes sure only one instance writes at a time, also while Container Apps runs the old and new versions side by side during a deployment ([research R1](research.md#r1-two-copies-of-the-app-can-run-at-once-during-a-deployment)).
+- **One writer**: a writer lease on a blob (ADR-022) makes sure only one instance writes at a time, also while Container Apps runs the old and new versions side by side during a deployment ([research R1](research.md#r1-two-copies-of-the-app-can-run-at-once-during-a-deployment)).
 - **Infrastructure**: a Bicep template at resource group scope, deployed by one Bash deploy command, `infra/deploy.sh`.
 - **Pipeline**: one GitHub Actions workflow builds and tests every push to `main`, deploys the pushes that change what runs with that command, and publishes each healthy deployment as a release (ADR-021).
 
@@ -51,7 +51,7 @@ Build the smallest Muni that can be installed, deployed, kept running and restor
 
 | Principle | Status | How this plan meets it |
 | --- | --- | --- |
-| I. Requirements and ADRs | Pass | The spec names its 21 requirement IDs. Relies on ADR-002, 003, 004, 006, 010, 013, 014, 015, 016, 019, 020. The open framework choice in ADR-006 is settled here as Hono ([R9](research.md#r9-server-framework)). The writer lease is decided in ADR-020. |
+| I. Requirements and ADRs | Pass | The spec names its 21 requirement IDs. Relies on ADR-002, 003, 004, 006, 010, 013, 014, 015, 016, 019, 020. The open framework choice in ADR-006 is settled here as Hono ([R9](research.md#r9-server-framework)). The writer lease is decided in ADR-022. |
 | II. The server decides access | Pass (nothing to protect yet) | No user data and no sign-in in this feature. The only endpoints are read-only and public: the page, `/health`, `/api/version`. The access layer comes in feature 2. |
 | III. Offline first | Pass with stated reason | The placeholder page has no user features to use offline. The service worker comes with lists and tasks in feature 3 (PWA-02), as the roadmap orders. |
 | IV. One contract | Pass | The response shapes of `/health` and `/api/version` are Zod schemas in `packages/shared`. The server validates its own output with them in tests, and the web app parses with them. |
@@ -161,7 +161,7 @@ The server's start sequence, in `apps/server/src/main.ts`:
 
 On SIGTERM it stops accepting requests, stops Litestream (which makes a final sync), releases the lease, and exits.
 
-If it loses the lease while running, it goes into **drained** mode: it stops writes, stops Litestream, and marks the handover as complete. `/health` then reports not ready, and reports not alive only if no one else takes the lease within 60 s.
+If it loses the lease while running, it goes into **drained** mode: it stops writes, stops Litestream, and marks the handover as complete. `/health` then reports not ready, and reports not alive once it has been drained for 60 s and no other instance holds the lease, so the platform restarts it and it takes the free lease. An instance of an older revision never takes the lease over from a newer one ([ADR-022](../../docs/adr/0022-single-writer-with-a-blob-lease-and-revision-order.md), [research R23](research.md#r23-a-takeover-by-an-older-revision)).
 
 ### Probes
 
@@ -204,7 +204,7 @@ No principle is violated. One addition goes beyond what the ADRs describe, and i
 | --- | --- | --- |
 | Writer lease with handover (`writer-lease.ts`) | Container Apps runs the old and new versions at the same time during a deployment, and Litestream has no lock for Azure. Two writers would corrupt the backup ([R1](research.md#r1-two-copies-of-the-app-can-run-at-once-during-a-deployment)). | Deactivating the old version first gives an outage on every deployment and does not cover platform maintenance. Waiting for the old lease to expire deadlocks. |
 
-Every later feature that writes data depends on the writer lease, so it is decided in [ADR-020](../../docs/adr/0020-single-writer-with-a-blob-lease.md).
+Every later feature that writes data depends on the writer lease, so it is decided in [ADR-022](../../docs/adr/0020-single-writer-with-a-blob-lease.md).
 
 ## Open points for later features
 

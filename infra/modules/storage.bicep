@@ -1,4 +1,4 @@
-// Blob Storage for the Litestream backup and the writer lease (ADR-004, ADR-020).
+// Blob Storage for the Litestream backup and the writer lease (ADR-004, ADR-022).
 // Encrypted at rest with platform keys; no public access and no shared keys (NF-10, research R15).
 
 @description('Azure region.')

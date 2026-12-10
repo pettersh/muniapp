@@ -25,6 +25,7 @@ An exclusive lease on a blob next to the backup ([research R1](research.md#r1-tw
 | --- | --- | --- |
 | `holder` | UUID | Instance ID of the current holder, new on every start |
 | `holder_version` | text | App version of the holder |
+| `holder_revision` | text, optional | Container Apps revision of the holder (`CONTAINER_APP_REVISION`); missing outside Container Apps |
 | `state` | `active`, `handover`, `released` | See below |
 | `previous_holder` | UUID, optional | Set during a handover: the instance being replaced |
 | `updated_at` | ISO 8601 | Last change |
@@ -36,6 +37,7 @@ Lease duration is 15 s, renewed every 5 s.
 ```text
 (no lease) ──acquire──▶ active
 active ──new instance breaks lease and takes it──▶ handover (previous_holder = old)
+active ──instance of an older revision starts──▶ active (it waits until the lease is free)
 handover ──old instance has stopped writes and Litestream──▶ released ──new instance restores──▶ active
 handover ──45 s without release──▶ active (new instance assumes the old one is gone)
 active ──holder shuts down normally──▶ released, lease ended
@@ -45,6 +47,8 @@ active ──holder shuts down normally──▶ released, lease ended
 
 - Only the holder of an active lease may write to the database or run `litestream replicate`.
 - An instance that fails a renewal stops writes and Litestream at once.
+- An instance never breaks a lease whose `holder_revision` comes later in the revision list than its own revision; it waits until the lease is free ([ADR-022](../../docs/adr/0022-single-writer-with-a-blob-lease-and-revision-order.md), [research R23](research.md#r23-a-takeover-by-an-older-revision)).
+- A drained instance that has been drained for 60 s, and has not seen another instance hold the lease for 15 s, reports not alive, so the platform restarts it and it takes the free lease.
 - An instance that cannot reach the blob at start exits non-zero and does not start (FR-015).
 
 ### Release signal (blob `litestream/writer.released`)
@@ -58,7 +62,11 @@ Only the lease holder can change the metadata of `writer.lock`, so an instance t
 
 The new holder waits until `holder` in `writer.released` equals the `previous_holder` it recorded, then sets `state=released` on `writer.lock`, restores, and sets `state=active`. A holder that shuts down normally sets `state=released` on `writer.lock` itself and ends the lease.
 
-A new instance does not take over a lease that is in `state=handover` and was updated within the last 60 s, so two new instances do not take it from each other while one of them waits for a handover.
+A new instance does not take over a lease that is in `state=handover` and was updated within the last 60 s, so two new instances do not take it from each other while one of them waits for a handover. The same holds for a leased blob still in `state=released`: someone has just taken the free lease and not yet written its metadata.
+
+### Revision list (blob `litestream/writer.revisions`)
+
+A JSON array of Container Apps revision names, in the order they first started, at most the last 100. Each instance adds its revision when it starts, if it is not there yet, with a conditional write so two instances never overwrite each other's entry. A revision that comes later in the list is newer: a new deployment, including a rollback, always creates a new revision. An instance without a revision does not use the list.
 
 ## InstallationSettings (settings file, outside the repository)
 

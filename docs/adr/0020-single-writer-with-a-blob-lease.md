@@ -1,6 +1,6 @@
 # ADR-020: Single writer with a blob lease
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-022
 - **Date:** 2026-12-09
 
 ## Context

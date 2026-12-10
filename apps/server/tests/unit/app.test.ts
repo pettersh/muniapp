@@ -117,6 +117,21 @@ describe("liveness when drained (contracts/http-api.md)", () => {
     advance(120_000);
     expect((await app.request("/health?probe=live")).status).toBe(200);
   });
+
+  it("reports dead once the instance that took over is gone (ADR-022)", async () => {
+    let now = 0;
+    let othersHold = true;
+    const { app, health } = setup({
+      writerLease: () => false,
+      othersHoldLease: () => othersHold,
+      now: () => now,
+    });
+    health.setStatus("drained");
+    now += 120_000;
+    expect((await app.request("/health?probe=live")).status).toBe(200);
+    othersHold = false;
+    expect((await app.request("/health?probe=live")).status).toBe(503);
+  });
 });
 
 describe("x-correlation-id", () => {

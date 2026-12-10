@@ -6,7 +6,7 @@ export class WriteNotAllowedError extends Error {
 }
 
 /**
- * The single path for all database writes (ADR-020). Only the instance that holds the writer
+ * The single path for all database writes (ADR-022). Only the instance that holds the writer
  * lease may write. Every write in the server goes through `run`.
  */
 export class WriteGate {

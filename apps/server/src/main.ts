@@ -35,7 +35,10 @@ interface Backup {
 async function main(): Promise<void> {
   const config = loadConfigOrExit();
   const logger = createLogger(config.logLevel);
-  logger.info({ version: config.appVersion, backup: config.backup.mode }, "starting");
+  logger.info(
+    { version: config.appVersion, revision: config.revision, backup: config.backup.mode },
+    "starting",
+  );
 
   // The checks call `backup` only after it is created below.
   const health: Health = new Health({
@@ -114,6 +117,7 @@ function azureBackup(config: Config, logger: Logger, health: Health): Backup {
   const lease = new WriterLease({
     container: createContainerClient(config.backup),
     holderVersion: config.appVersion,
+    revision: config.revision,
     logger,
   });
   const litestream = new Litestream({
@@ -146,7 +150,7 @@ function azureBackup(config: Config, logger: Logger, health: Health): Backup {
     gate: new WriteGate(() => lease.isHeld() && !drained),
     writerLease: () => lease.isHeld(),
     replicating: () => litestream.isRunning(),
-    othersHoldLease: () => lease.othersHoldSince() !== null,
+    othersHoldLease: () => lease.othersHoldLease(),
     prepare: async () => {
       logger.info({ holder: lease.holderId }, "acquiring the writer lease");
       await lease.acquire();

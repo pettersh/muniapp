@@ -19,7 +19,7 @@ In Azure, the Bicep template sets all of them. Locally, they come from `.env` (s
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | | When set, and the variable above is not, telemetry goes to this OTLP endpoint |
 | `OTEL_SERVICE_NAME` | no | `muni` | Service name in telemetry (default `muni`) |
 | `LOG_LEVEL` | no | `info` | pino log level |
-| `CONTAINER_APP_REVISION` | set by Container Apps | | Stored in the start record |
+| `CONTAINER_APP_REVISION` | set by Container Apps | | Stored in the start record, and orders the instances for the writer lease (ADR-022) |
 | `WEB_DIST_PATH` | no | `/app/web` | The web app's build output (default `apps/web/dist`). Set in the image. |
 | `LITESTREAM_PATH` | no | `/usr/local/bin/litestream` | The Litestream binary (default `apps/server/.bin/litestream`). Set in the image. |
 

@@ -43,7 +43,11 @@ async function freePort(): Promise<number> {
   });
 }
 
-async function startInstance(backup: AzureBackupConfig, version: string): Promise<Instance> {
+async function startInstance(
+  backup: AzureBackupConfig,
+  version: string,
+  revision?: string,
+): Promise<Instance> {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muni-handover-"));
   const databasePath = path.join(dir, "muni.db");
@@ -60,6 +64,7 @@ async function startInstance(backup: AzureBackupConfig, version: string): Promis
       AZURE_STORAGE_ENDPOINT: backup.endpoint,
       AZURE_STORAGE_ACCOUNT_KEY: backup.accountKey,
       LOG_LEVEL: "info",
+      ...(revision ? { CONTAINER_APP_REVISION: revision } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -124,7 +129,7 @@ async function stop(instance: Instance): Promise<number | null> {
   return instance.exited;
 }
 
-describe("handover between two instances (ADR-020, quickstart Q4)", () => {
+describe("handover between two instances (ADR-022, quickstart Q4)", () => {
   let azurite: Azurite;
   const instances: Instance[] = [];
 
@@ -191,6 +196,37 @@ describe("handover between two instances (ADR-020, quickstart Q4)", () => {
     await waitForHealthy(third);
     expect(startRecords(third.databasePath)).toEqual(["v1", "v2", "v3"]);
     expect(await stop(third)).toBe(0);
+  });
+
+  it("keeps a new revision writing when the platform starts the old revision again", async () => {
+    // The outage in research R23: the old revision started again during a deployment and took
+    // the lease from the new one.
+    const backup = await azurite.createContainer();
+    const old = await startInstance(backup, "v1", "ca-muni-prod--r1");
+    instances.push(old);
+    await waitForHealthy(old);
+    const current = await startInstance(backup, "v2", "ca-muni-prod--r2");
+    instances.push(current);
+    await waitForHealthy(current);
+    expect(await stop(old)).toBe(0);
+
+    const restarted = await startInstance(backup, "v1", "ca-muni-prod--r1");
+    instances.push(restarted);
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      expect((await current.health())?.code).toBe(200);
+      await sleep(250);
+    }
+    expect(
+      restarted.logs.some((l) => l.msg.startsWith("a newer revision holds the writer lease")),
+    ).toBe(true);
+    expect(restarted.logs.some((l) => l.msg === "listening")).toBe(false);
+
+    // When the new revision stops, the old one takes the free lease and keeps every record.
+    expect(await stop(current)).toBe(0);
+    await waitForHealthy(restarted);
+    expect(startRecords(restarted.databasePath)).toEqual(["v1", "v2", "v1"]);
+    expect(await stop(restarted)).toBe(0);
   });
 
   it("does not start when the backup container is missing (FR-015)", async () => {

@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createLogger } from "../../src/logger.js";
 import {
   lockBlobName,
+  revisionsBlobName,
   WriterLease,
   type WriterLeaseTimings,
 } from "../../src/storage/writer-lease.js";
@@ -13,6 +14,7 @@ const timings: Partial<WriterLeaseTimings> = {
   renewIntervalMs: 500,
   handoverTimeoutMs: 4_000,
   pollIntervalMs: 100,
+  othersHeldWindowMs: 1_500,
 };
 
 let azurite: Azurite;
@@ -35,15 +37,31 @@ async function container(): Promise<ContainerClient> {
   return azurite.service.getContainerClient(settings.container);
 }
 
-function lease(client: ContainerClient, version = "v1", extra: Partial<WriterLeaseTimings> = {}) {
+function lease(
+  client: ContainerClient,
+  version = "v1",
+  extra: Partial<WriterLeaseTimings> = {},
+  revision: string | null = null,
+) {
   const l = new WriterLease({
     container: client,
     holderVersion: version,
+    revision,
     logger: createLogger("silent"),
     timings: { ...timings, ...extra },
   });
   leases.push(l);
   return l;
+}
+
+async function revisions(client: ContainerClient): Promise<string[]> {
+  const buffer = await client.getBlobClient(revisionsBlobName).downloadToBuffer();
+  return JSON.parse(buffer.toString("utf8")) as string[];
+}
+
+/** Resolves with the result, or with "timeout" if the promise takes longer. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> {
+  return Promise.race([promise, sleep(ms).then(() => "timeout" as const)]);
 }
 
 async function metadata(client: ContainerClient) {
@@ -78,7 +96,7 @@ function observe(client: ContainerClient, a: WriterLease, b: WriterLease) {
   };
 }
 
-describe("writer lease (ADR-020)", () => {
+describe("writer lease (ADR-022)", () => {
   it("acquires a free lease and records itself as the active holder", async () => {
     const client = await container();
     const a = lease(client, "muniapp-2026-12-09_1432");
@@ -148,15 +166,86 @@ describe("writer lease (ADR-020)", () => {
     expect(bothHeld).toBe(false);
   });
 
-  it("knows another instance holds the lease after losing it (liveness rule)", async () => {
+  it("knows whether another instance holds the lease now, after losing it (liveness rule)", async () => {
     const client = await container();
     const a = lease(client);
     await a.acquire();
-    expect(a.othersHoldSince()).toBeNull();
+    expect(a.othersHoldLease()).toBe(false);
     a.onLost(() => void a.markReleased());
-    await lease(client).acquire();
+    const b = lease(client);
+    await b.acquire();
     await sleep(1_000);
-    expect(a.othersHoldSince()).not.toBeNull();
+    expect(a.othersHoldLease()).toBe(true);
+
+    // The instance that took over stops: the lease is free, so the drained one may restart.
+    await b.release();
+    await sleep(2_500);
+    expect(a.othersHoldLease()).toBe(false);
+  });
+
+  it("records each revision once, in the order they first start", async () => {
+    const client = await container();
+    const a = lease(client, "v1", {}, "ca-muni-test--r1");
+    await a.acquire();
+    a.onLost(() => void a.markReleased());
+    const b = lease(client, "v2", {}, "ca-muni-test--r2");
+    await b.acquire();
+
+    expect(await revisions(client)).toEqual(["ca-muni-test--r1", "ca-muni-test--r2"]);
+    expect(await metadata(client)).toMatchObject({
+      holder: b.holderId,
+      holder_revision: "ca-muni-test--r2",
+      state: "active",
+    });
+  });
+
+  it("does not let an older revision that starts again take over; it waits until the lease is free", async () => {
+    const client = await container();
+    const old = lease(client, "v1", {}, "ca-muni-test--r1");
+    await old.acquire();
+    old.onLost(() => void old.markReleased());
+    const current = lease(client, "v2", {}, "ca-muni-test--r2");
+    await current.acquire();
+    await old.release();
+
+    // The platform starts the old revision again while the new one holds the lease.
+    const restarted = lease(client, "v1", {}, "ca-muni-test--r1");
+    const acquiring = restarted.acquire();
+    expect(await within(acquiring, 3_000)).toBe("timeout");
+    expect(current.isHeld()).toBe(true);
+    expect(restarted.isHeld()).toBe(false);
+    expect(await metadata(client)).toMatchObject({ holder: current.holderId, state: "active" });
+
+    // Once the newer revision is gone, the old one takes the free lease, without a handover.
+    await current.release();
+    await acquiring;
+    expect(restarted.isHeld()).toBe(true);
+    const m = await metadata(client);
+    expect(m).toMatchObject({ holder: restarted.holderId, holder_revision: "ca-muni-test--r1" });
+    expect(m.previous_holder).toBeUndefined();
+    expect(await revisions(client)).toEqual(["ca-muni-test--r1", "ca-muni-test--r2"]);
+  });
+
+  it("lets a new revision take over, also a rollback to an older version", async () => {
+    const client = await container();
+    const a = lease(client, "v2", {}, "ca-muni-test--r1");
+    await a.acquire();
+    a.onLost(() => void a.markReleased());
+    const rollback = lease(client, "v1", {}, "ca-muni-test--r2");
+    expect(await within(rollback.acquire(), 5_000)).not.toBe("timeout");
+    expect(rollback.isHeld()).toBe(true);
+    expect(a.isHeld()).toBe(false);
+  });
+
+  it("lets another replica of the holder's revision take over", async () => {
+    const client = await container();
+    const a = lease(client, "v1", {}, "ca-muni-test--r1");
+    await a.acquire();
+    a.onLost(() => void a.markReleased());
+    const b = lease(client, "v1", {}, "ca-muni-test--r1");
+    expect(await within(b.acquire(), 5_000)).not.toBe("timeout");
+    expect(b.isHeld()).toBe(true);
+    expect(await revisions(client)).toEqual(["ca-muni-test--r1"]);
   });
 
   it("releases on normal shutdown, so the next instance needs no handover", async () => {

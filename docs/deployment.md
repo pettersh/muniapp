@@ -1,6 +1,6 @@
 # Deployment
 
-How to run your own installation of Muni on Azure, how the project's main installation is deployed, and how to develop and test locally. The decisions behind this guide are in [ADR-002](adr/0002-hosting-on-azure-container-apps.md), [ADR-021](adr/0021-one-deploy-command-and-releases-of-deployed-changes.md) and [ADR-020](adr/0020-single-writer-with-a-blob-lease.md).
+How to run your own installation of Muni on Azure, how the project's main installation is deployed, and how to develop and test locally. The decisions behind this guide are in [ADR-002](adr/0002-hosting-on-azure-container-apps.md), [ADR-021](adr/0021-one-deploy-command-and-releases-of-deployed-changes.md) and [ADR-022](adr/0022-single-writer-with-a-blob-lease-and-revision-order.md).
 
 ## Overview
 

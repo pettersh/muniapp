@@ -240,3 +240,28 @@ This does not protect the data from someone who controls the pipeline: *Contribu
 
 - Creating the role assignments by hand, outside the template, and giving the deploy identity *Contributor* only: removes a little more, but adds a second way to deploy the main installation, a hand step for every new role, lost assignments when a resource is recreated, and the main installation would no longer test the part of the template other operators run.
 - GitOps from inside the platform, so GitHub has no rights on Azure: needs AKS instead of Container Apps (ADR-002), a cluster that costs and needs upkeep beyond SC-010 and NF-19, and still a push deploy for the Azure resources.
+
+## R23. A takeover by an older revision
+
+**Finding** (validating the main installation, quickstart Q6, 2026-12-10): two quick pushes deployed two revisions in a row. The site was down for about 10 minutes. From the logs:
+
+| Time (UTC) | What happened |
+| --- | --- |
+| 10:09:17 | The old revision gets its stop signal, releases the lease and stops |
+| 10:09:23 | The new revision takes the free lease and starts |
+| 10:09:40 | Container Apps starts a replica of the **old** revision again, while the new one is still starting |
+| 10:09:41 | The old revision takes the lease over from the new one, as ADR-020 allows every starting instance to do |
+| 10:09:43 | The new revision loses the lease and drains |
+| 10:10:03 | The platform stops the old revision for good |
+| 10:19:42 | Back after the revision was restarted by hand |
+
+The drained instance was never restarted: ADR-020's liveness rule restarts a drained instance only if nobody has taken the lease since it drained, and the old revision had.
+
+**Decision** ([ADR-022](../../docs/adr/0022-single-writer-with-a-blob-lease-and-revision-order.md), which supersedes ADR-020):
+
+- Each instance records its revision (`CONTAINER_APP_REVISION`) in the blob `writer.revisions`, in the order revisions first start, and as `holder_revision` on the lease. An instance never breaks a lease held by a later revision in that list; it waits until the lease is free. A rollback is a new revision, so it still takes over.
+- "Another instance holds the lease" now means now, not at any time since draining. A drained instance that has been drained for 60 s and has not seen another holder for 15 s fails its liveness check, is restarted, and takes the free lease.
+
+Both are tested against Azurite, including the incident with two server processes: the new revision keeps writing while the old one waits, and the old one takes over only once the new one stops.
+
+**Alternatives considered**: in ADR-022.

@@ -15,8 +15,8 @@ export interface HealthOptions {
   /** Whether the write gate is open. */
   mayWrite: () => boolean;
   /**
-   * Whether another instance has held the writer lease at any time since this one was drained.
-   * Without it, a drained instance is never reported dead.
+   * Whether another instance holds the writer lease now (ADR-022). Without it, a drained instance
+   * is never reported dead.
    */
   othersHoldLease?: () => boolean;
   /** How long a drained instance waits for another to take the lease before it reports dead. */
@@ -72,8 +72,10 @@ export class Health {
   }
 
   /**
-   * The liveness probe. Fails only when the instance was drained and no other instance has taken
-   * the writer lease within the liveness window, so the platform restarts it (research R1).
+   * The liveness probe. Fails only when the instance has been drained for the liveness window and
+   * no other instance holds the writer lease now, so the platform restarts it and it takes the free
+   * lease (ADR-022). This covers a lost lease that nobody took, and a holder that took over and
+   * then stopped.
    */
   liveness(): HealthResult {
     const ready = this.readiness();

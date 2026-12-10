@@ -64,4 +64,4 @@ Used by the liveness probe.
 | Status | When |
 | --- | --- |
 | `200 OK` | the process is working, including while starting and in drained mode |
-| `503 Service Unavailable` | only when the instance has been drained and no other instance has taken the writer lease within 60 s, so that the platform restarts it ([research R1](../research.md#r1-two-copies-of-the-app-can-run-at-once-during-a-deployment)) |
+| `503 Service Unavailable` | only when the instance has been drained for 60 s and no other instance holds the writer lease now (not seen holding it for 15 s), so that the platform restarts it and it takes the free lease ([ADR-022](../../../docs/adr/0022-single-writer-with-a-blob-lease-and-revision-order.md), [research R23](../research.md#r23-a-takeover-by-an-older-revision)) |

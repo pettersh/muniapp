@@ -142,7 +142,7 @@ log "deactivating revision ${revision}"
 az_ containerapp revision deactivate --revision "${revision}" --name "${container_app}" \
   --resource-group "${resource_group}" -o none || restore_failed "could not deactivate ${revision}"
 
-# 2. Wait for the writer lease to be free; break it if its holder is gone (ADR-020).
+# 2. Wait for the writer lease to be free; break it if its holder is gone (ADR-022).
 lease_state() {
   blob_ show --name "${lock_blob}" --query "properties.lease.state" -o tsv 2>/dev/null || echo "missing"
 }

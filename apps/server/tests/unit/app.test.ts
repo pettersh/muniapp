@@ -235,3 +235,8 @@ describe("correlation ID (OB-01)", () => {
     }
   });
 });
+
+// Q6 step 2: fails on purpose, so the pipeline must not deploy. Reverted in the next commit.
+it("fails on purpose (Q6 step 2)", () => {
+  expect(1).toBe(2);
+});

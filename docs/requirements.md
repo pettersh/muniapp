@@ -134,7 +134,7 @@ Sharing happens through an invitation link or an email address, and all changes 
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | CO-01 | Changes from one member appear for the others within 2 seconds when everyone is online. | Must |
-| CO-02 | If two users change the same task at the same time, the last change wins, and no task is lost. | Must |
+| CO-02 | If two users change the same task at the same time, the last change wins for each field: each field takes the change that reached the server last, and fields only one of them changed are kept. No task is lost. | Must |
 | CO-03 | A task shows who added it and who completed it. | Must |
 | CO-04 | A task can be assigned to one member of the list. | Should |
 | CO-05 | The user can filter on "Assigned to me" across lists. | Should |
@@ -208,7 +208,7 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| UX-01 | When the user types a new task, the app suggests completed tasks in the same list that match the text. One tap on a suggestion makes that task incomplete again, instead of creating a duplicate. Completed tasks are therefore kept, so they can be used as suggestions. | Must |
+| UX-01 | Removed (2026-12-11): the app does not suggest completed tasks while the user types. The phone's keyboard suggests words, and a completed task is brought back with one tap in the completed tasks section (TA-02, TA-03). | – |
 | UX-02 | The input field sits at the bottom, right above the keyboard, with shortcuts for due date and reminder. | Must |
 | UX-03 | The list's color is used for the title, buttons and plus button, so it is easy to see which list you are in. | Must |
 | UX-04 | The list's header shows a sharing icon: the number of members when the list is shared, and "add person" when it is not. | Must |
@@ -417,6 +417,7 @@ If the PWA falls short, for example for reliable offline reminders or widgets, t
 
 - [ ] When only the administrator can invite (AC-13): does that happen only through the allowlist, or with a separate invitation link to the app?
 - [ ] When a user is blocked (AC-14): should ownership of the user's lists be transferred, as when an account is deleted, or should the lists stay as they are?
-- [ ] Remaining details: per-field conflicts (CO-02), how rejected changes are shown, time zones, text length limits, signing in again after installing on iPhone, and data in backups after an account is deleted.
+- [x] Per-field conflicts (CO-02), how rejected changes are shown, and text length limits: answered in [feature 3's spec](../specs/003-lists-and-tasks-offline/spec.md) (2026-12-11). The last change wins for each field; a rejected change gives a short message and the server's version is shown; list names have 1–100 characters and task titles 1–255.
+- [ ] Remaining details: time zones, signing in again after installing on iPhone, and data in backups after an account is deleted.
 - [ ] Sketches of screens and the main user journeys.
 - [ ] Acceptance criteria for all Must requirements.

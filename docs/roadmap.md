@@ -19,7 +19,7 @@ The MVP contains all Must requirements. Each one belongs to exactly one feature 
 | --- | --- | --- | --- | --- |
 | 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | [001-deployable-skeleton](../specs/001-deployable-skeleton/spec.md) | In progress |
 | 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-11, AD-01, SV-01 to SV-06 | [002-sign-in-and-access](../specs/002-sign-in-and-access/spec.md) | Done, iPhone check pending |
-| 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-01 to UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07 | | Not started |
+| 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-02, UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07, and TA-08 (Should), which UX-05 needs | [003-lists-and-tasks-offline](../specs/003-lists-and-tasks-offline/spec.md) | Planned |
 | 4 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05, AC-12 | | Not started |
 | 5 | My Day | MD-01 to MD-06, MD-09 | | Not started |
 | 6 | Reminders and push notifications | NO-01, NO-02, PWA-06, HO-04 | | Not started |
@@ -42,10 +42,10 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 | 2 | Answered ([research R10](../specs/002-sign-in-and-access/research.md#r10-configuration-secrets-and-the-deploy-command)): How does the deploy command check that the Key Vault secrets exist first? It lists the secrets' names and update times through Azure Resource Manager, never their values. On an existing installation a missing secret stops the deployment with nothing changed; a new installation deploys with sign-in turned off. |
 | 2 | Answered ([research R3](../specs/002-sign-in-and-access/research.md#r3-sign-in-in-the-app-installed-on-the-home-screen-of-an-iphone)): Does the installed app on iPhone share the session with Safari? No. Cookies are copied once when the app is added to the home screen (iOS 17.2), and after that they are separate. Sign-in from the installed app may finish in a Safari sheet, so a one-time code carries it back to the app. Still to confirm on a real iPhone, when one is available. |
 | 2 | Not yet checked on a real iPhone (quickstart section 4): sign-in in under 1 minute in Safari and in the installed app (SC-001), sign-in from the installed app with or without the code (scenario 1.9), and using the pages with VoiceOver (SC-009). Android was checked on 2026-12-11; the manual TalkBack check was dropped. |
-| 3 | UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? |
-| 3 | UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? |
-| 3 | How are changes the server rejects shown to the user? Which text length limits apply to list names and task titles? (section 12) |
-| 4 | Does "the last change wins" (CO-02) apply to the whole task or to each field? (section 12) |
+| 3 | Answered (2026-12-11): UX-01 keeps completed tasks as suggestions, but TA-09 removes all completed tasks from a list. Are removed tasks also gone as suggestions? UX-01 was removed from the requirements, so there are no suggestions. |
+| 3 | Answered (2026-12-11): UX-09 loads completed tasks in batches, but ADR-011 keeps a full local copy. Are all completed tasks stored on the device, or only some? Only those completed in the last 30 days; older ones are fetched from the server when online ([spec](../specs/003-lists-and-tasks-offline/spec.md) FR-026). |
+| 3 | Answered (2026-12-11): How are changes the server rejects shown to the user? Which text length limits apply to list names and task titles? A short message names the list or task, and the server's version is shown. List names have 1–100 characters, task titles 1–255 ([spec](../specs/003-lists-and-tasks-offline/spec.md) FR-006, FR-008, FR-034). |
+| 4 | Answered in feature 3 (2026-12-11): Does "the last change wins" (CO-02) apply to the whole task or to each field? To each field, because feature 3 builds the sync ([spec](../specs/003-lists-and-tasks-offline/spec.md) FR-032). |
 | 4 | ADR-024: when the administrator removes an address from the allowlist, is the address cleared from the row, as personal data no longer needed, or kept with `deleted_at`? How do the users, invitations and allowlist fit together on the admin page? |
 | 5 | MD-05 clears My Day at local midnight. Which time zone applies when the user's devices are in different time zones? |
 | 6 | Reminder is not in the sync rules in section 10. How does a reminder set offline reach the server? |

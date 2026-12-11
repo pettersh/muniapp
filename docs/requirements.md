@@ -170,7 +170,7 @@ Notifications should be few and useful, and sign-in should not require a separat
 | AC-09 | The user must sign in before the app can be used. There is no guest mode. | Must |
 | AC-10 | A new account is created only if the person arrives through a valid invitation link, or has an email address on the allowlist. Others are told that they need an invitation, and no account is created. | Must |
 | AC-11 | The administrator is set by email address in an environment variable when the server is installed, and can always sign in. | Must |
-| AC-12 | The allowlist is an environment variable with email addresses and can be changed without a code change. | Must |
+| AC-12 | The administrator manages the allowlist of email addresses on the admin page. A change applies at the next sign-in, without a code change or a deployment (ADR-024). | Must |
 | AC-13 | A setting makes it so that only the administrator can invite new people to the app. Owners can then only share lists with users who already have an account, and invitation links to lists do not create accounts (SH-02). This setting takes precedence over the sharing requirements, so the administrator controls the total number of users. | Should |
 | AC-14 | The administrator can block a user, so that the user can no longer sign in. The user's lists and data are not deleted. | Should |
 
@@ -188,7 +188,7 @@ The administrator has a separate admin page in the app with an overview of users
 | AD-06 | The administrator gets a push notification when a new user signs up. | Should |
 | AD-07 | The admin page shows key figures: number of users, active users in the last 7 and 30 days, total number of lists and tasks, the database size and the time of the last copy to Blob Storage. | Should |
 | AD-08 | Rejected sign-in attempts (people without an invitation or a place on the allowlist) are logged with time and sign-in method, so that the administrator can see them in Application Insights. | Could |
-| AD-09 | The administrator can edit the allowlist from the admin page. This requires moving the list from an environment variable to the database. | Could |
+| AD-09 | Merged into AC-12 (ADR-024). | – |
 
 ## 7. User experience
 
@@ -301,7 +301,7 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 | Backup | Litestream to Azure Blob Storage | Continuous copy of the database and restore on startup |
 | Reminders | Container Apps Job (scheduled) | Wakes the server when a reminder is due |
 | Container registry | GitHub Container Registry | Stores the container image, free for public repos |
-| Secrets | Azure Key Vault | Secrets and the administrator and allowlist settings, read by the container through a managed identity |
+| Secrets | Azure Key Vault | Secrets and the administrator's email address, read by the container through a managed identity. The allowlist is in the database (ADR-024). |
 | Deployment | GitHub Actions, Bicep and one deploy command | Builds, tests and deploys on every push to `main`, and publishes releases that others deploy with the same command, see [deployment.md](deployment.md) |
 
 | ID | Requirement | Priority |

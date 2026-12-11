@@ -1,6 +1,6 @@
 # ADR-008: Access to the app via invitation and allowlist
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-024
 - **Date:** 2026-11-30
 
 ## Context

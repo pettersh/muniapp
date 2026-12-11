@@ -15,7 +15,7 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-005](0005-reminders-with-scheduled-job-and-web-push.md) | Reminders with a scheduled job and web push | Accepted |
 | [ADR-006](0006-server-in-typescript-on-nodejs.md) | Server in TypeScript on Node.js | Accepted |
 | [ADR-007](0007-sign-in-with-microsoft-and-google.md) | Sign-in with Microsoft and Google, without our own passwords | Accepted |
-| [ADR-008](0008-access-via-invitation-and-allowlist.md) | Access to the app via invitation and allowlist | Accepted |
+| [ADR-008](0008-access-via-invitation-and-allowlist.md) | Access to the app via invitation and allowlist | Superseded by ADR-024 |
 | [ADR-009](0009-access-control-with-membership-roles.md) | Access control with roles on memberships | Accepted |
 | [ADR-010](0010-web-app-in-react-with-vite.md) | Web app in React with Vite | Accepted |
 | [ADR-011](0011-offline-first-with-local-database-and-change-queue.md) | Offline first with a local database and change queue | Accepted |
@@ -31,3 +31,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-021](0021-one-deploy-command-and-releases-of-deployed-changes.md) | Infrastructure as code with Bicep, one deploy command, and releases of deployed changes | Accepted |
 | [ADR-022](0022-single-writer-with-a-blob-lease-and-revision-order.md) | Single writer with a blob lease, in revision order | Accepted |
 | [ADR-023](0023-hosting-on-azure-container-apps-with-one-replica-always-running.md) | Hosting on Azure Container Apps with one replica always running | Accepted |
+| [ADR-024](0024-allowlist-in-the-database.md) | Allowlist in the database, managed on the admin page | Accepted |

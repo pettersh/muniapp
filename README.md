@@ -4,7 +4,7 @@ Muni is a simple app for shared lists, built as a progressive web app (PWA) for 
 
 The name comes from Munin ("memory"), one of Odin's two ravens.
 
-> Status: Sign-in and access (feature 2) is being built on the deployable skeleton: sign-in with a personal Microsoft account for invited people, a home page, settings and an admin page, with one access layer on the server. Lists and tasks come next.
+> Status: Sign-in and access (feature 2) is done and running on the deployable skeleton: sign-in with a personal Microsoft account for invited people, a home page, settings and an admin page, with one access layer on the server. A check on a real iPhone is still pending. Lists and tasks come next.
 
 ## Main features
 

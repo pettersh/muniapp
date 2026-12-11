@@ -376,9 +376,15 @@ This is a pnpm monorepo (ADR-013):
 - [X] T049 [P] Update `README.md` and `apps/web/README.md`: sign-in, the fake Microsoft for local development (`pnpm --filter @muni/server dev:fake-microsoft`), and the pages.
 - [X] T050 Run `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm test:infra`, and fix everything until they pass (quickstart section 1).
 - [X] T051 Main installation: once US2 is pushed (so the allowlist gate is live), set the Key Vault secrets (quickstart section 3, step 1), and run the deploy command with the running version so sign-in turns on. Commit the change that adds check 7 and the secret references (T030, T031) with the trailer `Upgrade-Note: Register the app at Microsoft (personal accounts only) and add the Key Vault secrets BETTER-AUTH-SECRET, MICROSOFT-CLIENT-ID, MICROSOFT-CLIENT-SECRET and ADMIN-EMAIL (and optionally ALLOWED-EMAILS) before updating. See docs/deployment.md.`. After the secrets are set, confirm that the pipeline's next deploy passes check 7 and the app reports healthy with sign-in available.
-- [ ] T052 Run quickstart section 3, steps 4 and 5, on the main installation: change the allowlist, and search the logs for personal data. The step that removes a secret is done in a temporary test installation, which is deleted afterwards.
-- [ ] T053 Run quickstart section 4 on a real Android phone, including TalkBack. The iPhone rows, including VoiceOver, can wait until an iPhone is available: then record in research R3, under **iPhone result** with the iOS version and date, whether sign-in from the installed app came straight back or showed the code.
-- [ ] T054 Update `docs/roadmap.md`. When every row of quickstart section 4 is done, set feature 2's status to Done. While the iPhone rows of T053 are pending, set it to "Done, iPhone check pending", and keep an open question for feature 2 that names what is unchecked: the iPhone parts of SC-001 and SC-009, and scenario 1.9. Also add any new open question found in T053.
+- [X] T052 Run quickstart section 3, steps 4 and 5, on the main installation: change the allowlist, and search the logs for personal data. The step that removes a secret is done in a temporary test installation, which is deleted afterwards.
+  - Done 2026-12-11: the logs of the last 24 hours in `log-muni-prod` held no email address, name, sign-in code, token, cookie, public IP address or user agent (SC-008).
+  - The allowlist change moved to feature 4 with ADR-024.
+  - The test installation was skipped (validate only on the main installation): `secrets.bats` covers check 7 stopping, and check 7 stopped a real deploy on the main installation on 2026-12-10.
+- [X] T053 Run quickstart section 4 on a real Android phone, including TalkBack. The iPhone rows, including VoiceOver, can wait until an iPhone is available: then record in research R3, under **iPhone result** with the iOS version and date, whether sign-in from the installed app came straight back or showed the code.
+  - Done 2026-12-11 on Android with Chrome: signed in, still signed in after closing and reopening, and from the home screen.
+  - TalkBack did not work on the test phone. The project owner dropped the manual TalkBack check from SC-009 (2026-12-11); NF-15 is unchanged.
+  - The iPhone rows are pending until an iPhone is available.
+- [X] T054 Update `docs/roadmap.md`. When every row of quickstart section 4 is done, set feature 2's status to Done. While the iPhone rows of T053 are pending, set it to "Done, iPhone check pending", and keep an open question for feature 2 that names what is unchecked: the iPhone parts of SC-001 and SC-009, and scenario 1.9. Also add any new open question found in T053.
 
 ---
 

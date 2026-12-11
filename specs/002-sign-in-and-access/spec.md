@@ -247,7 +247,7 @@ The administrator sees a link to the admin page in the app. Other users see no s
 - **SC-006**: The operator can add a person to the allowlist and have it take effect in under 10 minutes, without a code change or a new build.
 - **SC-007**: A user can change their display name in under 1 minute.
 - **SC-008**: A scan of the logs after sign-ins, rejected sign-ins and profile changes finds zero names, email addresses or session values.
-- **SC-009**: The sign-in page, settings page and admin page have no WCAG 2.1 AA failures in an automated check, and can be used from start to end with VoiceOver and with TalkBack.
+- **SC-009**: The sign-in page, settings page and admin page have no WCAG 2.1 AA failures in an automated check, and can be used from start to end with VoiceOver. TalkBack is not checked by hand (decided 2026-12-11): it is covered by NF-15, React Aria and the automated check.
 - **SC-010**: 100% of the texts the user sees in this feature exist in both Norwegian (Bokmål) and English.
 
 ## Assumptions

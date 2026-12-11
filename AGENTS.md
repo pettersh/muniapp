@@ -4,7 +4,7 @@ Guidelines for coding agents working in this repo. Read [README.md](README.md) f
 
 ## Project status
 
-Feature 1, the deployable skeleton, is being built ([specs/001-deployable-skeleton](specs/001-deployable-skeleton/spec.md)): the server, the placeholder page, the container image, the Bicep template, the deploy and restore commands, and the pipeline exist. Lists, tasks and sign-in come in later features of the [roadmap](docs/roadmap.md).
+Feature 1, the deployable skeleton ([specs/001-deployable-skeleton](specs/001-deployable-skeleton/spec.md)), and feature 2, sign-in and access ([specs/002-sign-in-and-access](specs/002-sign-in-and-access/spec.md)), are built and deployed: the server, the container image, the Bicep template, the deploy and restore commands, the pipeline, Microsoft sign-in with the allowlist, the access layer, and the sign-in, home, settings and admin pages. Feature 1's cost check and feature 2's iPhone check are still open. Lists and tasks come next, in feature 3 of the [roadmap](docs/roadmap.md).
 
 ## Language
 

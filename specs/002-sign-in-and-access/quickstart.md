@@ -85,4 +85,4 @@ Repeat a few steps with only the keyboard, and with the screen reader of your OS
 | iPhone, Safari | Sign in. Close and reopen. | Signed in (SC-005) |
 | iPhone, installed app | Add to Home Screen *after* signing in, and open it | Signed in, through the iOS 17.2 cookie copy. Otherwise, sign in once (spec scenario 5.3). |
 | iPhone, installed app | Sign out, then sign in from the installed app | Either you come straight back signed in, or the Safari sheet shows a 6-digit code. Typing the code into the app signs you in. Either way, under 1 minute (FR-004, SC-001). **Record which of the two happens.** It answers the roadmap's open question ([R3](research.md#r3-sign-in-in-the-app-installed-on-the-home-screen-of-an-iphone)). |
-| iPhone, VoiceOver; Android, TalkBack | Sign in, change the name, sign out | Every control and message is read, and the code is read digit by digit (FR-035, SC-009) |
+| iPhone, VoiceOver | Sign in, change the name, sign out | Every control and message is read, and the code is read digit by digit (FR-035, SC-009) |

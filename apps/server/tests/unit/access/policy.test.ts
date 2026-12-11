@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decide,
   listActions,
+  userActions,
   type Action,
   type Actor,
   type ListRole,
@@ -29,8 +30,12 @@ const listTable: Record<
   "list.leave": ["forbidden", "allow", "forbidden"],
 };
 
-const userTable: Record<"profile.update" | "admin.view", [user: Expected, admin: Expected]> = {
+const userTable: Record<
+  "profile.update" | "admin.view" | "list.create",
+  [user: Expected, admin: Expected]
+> = {
   "profile.update": ["allow", "allow"],
+  "list.create": ["allow", "allow"],
   "admin.view": ["forbidden", "allow"],
 };
 
@@ -71,6 +76,10 @@ describe("the role table (contracts/access-layer.md)", () => {
     });
     it("without a list: forbidden", () =>
       expect(outcome(actors.owner!, action as Action, false)).toBe("forbidden"));
+  });
+
+  it("covers every user action", () => {
+    expect(Object.keys(userTable).sort()).toEqual([...userActions].sort());
   });
 
   describe.each(Object.entries(userTable))("%s", (action, [user, admin]) => {

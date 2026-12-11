@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from "node:fs";
+import { listColors } from "@muni/shared";
 import { describe, expect, it } from "vitest";
 
 // jsdom does no layout, so axe cannot check colour contrast. This test checks the colour tokens in
@@ -48,5 +49,20 @@ describe.each(Object.entries(modes))("%s mode", (_mode, colors) => {
 
   it("has at least 3:1 for borders of fields and cards (WCAG 1.4.11)", () => {
     expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// The list colors (feature 3 research R14, UX-03, FR-024): the title in the list's color needs
+// 4.5:1 against the background, buttons and the plus button 3:1 (WCAG 1.4.11), and text on a
+// button in the list's color 4.5:1.
+describe.each(Object.entries(modes))("list colors in %s mode", (_mode, colors) => {
+  it.each(listColors)("%s has 4.5:1 against the background, so 3:1 for buttons too", (name) => {
+    const color = colors[`list-${name}`];
+    expect(color, name).toBeDefined();
+    expect(contrast(color!, colors.background!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(listColors)("%s has 4.5:1 for text on a button in that color", (name) => {
+    expect(contrast(colors["on-list"]!, colors[`list-${name}`]!)).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -1,0 +1,121 @@
+import { translations, type ListRow } from "@muni/shared";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { db } from "../src/store/db";
+import { listsApi, seed } from "./lists-support";
+import { current, expectNoAxeViolations, renderApp } from "./support";
+
+const en = translations.en;
+
+async function openNewList() {
+  await userEvent.click(await screen.findByRole("button", { name: en["home.newList"] }));
+  return screen.findByRole("dialog");
+}
+
+describe("the home page (US1, L-03)", () => {
+  it("shows the lists oldest first, with color, name and number of incomplete tasks", async () => {
+    listsApi();
+    await seed([
+      {
+        name: "Groceries",
+        color: "green",
+        createdAt: 10,
+        tasks: [{ title: "Milk" }, { title: "Eggs" }],
+      },
+      {
+        name: "Work",
+        color: "purple",
+        createdAt: 20,
+        tasks: [{ title: "Report", completedAt: Date.now(), completedBy: "x" }],
+      },
+      { name: "Hidden", createdAt: 30, tasks: [] },
+    ]);
+    await db.lists.filter((list) => list.name === "Hidden").modify({ deletedAt: 5 });
+    await renderApp("/");
+
+    const section = await screen.findByRole("region", { name: en["home.listsHeading"] });
+    const links = await within(section).findAllByRole("link");
+    expect(links.map((link) => link.querySelector(".list-link-name")?.textContent)).toEqual([
+      "Groceries",
+      "Work",
+    ]);
+    expect(links[0]!.textContent).toContain("2 incomplete tasks");
+    // A completed task is not counted.
+    expect(links[1]!.textContent).toContain("0 incomplete tasks");
+    expect(links[0]!.getAttribute("style")).toContain("--list-color: var(--color-list-green)");
+    expect(links[1]!.getAttribute("style")).toContain("--list-color: var(--color-list-purple)");
+  });
+
+  it("says so when there are no lists", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    expect(await screen.findByText(en["home.empty"])).toBeTruthy();
+  });
+
+  it("refuses an empty name with a message", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: en["newList.name"] }), "   ");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["newList.create"] }));
+    expect(within(dialog).getByRole("alert").textContent).toBe(en["validation.listName.empty"]);
+    expect(await db.lists.count()).toBe(0);
+  });
+
+  it("refuses a name of 101 code points, and accepts one of 100", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    const field = within(dialog).getByRole("textbox", { name: en["newList.name"] });
+    // Emoji are two UTF-16 units each, but one code point.
+    await userEvent.click(field);
+    await userEvent.paste("😀".repeat(101));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["newList.create"] }));
+    expect(within(dialog).getByRole("alert").textContent).toBe(en["validation.listName.tooLong"]);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(await db.lists.count()).toBe(0);
+
+    await userEvent.clear(field);
+    await userEvent.paste("😀".repeat(100));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["newList.create"] }));
+    await waitFor(() => expect(current.location).toMatch(/^\/lists\//));
+  });
+
+  it("creating a list opens it, and sends it to the server", async () => {
+    const api = listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: en["newList.name"] }),
+      "Holiday{Enter}",
+    );
+    const heading = await screen.findByRole("heading", { level: 1, name: "Holiday" });
+    const [list] = (await db.lists.toArray()) as [ListRow];
+    expect(current.location).toBe(`/lists/${list.id}`);
+    expect(list.color).toBe("blue");
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await waitFor(() => expect(api.pushed().map((change) => change.type)).toContain("list.create"));
+  });
+
+  // Colors are checked for contrast in both themes in contrast.test.ts: jsdom has no layout, so
+  // axe cannot measure them here.
+  it.each([["nb"], ["en"]])(
+    "has no axe violations in %s, also with the dialog open",
+    async (language) => {
+      listsApi();
+      await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+      await renderApp("/", [language]);
+      await screen.findByText("Groceries");
+      expect(await expectNoAxeViolations()).toEqual([]);
+      const t = translations[language as "nb" | "en"];
+      await userEvent.click(screen.getByRole("button", { name: t["home.newList"] }));
+      await screen.findByRole("dialog");
+      expect(await expectNoAxeViolations()).toEqual([]);
+    },
+  );
+});

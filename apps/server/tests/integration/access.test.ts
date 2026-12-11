@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { actorMiddleware } from "../../src/access/actor.js";
@@ -17,9 +18,18 @@ const admin = { email: "admin@example.com", name: "Admin" };
 
 /** A request that exercises a declared route: a concrete path, and a valid body for changes. */
 function exercise(route: RouteDeclaration): { path: string; method: string; json?: unknown } {
-  const path = route.path === "/api/*" ? "/api/does-not-exist" : route.path;
+  const path =
+    route.path === "/api/*"
+      ? "/api/does-not-exist"
+      : // A list the user is not a member of: a list route answers 403 to every signed-in user.
+        route.path.replace(":listId", randomUUID());
   const method = route.method === "all" ? "GET" : route.method.toUpperCase();
-  return method === "PATCH" ? { path, method, json: { language: "nb" } } : { path, method };
+  if (method === "PATCH") return { path, method, json: { language: "nb" } };
+  if (method === "POST") {
+    const change = { id: randomUUID(), type: "settings.update", confirmDelete: true };
+    return { path, method, json: { changes: [change] } };
+  }
+  return { path, method };
 }
 
 type Who = "none" | "unconfirmed" | "user" | "admin";

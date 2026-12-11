@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 
@@ -17,12 +17,20 @@ export function Page({
   title,
   heading,
   children,
+  className,
+  style,
+  before,
 }: {
   /** The document title, before " – Muni". */
   title: string;
   /** The `h1`; defaults to the title. */
   heading?: ReactNode;
   children?: ReactNode;
+  /** Added to the page's class, such as `page-list`. */
+  className?: string;
+  style?: CSSProperties;
+  /** Shown above the `h1`, such as a link back. */
+  before?: ReactNode;
 }) {
   const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -38,7 +46,8 @@ export function Page({
   }, [location.key]);
 
   return (
-    <main className="page">
+    <main className={className ? `page ${className}` : "page"} style={style}>
+      {before}
       <h1 ref={headingRef} tabIndex={-1}>
         {heading ?? title}
       </h1>

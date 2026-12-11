@@ -28,7 +28,20 @@ describe("GET /api/me (contracts/http-api.md)", () => {
       email: "kari@example.com",
       language: null,
       isAdmin: false,
+      confirmDelete: true,
     });
+  });
+
+  it("returns confirmDelete as stored (FR-014)", async () => {
+    const t = createTestApp(fake());
+    const browser = await signedIn(t);
+    t.db
+      .update(schema.user)
+      .set({ confirmDelete: false })
+      .where(eq(schema.user.email, kari.email))
+      .run();
+    const body = meResponse.parse(await (await browser.request("/api/me")).json());
+    expect(body.confirmDelete).toBe(false);
   });
 });
 

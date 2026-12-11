@@ -33,6 +33,8 @@ export const meResponse = z.object({
   email: z.string(),
   language: language.nullable(),
   isAdmin: z.boolean(),
+  /** "Confirm before deleting" (data-model.md `User.confirm_delete`, FR-014). */
+  confirmDelete: z.boolean(),
 });
 
 export type MeResponse = z.infer<typeof meResponse>;

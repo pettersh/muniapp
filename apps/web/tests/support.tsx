@@ -5,6 +5,9 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { resetOffline } from "../src/api";
+import { resetAnnouncer } from "../src/components/announcer";
+import { resetDatabase } from "../src/store/db";
+import { idle, stopSync } from "../src/store/sync";
 import { App } from "../src/app";
 import { resetPageFocus } from "../src/components/page";
 import { createI18n } from "../src/i18n";
@@ -46,6 +49,7 @@ export const kari: MeResponse = {
   email: "kari@example.com",
   language: null,
   isAdmin: false,
+  confirmDelete: true,
 };
 
 export const json =
@@ -83,7 +87,11 @@ export async function expectNoAxeViolations() {
   return results.violations;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  stopSync();
+  await idle();
+  await resetDatabase();
+  resetAnnouncer();
   localStorage.clear();
   sessionStorage.clear();
   resetOffline();
@@ -91,8 +99,10 @@ beforeEach(() => {
   current.location = "";
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  stopSync();
+  await idle();
   // React Aria's live announcer leaves its region in the body, pointing at removed messages.
   document.body.innerHTML = "";
   vi.unstubAllGlobals();

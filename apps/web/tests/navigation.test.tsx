@@ -2,6 +2,7 @@ import { translations } from "@muni/shared";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { listsApi, seed } from "./lists-support";
 import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "./support";
 
 const en = translations.en;
@@ -13,7 +14,7 @@ describe("navigation (research R15, FR-035)", () => {
     const heading = await screen.findByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("KNHi, Kari Nordmann");
     expect(heading.querySelector(".initials")?.getAttribute("aria-hidden")).toBe("true");
-    expect(document.title).toBe(`${en["home.title"]} – Muni`);
+    await waitFor(() => expect(document.title).toBe(`${en["home.title"]} – Muni`));
   });
 
   it("moves focus to the h1 and changes the title on each route change", async () => {
@@ -33,8 +34,11 @@ describe("navigation (research R15, FR-035)", () => {
   it("shows the offline notice on a network error, and does not sign the user out", async () => {
     mockApi({ "GET /api/me": json(kari), "GET /api/admin": () => "offline" });
     await renderApp("/admin");
-    const notice = await screen.findByText(en["offline.notice"]);
-    expect(notice.getAttribute("role")).toBe("status");
+    await screen.findByText(en["offline.notice"]);
+    // The change of state is told to screen readers through the polite live region.
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["sync.offline"]),
+    );
     expect(current.location).toBe("/admin");
     expect(screen.getByRole("heading", { level: 1, name: en["admin.title"] })).toBeTruthy();
   });
@@ -69,5 +73,30 @@ describe("navigation (research R15, FR-035)", () => {
     await renderApp("/", [language]);
     await screen.findByRole("heading", { level: 1 });
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+
+  it("moves focus to the h1 and changes the title on the list and task pages (T063)", async () => {
+    listsApi();
+    const [{ list }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp("/");
+    await screen.findByRole("heading", { level: 1 });
+
+    await userEvent.click(await screen.findByRole("link", { name: /Groceries/ }));
+    const listHeading = await screen.findByRole("heading", { level: 1, name: "Groceries" });
+    await waitFor(() => expect(document.activeElement).toBe(listHeading));
+    expect(document.title).toBe("Groceries – Muni");
+
+    await userEvent.click(await screen.findByRole("link", { name: "Milk" }));
+    const taskHeading = await screen.findByRole("heading", { level: 1, name: "Milk" });
+    await waitFor(() => expect(document.activeElement).toBe(taskHeading));
+    expect(document.title).toBe("Milk – Muni");
+
+    await userEvent.click(screen.getByRole("link", { name: "Back to Groceries" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 1, name: "Groceries" }),
+      ),
+    );
+    expect(current.location).toBe(`/lists/${list.id}`);
   });
 });

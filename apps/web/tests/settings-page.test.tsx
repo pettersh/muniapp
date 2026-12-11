@@ -139,17 +139,25 @@ describe("the settings page (US4)", () => {
     await renderApp("/settings");
     const field = await nameField();
 
-    // Tab order: name, save, language, sign out, sign out everywhere, back home.
+    // Tab order: name, save, language, confirm before deleting, sign out, sign out everywhere,
+    // back home.
     const order: string[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
-      order.push(el.getAttribute("type") === "radio" ? "radio" : (el.textContent ?? el.tagName));
+      order.push(
+        el.getAttribute("type") === "radio"
+          ? "radio"
+          : el.getAttribute("role") === "switch"
+            ? "switch"
+            : (el.textContent ?? el.tagName),
+      );
     }
     expect(order).toEqual([
       "",
       en["settings.displayName.save"],
       "radio",
+      "switch",
       en["settings.signOut"],
       en["settings.signOutEverywhere"],
       en["settings.homeLink"],
@@ -177,6 +185,8 @@ describe("the settings page (US4)", () => {
       ).toBe(true),
     );
 
+    await user.tab();
+    expect(document.activeElement?.getAttribute("role")).toBe("switch");
     await user.tab();
     // The page is now in Bokmål.
     expect(document.activeElement?.textContent).toBe(translations.nb["settings.signOut"]);

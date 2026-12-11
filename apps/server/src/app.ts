@@ -11,6 +11,7 @@ import { originCheck } from "./access/origin-check.js";
 import type { Actor } from "./access/policy.js";
 import { protectedRoute } from "./access/routes.js";
 import { registerAdmin } from "./api/admin.js";
+import { registerCompleted } from "./api/completed.js";
 import { registerMe } from "./api/me.js";
 import { registerSessionStatus } from "./api/session-status.js";
 import { AccessRules } from "./auth/access-rules.js";
@@ -19,6 +20,8 @@ import type { Db } from "./db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "./db/write-gate.js";
 import type { Health } from "./health.js";
 import type { Logger } from "./logger.js";
+import { registerPull } from "./sync/pull.js";
+import { registerPush } from "./sync/push.js";
 
 export interface AppOptions {
   version: string;
@@ -34,7 +37,7 @@ export interface AppOptions {
   rules?: AccessRules;
   /** The app's public origin, for the CSRF check. Default `http://localhost:8080`. */
   appUrl?: string;
-  /** For Muni's own writes, such as `PATCH /api/me`. */
+  /** For Muni's own reads and writes, such as `PATCH /api/me` and the sync endpoints. */
   db?: Db;
   gate?: WriteGate;
 }
@@ -132,6 +135,9 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   registerSessionStatus(app, auth !== null);
   registerMe(app, { db: options.db, gate: options.gate });
   registerAdmin(app);
+  registerPush(app, { db: options.db, gate: options.gate });
+  registerPull(app, { db: options.db });
+  registerCompleted(app, { db: options.db });
 
   app.get("/health", (c) => {
     const result = c.req.query("probe") === "live" ? health.liveness() : health.readiness();

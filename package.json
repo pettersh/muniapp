@@ -13,6 +13,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "test:integration": "pnpm -r test:integration",
+    "test:e2e": "pnpm --filter @muni/web test:e2e",
     "test:infra": "bats infra/tests scripts/tests",
     "lint": "pnpm -r lint",
     "format": "prettier --write ."

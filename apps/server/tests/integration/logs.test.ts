@@ -1,5 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createTestApp, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import {
+  allowedEmails,
+  kari,
+  newTask,
+  ola,
+  pull,
+  push,
+  pushRaw,
+  signedIn,
+} from "../support/sync.js";
 
 const fake = useFakeMicrosoft();
 
@@ -61,5 +72,68 @@ describe("no personal data in the logs", () => {
     }
     expect(log).not.toMatch(/@example\.com/i);
     expect(log).toContain('"reason":"not_invited"');
+  });
+
+  /**
+   * FR-041, SC-014: list names and task titles are personal data too. The log is captured through
+   * a push of every change type, rejections, an invalid push, pulls and the completed endpoint.
+   */
+  it("logs no list name or task title", async () => {
+    const t = createTestApp(fake(), { allowedEmails });
+    const phone = await signedIn(t, kari);
+    const stranger = await signedIn(t, ola);
+    const names = [
+      "Secret groceries",
+      "Renamed secret list",
+      "Buy a ring for Kari",
+      "Edited ring title",
+      "Bread for the party",
+      "Stranger's title",
+      "Invalid title",
+    ];
+
+    const listId = randomUUID();
+    const ring = newTask(listId, names[2]!, "a0");
+    const bread = newTask(listId, names[4]!, "a1");
+    await push(phone, [
+      { type: "list.create", listId, name: names[0]!, color: "blue" },
+      ring,
+      bread,
+      { type: "list.update", listId, name: names[1]! },
+      { type: "list.setTaskSort", listId, taskSort: "alphabetical" },
+      { type: "task.update", taskId: ring.taskId, title: names[3]!, dueDate: "2026-12-24" },
+      { type: "task.setCompleted", taskId: ring.taskId, completed: true, completedAt: Date.now() },
+      { type: "task.delete", taskId: bread.taskId },
+      { type: "task.restore", taskId: bread.taskId },
+      { type: "settings.update", confirmDelete: false },
+    ]);
+
+    // Rejections: a stranger's changes, and a change sent twice.
+    const rejected = await push(stranger, [
+      newTask(listId, names[5]!),
+      { type: "task.update", taskId: ring.taskId, title: names[5]! },
+    ]);
+    expect(rejected.map((r) => r.outcome)).toEqual(["rejected", "rejected"]);
+    // An invalid push: the title is too long, so the body is refused before it is applied.
+    const invalid = await pushRaw(phone, [
+      { id: randomUUID(), ...newTask(listId, `${names[6]!} ${"x".repeat(300)}`) },
+    ]);
+    expect(invalid.status).toBe(400);
+
+    await pull(phone);
+    await pull(stranger);
+    expect((await phone.request(`/api/lists/${listId}/completed`)).status).toBe(200);
+    expect((await stranger.request(`/api/lists/${listId}/completed`)).status).toBe(403);
+    await push(phone, [{ type: "list.delete", listId }]);
+    await pull(phone, 1);
+
+    const log = t.logLines.join("");
+    expect(log).toContain("completed page");
+    for (const name of names) {
+      expect(log, `the log contains ${name}`).not.toContain(name);
+    }
+    for (const word of ["Secret", "Bread", "Stranger", "Invalid"]) {
+      expect(log).not.toContain(word);
+    }
   });
 });

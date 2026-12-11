@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, OfflineError } from "./api";
+import { api, ApiError } from "./api";
+import { claimLocalCopy, storedMe } from "./store/owner";
 
 export type SessionStatus = "loading" | "signedIn" | "signedOut" | "offline";
 
@@ -74,19 +75,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reload = useCallback(async () => {
+    let fresh: MeResponse;
     try {
-      setMe(meResponse.parse(await api("/api/me", { redirectOnUnauthorized: false })));
+      fresh = meResponse.parse(await api("/api/me", { redirectOnUnauthorized: false }));
     } catch (error) {
-      if (error instanceof OfflineError) {
-        // Offline: keep whoever is signed in (research R15).
-        setStatus((current) => (current === "loading" ? "offline" : current));
-      } else if (error instanceof ApiError && error.status === 401) {
+      if (error instanceof ApiError && error.status === 401) {
         setMeState(null);
         setStatus("signedOut");
-      } else {
-        setStatus((current) => (current === "loading" ? "offline" : current));
+        return;
       }
+      // Offline, or the server cannot be reached: keep whoever is signed in (research R15). On a
+      // fresh start, the user stored with the device's copy lets the app start offline (FR-027).
+      const stored = await storedMe();
+      setMeState((current) => current ?? stored);
+      setStatus((current) => (current === "loading" ? "offline" : current));
+      return;
     }
+    // The device's copy belongs to this user from now on; another user's copy is deleted before
+    // anything is shown or sent (contracts/local-store.md rule 7).
+    try {
+      await claimLocalCopy(fresh);
+    } catch {
+      // Without local storage the app still works online; changes then fail with "not saved".
+    }
+    setMe(fresh);
   }, [setMe]);
 
   const clear = useCallback((options?: { signedOutByUser?: boolean }) => {

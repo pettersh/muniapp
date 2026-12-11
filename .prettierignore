@@ -10,3 +10,5 @@ apps/server/.bin/
 
 # Documentation is written by hand
 *.md
+test-results/
+playwright-report/

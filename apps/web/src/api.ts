@@ -79,7 +79,8 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
     setOffline(true);
     throw new OfflineError("No connection");
   }
-  setOffline(false);
+  // A gateway answering for a server it cannot reach counts as offline (research R11).
+  setOffline(response.status >= 502 && response.status <= 504);
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && redirectOnUnauthorized) onUnauthorized?.();

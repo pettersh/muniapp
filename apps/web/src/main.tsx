@@ -4,6 +4,7 @@ import { I18nextProvider } from "react-i18next";
 import { BrowserRouter } from "react-router";
 import { App } from "./app";
 import { createI18n } from "./i18n";
+import { startOfflineSupport } from "./pwa";
 import { storedLanguage } from "./session";
 import "./styles.css";
 
@@ -14,6 +15,8 @@ const i18n = await createI18n([
   ...(navigator.languages ?? [navigator.language]),
 ]);
 document.title = i18n.t("app.name");
+
+startOfflineSupport();
 
 const root = document.getElementById("root");
 if (root) {

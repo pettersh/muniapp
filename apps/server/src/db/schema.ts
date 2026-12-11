@@ -1,5 +1,12 @@
 import { relations, sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 /** One row each time the server starts (data-model.md StartRecord, FR-018). Never changed or deleted. */
 export const startRecords = sqliteTable("start_records", {
@@ -32,6 +39,8 @@ export const user = sqliteTable("user", {
   language: text("language"),
   registeredVia: text("registered_via").notNull(),
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }),
+  /** "Confirm before deleting" (feature 3 data-model.md `User.confirm_delete`, FR-014). */
+  confirmDelete: integer("confirm_delete", { mode: "boolean" }).default(true).notNull(),
 });
 
 /** One signed-in device (data-model.md Session). */
@@ -126,3 +135,105 @@ export const signInHandoff = sqliteTable("sign_in_handoff", {
 });
 
 export type SignInHandoffRow = typeof signInHandoff.$inferSelect;
+
+// Feature 3: lists and tasks (specs/003-lists-and-tasks-offline/data-model.md). Times are
+// milliseconds since 1970, read as numbers. `version` comes from `sync_counter` (research R2).
+
+/** A list (data-model.md `list`). */
+export const list = sqliteTable(
+  "list",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    version: integer("version").notNull(),
+  },
+  (table) => [index("list_version_idx").on(table.version)],
+);
+
+export type ListRecord = typeof list.$inferSelect;
+
+/** A user's membership of a list, with their sort choice (data-model.md `membership`). */
+export const membership = sqliteTable(
+  "membership",
+  {
+    listId: text("list_id")
+      .notNull()
+      .references(() => list.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    role: text("role", { enum: ["owner", "editor"] }).notNull(),
+    taskSort: text("task_sort", { enum: ["manual", "alphabetical", "due_date", "important"] })
+      .notNull()
+      .default("manual"),
+    addedAt: integer("added_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    version: integer("version").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.listId, table.userId] }),
+    index("membership_user_idx").on(table.userId),
+    index("membership_version_idx").on(table.version),
+    uniqueIndex("membership_one_owner_idx")
+      .on(table.listId)
+      .where(sql`role = 'owner'`),
+  ],
+);
+
+export type MembershipRecord = typeof membership.$inferSelect;
+
+/** A task in a list (data-model.md `task`). */
+export const task = sqliteTable(
+  "task",
+  {
+    id: text("id").primaryKey(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => list.id),
+    title: text("title").notNull(),
+    dueDate: text("due_date"),
+    important: integer("important", { mode: "boolean" }).notNull().default(false),
+    sortKey: text("sort_key").notNull(),
+    completedAt: integer("completed_at"),
+    completedBy: text("completed_by").references(() => user.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    version: integer("version").notNull(),
+  },
+  (table) => [
+    index("task_list_version_idx").on(table.listId, table.version),
+    index("task_list_completed_idx").on(table.listId, table.completedAt, table.id),
+  ],
+);
+
+export type TaskRecord = typeof task.$inferSelect;
+
+/** The one counter that gives every written row its `version` (data-model.md `sync_counter`). */
+export const syncCounter = sqliteTable("sync_counter", {
+  id: integer("id").primaryKey(),
+  value: integer("value").notNull(),
+});
+
+/** Changes already applied, so a change sent twice is applied once (research R3). */
+export const appliedChange = sqliteTable(
+  "applied_change",
+  {
+    userId: text("user_id").notNull(),
+    changeId: text("change_id").notNull(),
+    outcome: text("outcome").notNull(),
+    appliedAt: integer("applied_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.changeId] }),
+    index("applied_change_applied_at_idx").on(table.appliedAt),
+  ],
+);

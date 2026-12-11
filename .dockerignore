@@ -6,6 +6,9 @@
 **/.env*
 **/.bin/
 **/tests/
+**/e2e/
+**/test-results/
+**/playwright-report/
 .git/
 .github/
 .specify/

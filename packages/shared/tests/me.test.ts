@@ -46,6 +46,7 @@ describe("meResponse", () => {
         email: "kari@example.com",
         language: null,
         isAdmin: false,
+        confirmDelete: true,
       }).language,
     ).toBeNull();
   });

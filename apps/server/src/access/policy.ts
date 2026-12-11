@@ -24,7 +24,7 @@ export const listActions = [
 export type ListAction = (typeof listActions)[number];
 
 /** Actions that do not depend on a list. */
-export const userActions = ["profile.update", "admin.view"] as const;
+export const userActions = ["profile.update", "admin.view", "list.create"] as const;
 
 export type UserAction = (typeof userActions)[number];
 
@@ -33,8 +33,8 @@ export type Action = ListAction | UserAction;
 export type ListRole = "owner" | "editor";
 
 /**
- * Reads a user's role in a list, or null for a non-member. Feature 3 provides the version that reads
- * the `membership` table; the tests use one held in memory.
+ * Reads a user's role in a list, or null for a non-member. `membershipLookup` in membership.ts reads
+ * the `membership` table; the policy tests use one held in memory.
  */
 export type MembershipLookup = (userId: string, listId: string) => ListRole | null;
 
@@ -75,6 +75,7 @@ export function decide(
   if (actor === null) return notSignedIn;
   switch (action) {
     case "profile.update":
+    case "list.create":
       return allow;
     case "admin.view":
       return actor.isAdmin ? allow : forbidden;

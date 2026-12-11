@@ -16,6 +16,7 @@ import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
 import { WriterLease } from "./storage/writer-lease.js";
+import { removeOldOutcomes } from "./sync/applied-changes.js";
 import { shutdownTelemetry } from "./telemetry.js";
 
 /** What differs between `BACKUP_MODE=azure` and `none`. */
@@ -87,6 +88,18 @@ async function main(): Promise<void> {
     backup.startReplicating();
     createStartRecords(database.db, backup.gate).insert(config.appVersion, config.revision);
     removeExpiredHandoffs(database.db, backup.gate);
+    // The record of applied changes is kept 30 days (feature 3 research R3). Only the instance
+    // that holds the writer lease removes rows; elsewhere the gate is closed and nothing happens.
+    const db = database.db;
+    const removeOld = () => {
+      try {
+        removeOldOutcomes(db, backup.gate);
+      } catch (error) {
+        logger.error({ err: errorName(error) }, "could not remove old applied changes");
+      }
+    };
+    removeOld();
+    setInterval(removeOld, 24 * 60 * 60 * 1000).unref();
 
     // Sign-in (research R11): name what is missing, never a value.
     const rules = new AccessRules(config.access);

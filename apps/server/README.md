@@ -2,7 +2,11 @@
 
 API, sign-in, real-time updates and push, written in TypeScript on Node.js with Hono. See [ADR-006](../../docs/adr/0006-server-in-typescript-on-nodejs.md) and [ADR-007](../../docs/adr/0007-sign-in-with-microsoft-and-google.md).
 
-Today it serves the web app, `GET /health` and `GET /api/version` ([contract](../../specs/001-deployable-skeleton/contracts/http-api.md)), and writes a start record each time it starts.
+Today it serves the web app, `GET /health` and `GET /api/version` ([contract](../../specs/001-deployable-skeleton/contracts/http-api.md)), sign-in and access (feature 2), and the sync of lists and tasks (feature 3): `POST /api/sync/push`, `GET /api/sync/pull` and `GET /api/lists/:listId/completed` ([contract](../../specs/003-lists-and-tasks-offline/contracts/sync-api.md)). It writes a start record each time it starts.
+
+## How sync works
+
+Devices send changes, not rows. Each change is applied in its own transaction, sets only the fields it names, and is recorded by its ID, so a change sent twice is applied once (FR-030). Every write raises one version counter, and a pull returns the rows changed after the version the device last saw, in pages that never split one change's rows. A first pull leaves out deleted lists and tasks completed more than 30 days ago; older completed tasks are fetched a page at a time from the completed endpoint. Each change is checked by the access layer, with the list's membership, before it is applied.
 
 ## Contents
 
@@ -14,7 +18,8 @@ Today it serves the web app, `GET /health` and `GET /api/version` ([contract](..
 | [src/health.ts](src/health.ts) | Readiness and liveness for `/health` |
 | [src/auth/](src/auth/) | Better Auth with Microsoft, the allowlist, and the sign-in handoff for the installed iPhone app ([contract](../../specs/002-sign-in-and-access/contracts/http-api.md)) |
 | [src/access/](src/access/) | The access layer: the role table, the route registry, the actor and the origin check ([contract](../../specs/002-sign-in-and-access/contracts/access-layer.md)) |
-| [src/api/](src/api/) | The `/api` routes: session status, me and admin |
+| [src/api/](src/api/) | The `/api` routes: session status, me, admin and completed tasks |
+| [src/sync/](src/sync/) | Push and pull: applying changes, recorded outcomes, and reading changed rows |
 | [src/db/](src/db/) | SQLite with Drizzle, the migrations runner, and the write gate that every write goes through |
 | [src/storage/](src/storage/) | The writer lease on Blob Storage ([ADR-020](../../docs/adr/0020-single-writer-with-a-blob-lease.md)) and Litestream as a child process |
 | [src/telemetry.ts](src/telemetry.ts) | OpenTelemetry, loaded with `node --import` before the app |
@@ -22,6 +27,7 @@ Today it serves the web app, `GET /health` and `GET /api/version` ([contract](..
 | [litestream.yml.template](litestream.yml.template) | Litestream's configuration, rendered at start |
 | [scripts/fake-microsoft.ts](scripts/fake-microsoft.ts) | A fake Microsoft sign-in for local development and the integration tests |
 | [scripts/install-litestream.sh](scripts/install-litestream.sh) | Downloads the pinned Litestream for the integration tests |
+| [scripts/seed-completed.ts](scripts/seed-completed.ts) | Adds many completed tasks to a list, for the speed check of the completed section (SC-005) |
 
 ## Run and test
 
@@ -30,6 +36,8 @@ pnpm --filter @muni/server dev                # with BACKUP_MODE=none from the r
 pnpm --filter @muni/server test               # unit tests
 pnpm --filter @muni/server test:integration   # against Azurite in Docker; run pnpm build first
 pnpm --filter @muni/server db:generate        # after changing src/db/schema.ts
+pnpm --filter @muni/server seed:completed --list <list ID> --count 5000 --older 300
+                                              # completed tasks in DATABASE_PATH, with the server stopped
 ```
 
 Every database write must go through the write gate in [src/db/write-gate.ts](src/db/write-gate.ts), so that only the instance that holds the writer lease writes.

@@ -12,6 +12,7 @@ import {
   Modal,
   Radio,
   RadioGroup,
+  Switch,
   Text,
   TextField,
 } from "react-aria-components";
@@ -19,15 +20,40 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { Page } from "../components/page";
 import { UserInitials } from "../components/user-initials";
+import { save } from "../lists/save";
 import { languageInUse, useSession } from "../session";
+import { updateSettings } from "../store/changes";
+import { signOutLocal } from "../store/owner";
+import { useSettings } from "../store/queries";
+import { idle, stopSync } from "../store/sync";
+import { useSyncStatus, type SyncStatus } from "../store/sync-status";
 
 type Message = { kind: "status" | "error"; text: string } | null;
 
-/** Settings (US4): display name, language, sign out, and sign out on all devices. */
+function useSyncStatusText(status: SyncStatus): string {
+  const { t } = useTranslation();
+  if (status.kind === "offline") {
+    return status.count > 0
+      ? `${t("sync.offline")}. ${t("sync.pending", { count: status.count })}`
+      : t("sync.offline");
+  }
+  if (status.kind === "pending") return t("sync.pending", { count: status.count });
+  return t("sync.synced");
+}
+
+/**
+ * Settings: display name, language, "Confirm before deleting" (UX-08), the sync status (UX-07),
+ * sign out, and sign out on all devices. Signing out with changes waiting asks first (FR-035).
+ */
 export function SettingsPage() {
   const { t } = useTranslation();
   const session = useSession();
   const me = session.me;
+  const settings = useSettings();
+  const syncStatus = useSyncStatus();
+  const syncText = useSyncStatusText(syncStatus);
+  const waiting = syncStatus.kind === "synced" ? 0 : syncStatus.count;
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [name, setName] = useState(me?.displayName ?? "");
   const [nameError, setNameError] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
@@ -71,6 +97,9 @@ export function SettingsPage() {
   };
 
   const signOut = async (everywhere: boolean) => {
+    // Nothing more is sent, and the user's lists, tasks and waiting changes leave the device.
+    stopSync();
+    await idle();
     try {
       await api(everywhere ? "/api/auth/revoke-sessions" : "/api/auth/sign-out", {
         method: "POST",
@@ -80,6 +109,7 @@ export function SettingsPage() {
     } catch {
       // Signed out or not, the user leaves; a session that remains expires on its own.
     }
+    await signOutLocal().catch(() => undefined);
     // The page that needs a session then sends the user to /sign-in.
     session.clear({ signedOutByUser: true });
   };
@@ -137,12 +167,66 @@ export function SettingsPage() {
         </RadioGroup>
       </section>
 
+      <section className="card" aria-labelledby="lists-heading">
+        <h2 id="lists-heading">{t("settings.lists")}</h2>
+        <Switch
+          isSelected={settings.confirmDelete}
+          onChange={(value) => void save(updateSettings(value))}
+          className="switch"
+          aria-describedby="confirm-delete-description"
+        >
+          <span className="switch-track" aria-hidden="true" />
+          {t("settings.confirmDelete")}
+        </Switch>
+        <p id="confirm-delete-description" className="muted">
+          {t("settings.confirmDelete.description")}
+        </p>
+      </section>
+
+      <section className="card" aria-labelledby="sync-heading">
+        <h2 id="sync-heading">{t("settings.sync")}</h2>
+        <p data-testid="sync-status" data-kind={syncStatus.kind}>
+          {syncText}
+        </p>
+      </section>
+
       <section className="card" aria-labelledby="session-heading">
         <h2 id="session-heading">{t("settings.session")}</h2>
         <div className="actions">
-          <Button className="button button-secondary" onPress={() => void signOut(false)}>
+          <Button
+            className="button button-secondary"
+            onPress={() => (waiting > 0 ? setConfirmSignOut(true) : void signOut(false))}
+          >
             {t("settings.signOut")}
           </Button>
+          <Modal
+            className="modal"
+            isDismissable
+            isOpen={confirmSignOut}
+            onOpenChange={setConfirmSignOut}
+          >
+            <Dialog role="alertdialog" className="dialog">
+              <Heading slot="title">{t("settings.signOut.pendingTitle")}</Heading>
+              <p>{t("settings.signOut.pendingBody", { count: waiting })}</p>
+              <div className="actions">
+                <Button
+                  className="button button-secondary"
+                  onPress={() => setConfirmSignOut(false)}
+                >
+                  {t("settings.cancel")}
+                </Button>
+                <Button
+                  className="button button-danger"
+                  onPress={() => {
+                    setConfirmSignOut(false);
+                    void signOut(false);
+                  }}
+                >
+                  {t("settings.signOut.pendingConfirm")}
+                </Button>
+              </div>
+            </Dialog>
+          </Modal>
           <DialogTrigger>
             <Button className="button button-secondary">{t("settings.signOutEverywhere")}</Button>
             <Modal className="modal" isDismissable>
@@ -151,6 +235,11 @@ export function SettingsPage() {
                   <>
                     <Heading slot="title">{t("settings.signOutEverywhere.confirmTitle")}</Heading>
                     <p>{t("settings.signOutEverywhere.confirmBody")}</p>
+                    {waiting > 0 ? (
+                      <p className="message-error">
+                        {t("settings.signOut.pendingBody", { count: waiting })}
+                      </p>
+                    ) : null}
                     <div className="actions">
                       <Button className="button button-secondary" onPress={close}>
                         {t("settings.cancel")}

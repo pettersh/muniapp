@@ -15,6 +15,13 @@
       "when": 1796941174410,
       "tag": "0001_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796994688649,
+      "tag": "0002_lists_and_tasks",
+      "breakpoints": true
     }
   ]
 }

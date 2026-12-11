@@ -54,9 +54,11 @@ describe("the sign-in page (US1)", () => {
   it("says sign-in needs a connection when offline", async () => {
     mockApi({ "GET /api/me": () => "offline", "GET /api/session-status": () => "offline" });
     await renderApp("/sign-in");
-    expect(
-      (await screen.findAllByRole("alert")).some((el) => el.textContent === en["signIn.offline"]),
-    ).toBe(true);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("alert").some((el) => el.textContent === en["signIn.offline"]),
+      ).toBe(true),
+    );
   });
 
   it("starts a handoff, then Microsoft sign-in, and leaves for Microsoft", async () => {

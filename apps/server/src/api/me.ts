@@ -16,6 +16,7 @@ import { validateJson } from "./validate.js";
 function toMe(
   user: { id: string; name: string; email: string; language: string | null },
   isAdmin: boolean,
+  confirmDelete: boolean,
 ): MeResponse {
   const language = languageSchema.safeParse(user.language);
   return {
@@ -25,7 +26,19 @@ function toMe(
     email: user.email,
     language: language.success ? language.data : null,
     isAdmin,
+    confirmDelete,
   };
+}
+
+/** The "Confirm before deleting" setting; on when it cannot be read (FR-014). */
+function confirmDeleteOf(db: Db | undefined, userId: string): boolean {
+  if (!db) return true;
+  const row = db
+    .select({ confirmDelete: userTable.confirmDelete })
+    .from(userTable)
+    .where(eq(userTable.id, userId))
+    .get();
+  return row?.confirmDelete ?? true;
 }
 
 /** `GET /api/me` and `PATCH /api/me`, both signedIn (contracts/http-api.md). */
@@ -38,7 +51,7 @@ export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate 
       const { user } = c.get("session");
       const actor = c.get("actor");
       if (!user || !actor) return c.json({ error: "not_signed_in" }, 401);
-      return c.json(toMe(user, actor.isAdmin));
+      return c.json(toMe(user, actor.isAdmin, confirmDeleteOf(deps.db, actor.userId)));
     },
   });
 
@@ -61,7 +74,7 @@ export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate 
       const user = db.select().from(userTable).where(eq(userTable.id, actor.userId)).get();
       if (!user) return c.json({ error: "not_signed_in" }, 401);
       c.get("log").info({ outcome: "profile_updated", fields: Object.keys(body.data) }, "profile");
-      return c.json(toMe(user, actor.isAdmin));
+      return c.json(toMe(user, actor.isAdmin, user.confirmDelete));
     },
   });
 }

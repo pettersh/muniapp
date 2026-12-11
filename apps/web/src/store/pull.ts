@@ -1,0 +1,157 @@
+import {
+  applyListChange,
+  applyMembershipChange,
+  applySettingsChange,
+  applyTaskChange,
+  type CurrentRow,
+  type ListRow,
+  type MembershipRow,
+  type PullResponse,
+  type TaskRow,
+} from "@muni/shared";
+import { allTables, db, defaultSettings, getMeta, setMeta, type OutboxEntry } from "./db";
+
+/** Tasks completed longer ago are kept only on the server (FR-026, research R8). */
+export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
+
+/** Waiting changes by row key, oldest first. */
+async function waitingByRow(): Promise<Map<string, OutboxEntry[]>> {
+  const byRow = new Map<string, OutboxEntry[]>();
+  for (const entry of await db.outbox.orderBy("seq").toArray()) {
+    const list = byRow.get(entry.rowKey) ?? [];
+    list.push(entry);
+    byRow.set(entry.rowKey, list);
+  }
+  return byRow;
+}
+
+/** Removes a list with its tasks and memberships from the device. */
+async function removeList(listId: string): Promise<void> {
+  await db.lists.delete(listId);
+  await db.tasks.where("listId").equals(listId).delete();
+  await db.memberships.where("listId").equals(listId).delete();
+}
+
+/**
+ * Stores rows from the server with the user's waiting changes on top (rule 4, research R4). A
+ * deleted list goes with its tasks and memberships. A deleted task goes, unless a waiting change
+ * restores it; a task the user deleted but whose deletion is still waiting stays, for undo.
+ */
+async function storeRows(
+  rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[] },
+  waiting: Map<string, OutboxEntry[]>,
+  userId: string,
+): Promise<void> {
+  const now = Date.now();
+  const ctx = { userId, now };
+  const removedLists = new Set<string>();
+
+  for (const row of rows.lists) {
+    if (row.deletedAt !== null) {
+      removedLists.add(row.id);
+      await removeList(row.id);
+      continue;
+    }
+    let merged: ListRow | undefined = row;
+    for (const entry of waiting.get(`list:${row.id}`) ?? []) {
+      merged = applyListChange(merged, entry.change, ctx);
+    }
+    if (merged) await db.lists.put(merged);
+  }
+
+  for (const row of rows.memberships) {
+    if (removedLists.has(row.listId)) continue;
+    if (row.deletedAt !== null) {
+      await db.memberships.delete([row.listId, row.userId]);
+      continue;
+    }
+    let merged: MembershipRow | undefined = row;
+    if (row.userId === userId) {
+      for (const entry of waiting.get(`list:${row.listId}`) ?? []) {
+        merged = applyMembershipChange(merged, entry.change, ctx);
+      }
+    }
+    if (merged) await db.memberships.put(merged);
+  }
+
+  for (const row of rows.tasks) {
+    if (removedLists.has(row.listId)) continue;
+    const entries = waiting.get(`task:${row.id}`) ?? [];
+    let merged: TaskRow | undefined = row;
+    for (const entry of entries) merged = applyTaskChange(merged, entry.change, ctx);
+    if (!merged) continue;
+    if (merged.deletedAt !== null && entries.length === 0) await db.tasks.delete(row.id);
+    else await db.tasks.put(merged);
+  }
+}
+
+/**
+ * Stores one pull page in one transaction, then its `version`, so a page is never half stored
+ * (contracts/sync-api.md: the app stores `version` only after it has stored the page).
+ */
+export async function storePullPage(page: PullResponse): Promise<void> {
+  await db.transaction("rw", allTables(), async () => {
+    const userId = await getMeta("userId");
+    if (!userId) throw new Error("No user owns the local copy");
+    const waiting = await waitingByRow();
+    await storeRows(page, waiting, userId);
+    let settings = page.settings;
+    for (const entry of waiting.get("settings") ?? []) {
+      settings = applySettingsChange(settings, entry.change);
+    }
+    await setMeta("settings", settings ?? defaultSettings);
+    await setMeta("completedCounts", page.completedCounts);
+    await setMeta("version", page.version);
+  });
+}
+
+/**
+ * Drops a rejected change from the outbox, and stores the row the server sent with the rejection,
+ * with the remaining waiting changes for it on top, or removes the row when the server sent none
+ * (rule 5).
+ */
+export async function storeRejected(
+  entry: OutboxEntry,
+  current: CurrentRow | undefined,
+): Promise<void> {
+  const { rowKey } = entry;
+  await db.transaction("rw", allTables(), async () => {
+    await db.outbox.delete(entry.seq!);
+    const userId = await getMeta("userId");
+    if (!userId) return;
+    const waiting = await waitingByRow();
+    if (current) {
+      await storeRows(
+        {
+          lists: current.kind === "list" ? [current.row] : [],
+          memberships: current.kind === "membership" ? [current.row] : [],
+          tasks: current.kind === "task" ? [current.row] : [],
+        },
+        waiting,
+        userId,
+      );
+      return;
+    }
+    const [kind, id] = rowKey.split(":");
+    if (!id) return;
+    if (kind === "list") await removeList(id);
+    if (kind === "task") await db.tasks.delete(id);
+  });
+}
+
+/** Removes tasks completed more than 30 days ago that have no waiting change (rule 6). */
+export async function dropOldCompleted(now = Date.now()): Promise<number> {
+  return db.transaction("rw", [db.tasks, db.outbox], async () => {
+    const limit = now - deviceCompletedWindowMs;
+    const old = await db.tasks
+      .filter((task) => task.completedAt !== null && task.completedAt < limit)
+      .primaryKeys();
+    let removed = 0;
+    for (const id of old) {
+      if ((await db.outbox.where("rowKey").equals(`task:${id}`).count()) > 0) continue;
+      await db.tasks.delete(id);
+      removed++;
+    }
+    return removed;
+  });
+}

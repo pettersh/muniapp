@@ -62,6 +62,12 @@ jobs:
       - name: Integration tests (Azurite in Docker)
         run: pnpm test:integration
 
+      # The built app and server in Chromium: starting offline, offline changes, two devices.
+      - name: End-to-end tests (Playwright, Chromium)
+        run: |
+          pnpm --filter @muni/web exec playwright install --with-deps chromium
+          pnpm test:e2e
+
       - name: Deploy and release scripts
         run: pnpm test:infra
 

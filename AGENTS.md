@@ -4,7 +4,7 @@ Guidelines for coding agents working in this repo. Read [README.md](README.md) f
 
 ## Project status
 
-Feature 1, the deployable skeleton ([specs/001-deployable-skeleton](specs/001-deployable-skeleton/spec.md)), and feature 2, sign-in and access ([specs/002-sign-in-and-access](specs/002-sign-in-and-access/spec.md)), are built and deployed: the server, the container image, the Bicep template, the deploy and restore commands, the pipeline, Microsoft sign-in with the allowlist, the access layer, and the sign-in, home, settings and admin pages. Feature 1's cost check and feature 2's iPhone check are still open. Lists and tasks come next, in feature 3 of the [roadmap](docs/roadmap.md).
+Feature 1, the deployable skeleton ([specs/001-deployable-skeleton](specs/001-deployable-skeleton/spec.md)), and feature 2, sign-in and access ([specs/002-sign-in-and-access](specs/002-sign-in-and-access/spec.md)), are built and deployed: the server, the container image, the Bicep template, the deploy and restore commands, the pipeline, Microsoft sign-in with the allowlist, the access layer, and the sign-in, home, settings and admin pages. Feature 3, lists and tasks working offline ([specs/003-lists-and-tasks-offline](specs/003-lists-and-tasks-offline/spec.md)), is built: the device's copy in IndexedDB with an outbox, push and pull sync, the list, task and completed pages, and a service worker for starting offline. Its manual checks (tasks T066–T068) are still open, as are feature 1's cost check and feature 2's iPhone check. Sharing and real-time updates come next, in feature 4 of the [roadmap](docs/roadmap.md).
 
 ## Language
 
@@ -14,7 +14,7 @@ Feature 1, the deployable skeleton ([specs/001-deployable-skeleton](specs/001-de
 ## Git workflow
 
 - Work directly on `main`. Do not create branches or pull requests.
-- Commit and push to `main` when asked. Every push to `main` that changes something deployed (not only documentation, specs or tests) is deployed to the main installation and published as a release, so every commit must pass `pnpm lint`, `pnpm build` and `pnpm test`.
+- Commit and push to `main` when asked. Every push to `main` that changes something deployed (not only documentation, specs or tests) is deployed to the main installation and published as a release, so every commit must pass `pnpm lint`, `pnpm build`, `pnpm test`, and in the pipeline `pnpm test:integration` and `pnpm test:e2e`.
 - If updating to a commit needs anything beyond running the deploy command again (for example a new Key Vault secret, a DNS change or a manual step), add an `Upgrade-Note:` trailer to its commit message that says what to do. The release notes list these under *Before you update* ([contracts/release.md](specs/001-deployable-skeleton/contracts/release.md)):
 
   ```text
@@ -44,7 +44,7 @@ Build features in the order of [docs/roadmap.md](docs/roadmap.md), and update it
 ## Repo layout and tooling
 
 - pnpm workspaces (`apps/*`, `packages/*`), Node.js 22 or newer.
-- Root scripts run in every package: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm lint`.
+- Root scripts run in every package: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm lint`. `pnpm test:e2e` runs the Playwright tests in `apps/web/e2e` against the built app.
 - Types and validation schemas used by both web app and server belong in `packages/shared` (ADR-013).
 - Formatting follows [.editorconfig](.editorconfig): UTF-8, LF, 2-space indentation.
 

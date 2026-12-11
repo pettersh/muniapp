@@ -306,6 +306,8 @@ This is a pnpm monorepo (ADR-013):
 - [X] T065 Run `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm test:e2e`, and fix everything until they pass (quickstart section 1).
 - [ ] T066 Run quickstart section 2 locally, by hand, with the fake Microsoft: time SC-001 (first list and task within 1 minute of signing in), and check SC-002 (10 tasks with only Enter between them), US2, the offline steps, undo, sorting and sharing.
 - [ ] T067 Main installation: after the push deploys, run quickstart section 3 (two devices, airplane mode, a list deleted while another device is offline, and the logs in Application Insights).
+  - Done 2026-12-11, step 4 (SC-014): Application Insights from the deploy of release muniapp-2026-12-11_1416 to 15:07 UTC, with 21 pushes, 26 pulls and 4 completed pages in real use. The sync log lines hold only counts and outcomes per change type; request lines only the method, route pattern, status and duration; request URLs only list IDs; Better Auth's spans only operation and table names. No exceptions, events or page views. No list names, task titles or other personal data.
+  - Still to do: steps 1–3 (two devices, airplane mode, a list deleted while another device is offline).
 - [ ] T068 Run quickstart section 4 on a real Android phone, installed on the home screen: the input field above the keyboard, TalkBack where it works on the test phone, and the speed checks for SC-004 and SC-005. The iPhone rows wait until an iPhone is available.
 - [X] T069 Update `docs/roadmap.md` (feature 3 status: Done, or "Done, iPhone check pending" with an open question naming what is unchecked) and the project status in `AGENTS.md`.
 

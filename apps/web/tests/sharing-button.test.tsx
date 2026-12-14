@@ -37,7 +37,8 @@ describe("the members page (US1)", () => {
         shared.push(data);
       },
     });
-    const token = "iwwdKfFIcxlPF1WgKpKz_59y_TIa0VMNEumcaBe_UGI";
+    // Built, not written out, so the secret scan does not take a test value for a key.
+    const token = "Ab1_".repeat(10) + "Cd2";
     const [{ list }] = await seed([{ name: "Groceries" }]);
     listsApi({
       [`POST /api/lists/${list.id}/invitations`]: () =>

@@ -104,8 +104,10 @@ export function CompletedSection({ listId }: { listId: string }) {
     else void loadServerPage();
   };
 
-  // The server's count covers every completed task, so it tells whether older ones exist.
-  const maybeOlder = next !== null && count > localShown.length + fromServer.length;
+  // The server's count covers every completed task, the device's only the last 30 days: older ones
+  // exist when the server counts more. After the first page, the server's `next` says so. A list
+  // the server does not know yet counts 0 there, so it is never asked.
+  const maybeOlder = next === undefined ? serverCount > localCount : next !== null;
   const canLoadMore = !deviceDone || (maybeOlder && !offline);
 
   // More are added when the user nears the end of the section (research R9).

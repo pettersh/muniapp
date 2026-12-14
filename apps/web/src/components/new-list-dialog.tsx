@@ -66,6 +66,10 @@ export function NewListDialog() {
                 isInvalid={error !== null}
                 className="field"
                 aria-describedby={error ? "new-list-error" : undefined}
+                // A dialog with one field opens with the focus in it, so the name can be typed at once
+                // (WAI-ARIA dialog pattern, TA-01). The rule is about focus jumping on a page load.
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
               >
                 <Label>{t("newList.name")}</Label>
                 <Input className="input" />

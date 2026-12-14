@@ -54,6 +54,18 @@ describe("the home page (US1, L-03)", () => {
     expect(await screen.findByText(en["home.empty"])).toBeTruthy();
   });
 
+  it("opens 'New list' with the focus in the name field, so it can be typed at once", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("textbox", { name: en["newList.name"] }),
+      ),
+    );
+  });
+
   it("refuses an empty name with a message", async () => {
     listsApi();
     await seed([]);

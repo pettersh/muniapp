@@ -109,6 +109,7 @@ describe("the list menu (US6)", () => {
     const dialog = await screen.findByRole("dialog");
     const field = within(dialog).getByRole("textbox", { name: en["newList.name"] });
     expect((field as HTMLInputElement).value).toBe("Groceries");
+    await waitFor(() => expect(document.activeElement).toBe(field));
     await userEvent.clear(field);
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
     expect(within(dialog).getByRole("alert").textContent).toBe(en["validation.listName.empty"]);

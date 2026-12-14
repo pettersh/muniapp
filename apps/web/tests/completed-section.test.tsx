@@ -1,7 +1,7 @@
 import { encodeCompletedCursor, translations, type TaskRow } from "@muni/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db, setMeta } from "../src/store/db";
 import { listsApi, seed, testId } from "./lists-support";
 import { emptyPage, serverTask } from "./store-support";
@@ -99,6 +99,33 @@ describe("the completed section (US2)", () => {
     expect(screen.queryByRole("button", { name: en["completed.showMore"] })).toBeNull();
     // Tasks from the server's pages are not stored on the device.
     expect(await db.tasks.count()).toBe(2);
+  });
+
+  it("does not ask the server when it counts no more than the device has", async () => {
+    // The end of the section is in view, as in a short list, so more are loaded when there may be more.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe() {
+          this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as never);
+        }
+        disconnect() {}
+      },
+    );
+    // A new list: the server does not know it yet, so it counts 0 there.
+    const api = listsApi();
+    const [{ list }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp(`/lists/${list.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: /Completed/ }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Milk, completed" }));
+    await waitFor(() => expect(shownTitles()).toEqual(["Milk"]));
+    await userEvent.click(within(section()).getByRole("checkbox", { name: "Milk, completed" }));
+    await waitFor(() => expect(shownTitles()).toEqual([]));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(api.calls.some((call) => call.path.includes("/completed"))).toBe(false);
+    expect(screen.queryByText(en["completed.loadFailed"])).toBeNull();
+    expect(screen.queryByRole("button", { name: en["completed.showMore"] })).toBeNull();
   });
 
   it("says that older tasks need a connection when offline", async () => {

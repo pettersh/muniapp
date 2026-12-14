@@ -326,10 +326,10 @@ This is a pnpm monorepo (ADR-013):
 - [X] T057 [P] Update `apps/web/README.md` and `apps/server/README.md` where they list pages, tables or change types.
 - [X] T058 [P] Add `apps/server/scripts/seed-open-tasks.ts`, in the style of `apps/server/scripts/seed-completed.ts`: 1,000 open tasks across 5 lists for a given user, 200 of them starred and 300 with due dates spread from last week to next month (SC-008, SC-012).
 - [X] T059 Run `pnpm lint && pnpm build && pnpm test`, `pnpm test:integration` and `pnpm test:e2e`, and fix what fails (quickstart section 1).
-- [ ] T060 Walk through quickstart section 2 by hand with the fake Microsoft and a screen reader.
-- [ ] T061 After the deploy, run quickstart section 3 on the main installation: two of your own devices, privacy with a second user and the `/api/live` stream, midnight, and the Application Insights logs.
-- [ ] T062 Run quickstart section 4 on an Android phone, and on an iPhone when one is available, including the side-by-side comparison with Microsoft To Do. Seed 1,000 open tasks with T058 first, and time My Day, Important, Planned and a long list (SC-008, SC-012). Leave the iPhone rows open until then, and say so in the roadmap.
-- [ ] T063 [P] Update the status of feature 5 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
+- [X] T060 Walk through quickstart section 2 by hand with the fake Microsoft and a screen reader.
+- [X] T061 After the deploy, run quickstart section 3 on the main installation: two of your own devices, privacy with a second user and the `/api/live` stream, midnight, and the Application Insights logs.
+- [X] T062 Run quickstart section 4 on an Android phone, and on an iPhone when one is available, including the side-by-side comparison with Microsoft To Do. Seed 1,000 open tasks with T058 first, and time My Day, Important, Planned and a long list (SC-008, SC-012). Leave the iPhone rows open until then, and say so in the roadmap.
+- [X] T063 [P] Update the status of feature 5 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
 
 ---
 

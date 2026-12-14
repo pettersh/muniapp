@@ -1,10 +1,10 @@
 import { translations } from "@muni/shared";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { addDays, todayIso } from "../src/lists/dates";
 import { db } from "../src/store/db";
-import { listsApi, seed } from "./lists-support";
+import { addMember, listsApi, ola, pullWithPeople, seed } from "./lists-support";
 import { current, expectNoAxeViolations, kari, renderApp } from "./support";
 
 const en = translations.en;
@@ -213,5 +213,88 @@ describe("the task page (US5)", () => {
     await renderApp(`/lists/${list.id}/tasks/${tasks[0]!.id}`, [language]);
     await screen.findByRole("heading", { level: 1, name: "Milk" });
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("the task page in a shared list (feature 4, US2)", () => {
+  const people = [{ id: kari.id, name: kari.displayName }, ola];
+
+  async function openShared(
+    task: { title: string; createdBy?: string; completedAt?: number; completedBy?: string },
+    others: Array<{ id: string; name: string; deleted?: boolean }> = [ola],
+  ) {
+    const api = listsApi({
+      "GET /api/sync/pull": pullWithPeople([{ id: kari.id, name: kari.displayName }, ...others]),
+    });
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [task] }]);
+    await db.people.put({ id: kari.id, name: kari.displayName, deleted: false });
+    for (const person of others) await addMember(list.id, person);
+    const taskId = tasks[0]!.id;
+    await renderApp(`/lists/${list.id}/tasks/${taskId}`);
+    await screen.findByRole("heading", { level: 1, name: task.title });
+    return { api, list, taskId };
+  }
+
+  it("says who added the task and who completed it, and when (FR-029, FR-031)", async () => {
+    // Yesterday: the device keeps completed tasks for 30 days.
+    const completedAt = Date.now() - 24 * 60 * 60 * 1000;
+    const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(
+      completedAt,
+    );
+    await openShared({ title: "Milk", createdBy: ola.id, completedAt, completedBy: kari.id });
+    expect(await screen.findByText("Added by Ola Hansen")).toBeTruthy();
+    expect(await screen.findByText(`Completed by ${kari.displayName} ${date}`)).toBeTruthy();
+  });
+
+  it("does not say who added the task in a list with only its owner", async () => {
+    listsApi({ "GET /api/sync/pull": pullWithPeople(people) });
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await db.people.bulkPut(people.map((p) => ({ ...p, deleted: false })));
+    await renderApp(`/lists/${list.id}/tasks/${tasks[0]!.id}`);
+    await screen.findByRole("heading", { level: 1, name: "Milk" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/Added by/)).toBeNull();
+  });
+
+  it("says 'Deleted user' for a deleted account", async () => {
+    const gone = { id: "6f1c0000-0000-4000-8000-000000000009", name: "", deleted: true };
+    await openShared({ title: "Milk", createdBy: gone.id }, [ola, gone]);
+    expect(await screen.findByText(`Added by ${en["people.deletedUser"]}`)).toBeTruthy();
+  });
+
+  it("holds a pulled title while the user edits it, and saves the user's own (FR-028)", async () => {
+    const { taskId, api } = await openShared({ title: "Milk" });
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Oat milk");
+    await act(async () => {
+      await db.tasks.update(taskId, { title: "Bread" });
+    });
+    expect((titleField() as HTMLInputElement).value).toBe("Oat milk");
+    await userEvent.tab();
+    await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("Oat milk"));
+    await waitFor(() =>
+      expect(api.pushed()).toEqual([
+        expect.objectContaining({ type: "task.update", taskId, title: "Oat milk" }),
+      ]),
+    );
+  });
+
+  it("shows a pulled title at once while the field still holds the old one, and sends nothing", async () => {
+    const { taskId, api } = await openShared({ title: "Milk" });
+    await userEvent.click(titleField());
+    await userEvent.type(titleField(), "x{Backspace}");
+    await act(async () => {
+      await db.tasks.update(taskId, { title: "Bread" });
+    });
+    await waitFor(() => expect((titleField() as HTMLInputElement).value).toBe("Bread"));
+    // The pulled change is not announced (research R10).
+    expect(screen.getByTestId("announcer").textContent).toBe("");
+    await userEvent.tab();
+    await waitFor(() =>
+      expect(api.calls.some((c) => c.path.startsWith("/api/sync/pull"))).toBe(true),
+    );
+    expect((await db.tasks.get(taskId))!.title).toBe("Bread");
+    expect(await db.outbox.count()).toBe(0);
+    expect(api.pushed()).toEqual([]);
   });
 });

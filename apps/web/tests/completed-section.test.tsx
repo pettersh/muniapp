@@ -1,9 +1,9 @@
 import { encodeCompletedCursor, translations, type TaskRow } from "@muni/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { db, setMeta } from "../src/store/db";
-import { listsApi, seed, testId } from "./lists-support";
+import { addMember, listsApi, ola, pullWithPeople, seed, testId } from "./lists-support";
 import { emptyPage, serverTask } from "./store-support";
 import { expectNoAxeViolations, kari, renderApp } from "./support";
 
@@ -193,5 +193,25 @@ describe("the completed section (US2)", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Completed/ }));
     await waitFor(() => expect(shownTitles()).toHaveLength(3));
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+
+  it("says who completed each task in a shared list, and not in a list of one (FR-030)", async () => {
+    const people = [{ id: kari.id, name: kari.displayName }, ola];
+    listsApi({ "GET /api/sync/pull": pullWithPeople(people) });
+    const [shared, own] = await seed([
+      { name: "Groceries", tasks: completed(1) },
+      { name: "Mine", tasks: completed(1) },
+    ]);
+    await db.people.put({ id: kari.id, name: kari.displayName, deleted: false });
+    await addMember(shared.list.id, ola);
+    await renderApp(`/lists/${shared.list.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: /Completed/ }));
+    expect(await within(section()).findByText(`Completed by ${kari.displayName}`)).toBeTruthy();
+
+    cleanup();
+    await renderApp(`/lists/${own!.list.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: /Completed/ }));
+    await waitFor(() => expect(shownTitles()).toEqual(["Done 1"]));
+    expect(within(section()).queryByText(/Completed by/)).toBeNull();
   });
 });

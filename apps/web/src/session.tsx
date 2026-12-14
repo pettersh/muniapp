@@ -25,9 +25,14 @@ interface SessionValue {
    * Forgets the user. `signedOutByUser` is set when the user signed out themselves: they then go to
    * `/sign-in` without a page to come back to.
    */
-  clear(options?: { signedOutByUser?: boolean }): void;
+  clear(options?: { signedOutByUser?: boolean; info?: SignInInfo }): void;
   signedOutByUser: boolean;
+  /** A short message for the sign-in page after the account went away (feature 4). */
+  signInInfo: SignInInfo | null;
 }
+
+/** Why the user was signed out, when the sign-in page says so (feature 4). */
+export type SignInInfo = "declined" | "accountDeleted";
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -62,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [me, setMeState] = useState<MeResponse | null>(null);
   const [signedOutByUser, setSignedOutByUser] = useState(false);
+  const [signInInfo, setSignInInfo] = useState<SignInInfo | null>(null);
 
   const setMe = useCallback((value: MeResponse) => {
     setMeState(value);
@@ -101,10 +107,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(fresh);
   }, [setMe]);
 
-  const clear = useCallback((options?: { signedOutByUser?: boolean }) => {
+  const clear = useCallback((options?: { signedOutByUser?: boolean; info?: SignInInfo }) => {
     setMeState(null);
     setStatus("signedOut");
-    setSignedOutByUser(options?.signedOutByUser ?? false);
+    setSignedOutByUser(options?.signedOutByUser ?? options?.info !== undefined);
+    setSignInInfo(options?.info ?? null);
   }, []);
 
   useEffect(() => {
@@ -124,8 +131,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [i18n, language]);
 
   const value = useMemo(
-    () => ({ status, me, reload, setMe, clear, signedOutByUser }),
-    [status, me, reload, setMe, clear, signedOutByUser],
+    () => ({ status, me, reload, setMe, clear, signedOutByUser, signInInfo }),
+    [status, me, reload, setMe, clear, signedOutByUser, signInInfo],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -1,13 +1,20 @@
+import { invitationToken } from "@muni/shared";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
-import { APIError } from "better-auth/api";
+import {
+  addOAuthServerContext,
+  APIError,
+  createAuthMiddleware,
+  getOAuthState,
+} from "better-auth/api";
 import { microsoft as microsoftProvider } from "better-auth/social-providers";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Config } from "../config.js";
 import type { Db } from "../db/client.js";
-import { user as userTable } from "../db/schema.js";
+import { invitation, user as userTable } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
 import type { Logger } from "../logger.js";
-import { normaliseEmail, type AccessRules } from "./access-rules.js";
+import { findInvitation, usableBy } from "../sharing/invitations.js";
+import { normaliseEmail, type AccessRules, type NewAccountRoute } from "./access-rules.js";
 import { gatedDrizzleAdapter } from "./gated-adapter.js";
 import { handoffLifetimeMs, handoffPlugin, sessionLifetimeSeconds } from "./handoff-plugin.js";
 import { pictureFrom } from "./picture.js";
@@ -89,6 +96,30 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
   });
   const withoutPicture = microsoftProvider({ ...microsoftOptions, disableProfilePhoto: true });
 
+  const invitationUsed = () => {
+    log.info({ outcome: "rejected", reason: "invitation_used" }, "sign-in");
+    return new APIError("FORBIDDEN", {
+      code: "invitation_used",
+      message: "The invitation has been used",
+    });
+  };
+
+  /**
+   * The invitation carried through this sign-in in Better Auth's server-trusted OAuth state
+   * (feature 4 research R5): `usable` when it is still active and not claimed by another account,
+   * `used` when the sign-in carried one that no longer works, such as a link another new person
+   * claimed first.
+   */
+  const invitationInState = async () => {
+    const state = await getOAuthState();
+    const id = state?.serverContext?.invitationId;
+    if (typeof id !== "string") return { kind: "none" as const };
+    const found = findInvitation(db, { id }, Date.now());
+    return found && usableBy(found, null) && found.row.claimedBy === null
+      ? { kind: "usable" as const, row: found.row }
+      : { kind: "used" as const };
+  };
+
   const options = {
     appName: "Muni",
     baseURL: config.appUrl,
@@ -133,6 +164,7 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
       additionalFields: {
         language: { type: "string", required: false, input: false },
         registeredVia: { type: "string", required: false, input: false },
+        invitedBy: { type: "string", required: false, input: false },
         lastActiveAt: { type: "date", required: false, input: false },
       },
       // Defence in depth for `tenantId: "consumers"`: only personal Microsoft accounts (research R2).
@@ -164,10 +196,20 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
     databaseHooks: {
       user: {
         create: {
-          // Only the administrator and the allowlist may create an account (research R5).
+          // Only the administrator, the allowlist and a valid invitation may create an account
+          // (research R5, feature 4 research R5).
           before: async (user) => {
             const email = normaliseEmail(user.email);
-            const registeredVia = rules.newAccountRoute(email);
+            let registeredVia: NewAccountRoute | null = rules.newAccountRoute(email);
+            let invitedBy: string | undefined;
+            if (!registeredVia) {
+              const viaInvitation = await invitationInState();
+              if (viaInvitation.kind === "usable") {
+                registeredVia = "invitation";
+                invitedBy = viaInvitation.row.createdBy;
+              }
+              if (viaInvitation.kind === "used") throw invitationUsed();
+            }
             if (!registeredVia) {
               log.info({ outcome: "rejected", reason: "not_invited" }, "sign-in");
               throw new APIError("FORBIDDEN", {
@@ -183,8 +225,38 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
                 image: pictureFrom(user.image),
                 emailVerified: true,
                 registeredVia,
+                ...(invitedBy ? { invitedBy } : {}),
               },
             };
+          },
+          // An account made through an invitation claims it, so one link makes at most one
+          // account. When another account claimed it first, this one is removed again, and the
+          // person is told the invitation has been used (feature 4 research R5).
+          after: async (created) => {
+            const row = created as { id: string; registeredVia?: unknown };
+            if (row.registeredVia !== "invitation") return;
+            const state = await getOAuthState();
+            const invitationId = state?.serverContext?.invitationId;
+            const claimed =
+              typeof invitationId === "string" &&
+              gate.run(
+                () =>
+                  db
+                    .update(invitation)
+                    .set({ claimedBy: row.id })
+                    .where(
+                      and(
+                        eq(invitation.id, invitationId),
+                        isNull(invitation.claimedBy),
+                        isNull(invitation.usedAt),
+                        isNull(invitation.revokedAt),
+                      ),
+                    )
+                    .run().changes === 1,
+              );
+            if (claimed) return;
+            gate.run(() => db.delete(userTable).where(eq(userTable.id, row.id)).run());
+            throw invitationUsed();
           },
         },
         update: {
@@ -227,6 +299,24 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
         },
         update: { after: markActive },
       },
+    },
+    hooks: {
+      // A person with an invitation link signs in with its token in `additionalData`. When the
+      // invitation can be used, its ID rides the OAuth state, where the client cannot change it.
+      // The token itself is taken out, so it is never stored in the state (feature 4 research R5).
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/social") return;
+        const additional = (ctx.body as { additionalData?: Record<string, unknown> } | undefined)
+          ?.additionalData;
+        if (!additional || !("invitation" in additional)) return;
+        const token = invitationToken.safeParse(additional.invitation);
+        delete additional.invitation;
+        if (!token.success) return;
+        const found = findInvitation(db, { token: token.data }, Date.now());
+        if (found && usableBy(found, null) && found.row.claimedBy === null) {
+          await addOAuthServerContext({ invitationId: found.row.id });
+        }
+      }),
     },
     plugins: [handoffPlugin({ db, gate, logger })],
   } satisfies BetterAuthOptions;

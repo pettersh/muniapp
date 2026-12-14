@@ -8,6 +8,7 @@ import {
   Heading,
   Input,
   Label,
+  Link,
   Modal,
   Radio,
   RadioGroup,
@@ -25,6 +26,7 @@ import { languageInUse, useSession } from "../session";
 import { updateSettings } from "../store/changes";
 import { signOutLocal } from "../store/owner";
 import { useSettings } from "../store/queries";
+import { stopLive } from "../store/live";
 import { idle, stopSync } from "../store/sync";
 import { useSyncStatus, type SyncStatus } from "../store/sync-status";
 
@@ -99,6 +101,7 @@ export function SettingsPage() {
 
   const signOut = async (everywhere: boolean) => {
     // Nothing more is sent, and the user's lists, tasks and waiting changes leave the device.
+    stopLive();
     stopSync();
     await idle();
     try {
@@ -283,6 +286,17 @@ export function SettingsPage() {
           </DialogTrigger>
         </div>
         <p className="muted">{t("settings.signOutEverywhere.description")}</p>
+      </section>
+
+      <section className="card" aria-labelledby="account-heading">
+        <h2 id="account-heading" className="section-heading">
+          <Icon name="person" />
+          {t("settings.account")}
+        </h2>
+        <Link href="/settings/delete-account" className="row-button row-button-danger">
+          <Icon name="delete" />
+          {t("deleteAccount.title")}
+        </Link>
       </section>
     </Page>
   );

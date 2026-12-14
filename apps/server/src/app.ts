@@ -10,16 +10,22 @@ import { actorMiddleware, type SessionInfo } from "./access/actor.js";
 import { originCheck } from "./access/origin-check.js";
 import type { Actor } from "./access/policy.js";
 import { protectedRoute } from "./access/routes.js";
+import { registerAccount } from "./account/delete.js";
 import { registerAdmin } from "./api/admin.js";
 import { registerCompleted } from "./api/completed.js";
 import { registerMe } from "./api/me.js";
 import { registerSessionStatus } from "./api/session-status.js";
+import { liveLookup } from "./access/membership.js";
 import { AccessRules } from "./auth/access-rules.js";
 import { clientIpHeader, type Auth } from "./auth/auth.js";
 import type { Db } from "./db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "./db/write-gate.js";
 import type { Health } from "./health.js";
+import { LiveHub } from "./live/hub.js";
+import { registerLive } from "./live/route.js";
 import type { Logger } from "./logger.js";
+import { registerInvitations } from "./sharing/invitations.js";
+import { registerMembers } from "./sharing/members.js";
 import { registerPull } from "./sync/pull.js";
 import { registerPush } from "./sync/push.js";
 
@@ -40,10 +46,24 @@ export interface AppOptions {
   /** For Muni's own reads and writes, such as `PATCH /api/me` and the sync endpoints. */
   db?: Db;
   gate?: WriteGate;
+  /**
+   * The live hub (feature 4 contracts/live-updates.md). `main.ts` creates it so it can close the
+   * streams on drain and shutdown; by default each app gets its own, which suits tests.
+   */
+  liveHub?: LiveHub;
+  /** For tests of the live stream. */
+  liveTimings?: { pingMs?: number; sessionCheckMs?: number };
 }
 
 export type AppEnv = {
-  Variables: { correlationId: string; log: Logger; actor: Actor; session: SessionInfo };
+  Variables: {
+    correlationId: string;
+    log: Logger;
+    actor: Actor;
+    session: SessionInfo;
+    /** Set by a streaming route: the request log waits for it, to record the full duration. */
+    streamEnded?: Promise<void>;
+  };
 };
 
 /**
@@ -66,9 +86,9 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   const { health, logger, webDistPath } = options;
   const correlationId = options.correlationId ?? traceIdOrUuid;
   const auth = options.auth ?? null;
-  const rules =
-    options.rules ?? new AccessRules({ adminEmail: undefined, allowedEmails: undefined });
+  const rules = options.rules ?? new AccessRules({ adminEmail: undefined });
   const app = new Hono<AppEnv>();
+  const liveHub = options.liveHub ?? (options.db ? new LiveHub(liveLookup(options.db)) : null);
 
   app.onError((error, c) => {
     if (error instanceof WriteNotAllowedError) return c.json({ error: "unavailable" }, 503);
@@ -89,15 +109,22 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     c.header("x-correlation-id", id);
     // The probes call /health every few seconds; at info level they would fill the log cap.
     const level = c.req.path === "/health" ? "debug" : "info";
-    log[level](
-      {
-        method: c.req.method,
-        route: answeringRoute(c),
-        status: c.res.status,
-        duration_ms: Math.round(performance.now() - started),
-      },
-      "request",
-    );
+    const route = answeringRoute(c);
+    const status = c.res.status;
+    const write = () =>
+      log[level](
+        {
+          method: c.req.method,
+          route,
+          status,
+          duration_ms: Math.round(performance.now() - started),
+        },
+        "request",
+      );
+    // A stream is logged when it ends, with its whole duration (contracts/live-updates.md).
+    const streamEnded = c.get("streamEnded");
+    if (streamEnded) void streamEnded.then(write);
+    else write();
   });
 
   // Every /api response is private and changes with the session.
@@ -132,12 +159,16 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     access: "public",
     handler: (c) => c.json({ version: options.version } satisfies VersionResponse),
   });
-  registerSessionStatus(app, auth !== null);
+  registerSessionStatus(app, auth !== null, options.db);
   registerMe(app, { db: options.db, gate: options.gate });
-  registerAdmin(app);
-  registerPush(app, { db: options.db, gate: options.gate });
+  registerAdmin(app, { allowlist: rules.allowlist });
+  registerPush(app, { db: options.db, gate: options.gate, hub: liveHub });
   registerPull(app, { db: options.db });
   registerCompleted(app, { db: options.db });
+  registerLive(app, { db: options.db, hub: liveHub, auth, timings: options.liveTimings });
+  registerInvitations(app, { db: options.db, gate: options.gate, hub: liveHub, auth });
+  registerMembers(app, { db: options.db, gate: options.gate, hub: liveHub });
+  registerAccount(app, { db: options.db, gate: options.gate, hub: liveHub, auth });
 
   app.get("/health", (c) => {
     const result = c.req.query("probe") === "live" ? health.liveness() : health.readiness();

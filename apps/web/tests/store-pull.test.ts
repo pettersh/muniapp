@@ -22,6 +22,7 @@ const membership = {
   addedAt: 1,
   updatedAt: 1,
   deletedAt: null,
+  removedBy: null,
 };
 const taskId = "22222222-2222-4222-8222-222222222222";
 
@@ -117,5 +118,88 @@ describe("storing a pull page (contracts/local-store.md rule 4)", () => {
     expect(await db.tasks.get(taskId)).toBeUndefined();
     expect(await db.tasks.get(keptId)).toBeDefined();
     expect(await db.tasks.count()).toBe(2);
+  });
+});
+
+describe("people (feature 4 rule 9)", () => {
+  it("replaces people in full on each pull, and keeps removedBy on memberships", async () => {
+    await ownedBy();
+    const ola = { id: "33333333-3333-4333-8333-333333333333", name: "Ola", deleted: false };
+    const per = { id: "44444444-4444-4444-8444-444444444444", name: "", deleted: true };
+    await storePullPage(
+      emptyPage({
+        lists: [list],
+        memberships: [membership, { ...membership, userId: ola.id, role: "editor" }],
+        people: [{ id: kari.id, name: "Kari", deleted: false }, ola, per],
+      }),
+    );
+    expect(await db.people.count()).toBe(3);
+    expect(await db.memberships.get([listId, ola.id])).toMatchObject({ removedBy: null });
+
+    await storePullPage(emptyPage({ people: [ola], version: 2 }));
+    expect(await db.people.toArray()).toEqual([ola]);
+  });
+});
+
+describe("losing access to a list (feature 4 local-store rule 10)", () => {
+  const ola = "33333333-3333-4333-8333-333333333333";
+
+  async function sharedOnDevice() {
+    await ownedBy();
+    await storePullPage(
+      emptyPage({
+        lists: [list],
+        memberships: [
+          { ...membership, role: "editor" },
+          { ...membership, userId: ola, role: "owner" },
+        ],
+        tasks: [serverTask({ id: taskId, listId })],
+        version: 1,
+      }),
+    );
+  }
+
+  it("removes the list, its tasks, memberships and waiting changes in one step", async () => {
+    await sharedOnDevice();
+    await updateTask(taskId, { title: "Oat milk" });
+    const otherList = await createList("Mine");
+    expect(await db.outbox.count()).toBe(2);
+    const lost = await storePullPage(
+      emptyPage({
+        memberships: [{ ...membership, role: "editor", deletedAt: 5, removedBy: ola }],
+        version: 2,
+      }),
+    );
+    expect(lost).toEqual([{ listId, name: "Groceries", removedBy: ola }]);
+    expect(await db.lists.get(listId)).toBeUndefined();
+    expect(await db.tasks.get(taskId)).toBeUndefined();
+    expect(await db.memberships.where("listId").equals(listId).count()).toBe(0);
+    // Only the other list's change waits.
+    const waiting = await db.outbox.toArray();
+    expect(waiting.map((entry) => entry.rowKey)).toEqual([`list:${otherList}`]);
+    expect(await getMeta("version")).toBe(2);
+  });
+
+  it("says who ended it: null when the user left", async () => {
+    await sharedOnDevice();
+    const lost = await storePullPage(
+      emptyPage({
+        memberships: [{ ...membership, role: "editor", deletedAt: 5, removedBy: null }],
+        version: 2,
+      }),
+    );
+    expect(lost).toEqual([{ listId, name: "Groceries", removedBy: null }]);
+  });
+
+  it("returns nothing for other members' ended memberships", async () => {
+    await sharedOnDevice();
+    const lost = await storePullPage(
+      emptyPage({
+        memberships: [{ ...membership, userId: ola, role: "owner", deletedAt: 5, removedBy: null }],
+        version: 2,
+      }),
+    );
+    expect(lost).toEqual([]);
+    expect(await db.lists.get(listId)).toBeDefined();
   });
 });

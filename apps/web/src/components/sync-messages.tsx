@@ -29,6 +29,8 @@ export function SyncMessages() {
           return t("list.deletedElsewhere", { name: message.name });
         case "taskDeleted":
           return t("taskPage.deletedElsewhere", { title: message.name });
+        case "noAccess":
+          return t("sync.noAccess", { name: message.name });
         case "info":
           return message.text;
       }

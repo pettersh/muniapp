@@ -11,6 +11,7 @@ import {
   type Browser,
   type TestApp,
 } from "../support/fake-microsoft.js";
+import { isFeature4Route } from "../support/sharing.js";
 
 const fake = useFakeMicrosoft();
 const kari = { email: "kari@example.com", name: "Kari Nordmann" };
@@ -57,7 +58,8 @@ describe("every declared route through Hono (contracts/access-layer.md, SV-05)",
   it("answers as declared for no session, an unconfirmed session, a user and the administrator", async () => {
     const t = createTestApp(fake());
     const who = await browsers(t);
-    const routes = declaredRoutes(t.app);
+    // Feature 4's routes are exercised for six actors in sharing-access.test.ts.
+    const routes = declaredRoutes(t.app).filter((route) => !isFeature4Route(route));
     expect(routes.length).toBeGreaterThanOrEqual(6);
     for (const route of routes) {
       const request = exercise(route);

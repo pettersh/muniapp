@@ -18,8 +18,9 @@
 # The variables are set for deploy.sh, which sources this file.
 # shellcheck disable=SC2034
 
+# ALLOWED-EMAILS was removed in feature 4: the allowlist is on the admin page (ADR-024). A vault or
+# a running app that still has it is not checked for it, and it is no longer referenced.
 SECRETS_REQUIRED=(BETTER-AUTH-SECRET MICROSOFT-CLIENT-ID MICROSOFT-CLIENT-SECRET ADMIN-EMAIL)
-SECRETS_OPTIONAL=(ALLOWED-EMAILS)
 
 SIGN_IN_STATE="not_configured"
 SIGN_IN_SECRETS="[]"
@@ -38,7 +39,6 @@ secrets_set_command() {
     MICROSOFT-CLIENT-ID) value="<the app registration's client ID>" ;;
     MICROSOFT-CLIENT-SECRET) value="<the app registration's client secret>" ;;
     ADMIN-EMAIL) value="<the administrator's email address>" ;;
-    ALLOWED-EMAILS) value='"<addresses, separated by commas>"' ;;
   esac
   echo "  az keyvault secret set --vault-name ${vault} --name ${name} --value ${value}"
 }
@@ -89,7 +89,8 @@ secrets_check() {
   for name in "${SECRETS_REQUIRED[@]}"; do
     has_secret "${name}" || missing+=("${name}")
   done
-  for name in "${SECRETS_REQUIRED[@]}" "${SECRETS_OPTIONAL[@]}"; do
+  # Only the names the template uses: one it no longer uses may be gone (ADR-024).
+  for name in "${SECRETS_REQUIRED[@]}"; do
     if grep -qxF "${name,,}" <<<"${running}" && ! has_secret "${name}"; then
       stale+=("${name}")
     fi
@@ -115,9 +116,6 @@ secrets_check() {
   fi
 
   referenced=("${SECRETS_REQUIRED[@]}")
-  for name in "${SECRETS_OPTIONAL[@]}"; do
-    has_secret "${name}" && referenced+=("${name}")
-  done
   SIGN_IN_STATE="configured"
   SIGN_IN_SECRETS="$(printf '%s\n' "${referenced[@]}" | jq -R . | jq -sc .)"
   pairs="$(jq -r --argjson names "${SIGN_IN_SECRETS}" \
@@ -132,7 +130,5 @@ secrets_print_next_steps() {
   local vault="${SECRETS_VAULT:-<the Key Vault from the deployment>}"
   secrets_log "sign-in is turned off until these Key Vault secrets are set (docs/deployment.md, Sign-in):"
   for name in "${SECRETS_REQUIRED[@]}"; do secrets_set_command "${vault}" "${name}" >&2; done
-  secrets_log "optional:"
-  secrets_set_command "${vault}" "ALLOWED-EMAILS" >&2
   secrets_log "then run this command again with the same version"
 }

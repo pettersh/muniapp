@@ -10,6 +10,10 @@ import type { AppEnv } from "../app.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "../db/write-gate.js";
+import { eq } from "drizzle-orm";
+import { task } from "../db/schema.js";
+import type { LiveHub } from "../live/hub.js";
+import { currentVersion } from "../sharing/versions.js";
 import { findOutcome, recordOutcome } from "./applied-changes.js";
 import { applyChange, currentRowFor } from "./apply.js";
 
@@ -19,7 +23,10 @@ import { applyChange, currentRowFor } from "./apply.js";
  * gets its stored outcome back (FR-030). Each change is checked by the access layer on its own
  * (research R6), and the batch goes on after a rejection.
  */
-export function registerPush(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate }): void {
+export function registerPush(
+  app: Hono<AppEnv>,
+  deps: { db?: Db; gate?: WriteGate; hub?: LiveHub | null },
+): void {
   protectedRoute(app, {
     method: "post",
     path: "/api/sync/push",
@@ -52,6 +59,8 @@ export function registerPush(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGat
       const results: PushResult[] = [];
       const counts: Record<string, number> = {};
       let repeated = 0;
+      // The lists the applied changes touched, for the live hub (contracts/live-updates.md).
+      const touched = new Set<string>();
       for (const change of parsed.data.changes) {
         let outcome: ChangeOutcome;
         const stored = findOutcome(db, actor.userId, change.id);
@@ -66,6 +75,19 @@ export function registerPush(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGat
             db.transaction((tx) => {
               const result = applyChange(tx, actor, change, now);
               recordOutcome(tx, actor.userId, change.id, result, now);
+              if (result.outcome === "applied") {
+                const listId =
+                  "listId" in change
+                    ? change.listId
+                    : "taskId" in change
+                      ? tx
+                          .select({ listId: task.listId })
+                          .from(task)
+                          .where(eq(task.id, change.taskId))
+                          .get()?.listId
+                      : undefined;
+                if (listId) touched.add(listId);
+              }
               return result;
             }),
           );
@@ -76,6 +98,10 @@ export function registerPush(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGat
             ? `${change.type}:applied`
             : `${change.type}:${outcome.reason}`;
         counts[key] = (counts[key] ?? 0) + 1;
+      }
+
+      if (touched.size > 0) {
+        deps.hub?.notify({ version: currentVersion(db), listIds: [...touched] });
       }
 
       // Change types, outcomes and counts only: never names, titles or IDs of content (FR-041).

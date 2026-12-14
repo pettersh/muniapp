@@ -18,6 +18,7 @@ import { setCompleted, updateTask } from "../store/changes";
 import { announce } from "./announcer";
 import { Icon } from "./icon";
 import { useDeleteTask } from "./delete-task";
+import { usePersonName } from "./person-name";
 
 /** A due date in words: "Due 3 Jan", "Due today" or "Overdue: 1 Jan"; empty without a date. */
 export function useDueText(date: string | null): string {
@@ -48,6 +49,13 @@ export function DueLabel({ date }: { date: string }) {
   );
 }
 
+/** "Completed by «name»" under a completed task in a shared list (FR-030). */
+function CompletedBy({ id }: { id: string | null }) {
+  const { t } = useTranslation();
+  const name = usePersonName(id);
+  return name ? <span className="completed-by">{t("completed.by", { name })}</span> : null;
+}
+
 export interface TaskMoves {
   /** 1-based place among the incomplete tasks. */
   place: number;
@@ -65,6 +73,7 @@ export function TaskItem({
   moves,
   dragHandle,
   fromServer = false,
+  showCompletedBy = false,
 }: {
   task: TaskRow;
   /** Given for incomplete tasks in a manually sorted list. */
@@ -72,6 +81,8 @@ export function TaskItem({
   dragHandle?: ReactNode;
   /** A task shown from the server's pages and not kept on the device. */
   fromServer?: boolean;
+  /** Says who completed the task: in a shared list's "Completed" section (FR-030). */
+  showCompletedBy?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -111,6 +122,7 @@ export function TaskItem({
           {task.title}
         </Link>
         {task.dueDate ? <DueLabel date={task.dueDate} /> : null}
+        {showCompletedBy && completed ? <CompletedBy id={task.completedBy} /> : null}
       </div>
       {!fromServer ? (
         <ToggleButton

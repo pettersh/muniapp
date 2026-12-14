@@ -10,6 +10,7 @@ import {
   type TaskRow,
 } from "@muni/shared";
 import { allTables, db, defaultSettings, getMeta, setMeta, type OutboxEntry } from "./db";
+import { markListLeft } from "./events";
 
 /** Tasks completed longer ago are kept only on the server (FR-026, research R8). */
 export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
@@ -32,6 +33,37 @@ async function removeList(listId: string): Promise<void> {
   await db.memberships.where("listId").equals(listId).delete();
 }
 
+/** The list an outbox entry belongs to, or null for settings (read before its rows are removed). */
+export async function listOf(entry: OutboxEntry): Promise<string | null> {
+  const { change } = entry;
+  if ("listId" in change) return change.listId;
+  if ("taskId" in change) return (await db.tasks.get(change.taskId))?.listId ?? null;
+  return null;
+}
+
+/** A list the user is no longer a member of (feature 4 local-store rule 10). */
+export interface LostList {
+  listId: string;
+  /** The list's name as the device had it, or null if the device did not have it. */
+  name: string | null;
+  /** Someone else removed the user; null when the user left. */
+  removedBy: string | null;
+}
+
+/**
+ * The user's own membership arrived ended (feature 4 rule 10, research R6): the list goes from the
+ * device with its tasks, memberships and waiting changes.
+ */
+async function loseList(row: MembershipRow): Promise<LostList> {
+  const name = (await db.lists.get(row.listId))?.name ?? null;
+  for (const entry of await db.outbox.toArray()) {
+    if ((await listOf(entry)) === row.listId) await db.outbox.delete(entry.seq!);
+  }
+  await removeList(row.listId);
+  markListLeft(row.listId);
+  return { listId: row.listId, name, removedBy: row.removedBy };
+}
+
 /**
  * Stores rows from the server with the user's waiting changes on top (rule 4, research R4). A
  * deleted list goes with its tasks and memberships. A deleted task goes, unless a waiting change
@@ -42,12 +74,21 @@ async function storeRows(
   rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[] },
   waiting: Map<string, OutboxEntry[]>,
   userId: string,
-): Promise<void> {
+): Promise<LostList[]> {
   const now = Date.now();
   const ctx = { userId, now };
   const removedLists = new Set<string>();
+  const lost: LostList[] = [];
+
+  // The user's own ended memberships first, so nothing else about those lists is stored.
+  for (const row of rows.memberships) {
+    if (row.userId !== userId || row.deletedAt === null) continue;
+    removedLists.add(row.listId);
+    lost.push(await loseList(row));
+  }
 
   for (const row of rows.lists) {
+    if (removedLists.has(row.id)) continue;
     if (row.deletedAt !== null) {
       removedLists.add(row.id);
       await removeList(row.id);
@@ -84,25 +125,31 @@ async function storeRows(
     if (merged.deletedAt !== null && entries.length === 0) await db.tasks.delete(row.id);
     else await db.tasks.put(merged);
   }
+  return lost;
 }
 
 /**
  * Stores one pull page in one transaction, then its `version`, so a page is never half stored
- * (contracts/sync-api.md: the app stores `version` only after it has stored the page).
+ * (contracts/sync-api.md: the app stores `version` only after it has stored the page). Returns the
+ * lists the user lost access to, for the message (feature 4 rule 10).
  */
-export async function storePullPage(page: PullResponse): Promise<void> {
-  await db.transaction("rw", allTables(), async () => {
+export async function storePullPage(page: PullResponse): Promise<LostList[]> {
+  return db.transaction("rw", allTables(), async () => {
     const userId = await getMeta("userId");
     if (!userId) throw new Error("No user owns the local copy");
     const waiting = await waitingByRow();
-    await storeRows(page, waiting, userId);
+    const lost = await storeRows(page, waiting, userId);
     let settings = page.settings;
     for (const entry of waiting.get("settings") ?? []) {
       settings = applySettingsChange(settings, entry.change);
     }
     await setMeta("settings", settings ?? defaultSettings);
     await setMeta("completedCounts", page.completedCounts);
+    // Always complete: replace in full (feature 4 rule 9).
+    await db.people.clear();
+    await db.people.bulkPut(page.people);
     await setMeta("version", page.version);
+    return lost;
   });
 }
 

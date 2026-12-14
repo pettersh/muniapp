@@ -31,7 +31,6 @@ const environment = z.object({
   MICROSOFT_CLIENT_SECRET: optional(z.string()),
   MICROSOFT_AUTHORITY: optional(z.url({ protocol: /^https?$/ })),
   ADMIN_EMAIL: optional(z.string()),
-  ALLOWED_EMAILS: optional(z.string()),
   MUNI_SECRETS_STAMP: optional(z.string()),
 });
 
@@ -82,8 +81,8 @@ export interface Config {
   /** The app's public origin, without a trailing slash (contracts/runtime-config.md). */
   appUrl: string;
   signIn: SignInConfig;
-  /** Raw values; parsed by `AccessRules`. They are personal data: never log them. */
-  access: { adminEmail: string | undefined; allowedEmails: string | undefined };
+  /** The raw value; parsed by `AccessRules`. It is personal data: never log it. */
+  access: { adminEmail: string | undefined };
   secretsStamp: string | null;
 }
 
@@ -161,7 +160,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     litestreamPath: e.LITESTREAM_PATH ?? path.join(serverRoot, ".bin/litestream"),
     appUrl: new URL(e.APP_URL ?? "http://localhost:8080").origin,
     signIn,
-    access: { adminEmail: e.ADMIN_EMAIL, allowedEmails: e.ALLOWED_EMAILS },
+    access: { adminEmail: e.ADMIN_EMAIL },
     secretsStamp: e.MUNI_SECRETS_STAMP ?? null,
   };
 }

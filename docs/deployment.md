@@ -102,7 +102,7 @@ The command adds the domain, creates a free managed certificate (HO-09), and bin
 
 ### 6. Turn on sign-in
 
-People sign in with a personal Microsoft account (Outlook.com, Hotmail, Live). Only the administrator and the addresses on the allowlist can create an account (ADR-008).
+People sign in with a personal Microsoft account (Outlook.com, Hotmail, Live). Only the administrator, the addresses on the allowlist and people with an invitation link can create an account (ADR-008). The administrator keeps the allowlist on the admin page (ADR-024).
 
 1. **Register the app at Microsoft.** In the [Microsoft Entra admin center](https://entra.microsoft.com), go to *App registrations* and choose *New registration*:
    - **Supported account types**: *Personal Microsoft accounts only*.
@@ -126,11 +126,10 @@ People sign in with a personal Microsoft account (Outlook.com, Hotmail, Live). O
    az keyvault secret set --vault-name "$vault" --name MICROSOFT-CLIENT-ID --value <client ID>
    az keyvault secret set --vault-name "$vault" --name MICROSOFT-CLIENT-SECRET --value <client secret value>
    az keyvault secret set --vault-name "$vault" --name ADMIN-EMAIL --value <your email address>
-   az keyvault secret set --vault-name "$vault" --name ALLOWED-EMAILS --value "kari@example.com, ola@example.com"   # optional
    ```
 
-   `ALLOWED-EMAILS` holds the addresses that may create an account, separated by commas. The administrator does not need to be on it.
 4. **Run the deploy command again** with the version that runs now. It prints `sign-in: configured`.
+5. **Sign in as the administrator**, open the admin page from the profile menu, and add the addresses of the people who may create an account under *Allowlist*.
 
 The secrets never leave Key Vault: the template references them by name, and the app's managed identity reads them when a revision starts. The deploy command reads only their names and update times.
 
@@ -151,14 +150,18 @@ You can skip releases and go straight to the newest one. Your data is kept: the 
 
 ## Change who may sign in
 
-To change the allowlist or the administrator, set the secret, then run the deploy command with the version that runs now:
+The administrator adds and removes addresses on the admin page, under *Allowlist*. A change works at the next sign-in, with no deployment. Taking an address off the allowlist stops new accounts for it; an account that exists already keeps working. Members of a list can also invite people with a link.
+
+Before feature 4, the allowlist was the Key Vault secret `ALLOWED-EMAILS`. It is no longer used: after updating, add the addresses on the admin page, and then delete the secret.
+
+To change the administrator, set the secret, then run the deploy command with the version that runs now:
 
 ```sh
-az keyvault secret set --vault-name <vault> --name ALLOWED-EMAILS --value "kari@example.com, ola@example.com, nora@example.com"
+az keyvault secret set --vault-name <vault> --name ADMIN-EMAIL --value <the new administrator's address>
 infra/deploy.sh --settings ~/muni.settings.json --version <the running version>
 ```
 
-Nothing is built. The secrets' update times change, so a new revision starts and reads the new values. Taking an address off the allowlist stops new accounts for it; an account that exists already keeps working.
+Nothing is built. The secret's update time changes, so a new revision starts and reads the new value.
 
 ### Renew the Microsoft client secret
 
@@ -310,10 +313,9 @@ MICROSOFT_CLIENT_ID=local
 MICROSOFT_CLIENT_SECRET=local
 MICROSOFT_AUTHORITY=http://localhost:8090
 ADMIN_EMAIL=admin@example.com
-ALLOWED_EMAILS=kari@example.com
 ```
 
-Then start the fake next to the app with `pnpm --filter @muni/server dev:fake-microsoft`. Keep `APP_URL=http://localhost:5173`, the address the browser uses. Without the first three variables the server starts with sign-in turned off.
+Then start the fake next to the app with `pnpm --filter @muni/server dev:fake-microsoft`. Sign in as `admin@example.com`, and add other addresses on the admin page. Keep `APP_URL=http://localhost:5173`, the address the browser uses. Without the first three variables the server starts with sign-in turned off.
 
 ### Run the same image as in Azure
 

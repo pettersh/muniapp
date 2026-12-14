@@ -14,6 +14,7 @@ const databaseDir = path.join(os.tmpdir(), "muni-e2e");
 
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/global-setup.ts",
   // The tests share one server and one database; each signs in its own user.
   fullyParallel: false,
   workers: 1,
@@ -49,7 +50,8 @@ export default defineConfig({
         MICROSOFT_CLIENT_ID: "fake-client",
         MICROSOFT_CLIENT_SECRET: "fake-client-secret",
         MICROSOFT_AUTHORITY: `http://127.0.0.1:${fakePort}`,
-        ALLOWED_EMAILS: "kari@example.com ola@example.com nora@example.com per@example.com",
+        // The allowlist is on the admin page (ADR-024): e2e/global-setup.ts adds the test users.
+        ADMIN_EMAIL: "admin@example.com",
       },
     },
   ],

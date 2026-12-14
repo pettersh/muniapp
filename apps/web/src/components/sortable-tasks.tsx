@@ -8,6 +8,7 @@ import {
   useSensors,
   type Announcements,
   type DragEndEvent,
+  type DragStartEvent,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
@@ -17,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { TaskRow } from "@muni/shared";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { save } from "../lists/save";
 import { keyBetween, updateTask } from "../store/changes";
@@ -94,9 +95,20 @@ function SortableTask({ task, index, tasks }: { task: TaskRow; index: number; ta
  * The incomplete tasks. In a manually sorted list they can be dragged by the handle, with a mouse,
  * by touch after a short press, or with the keyboard, and moved with "Move up" and "Move down" in
  * each task's menu (TA-05, FR-017, research R13). Sorted otherwise, they cannot be moved (FR-019).
+ *
+ * While a drag lasts, the order from its start is kept, so a change from another member does not
+ * move rows under the user's finger; the newest order applies on drop (feature 4 FR-028, R10).
  */
-export function TaskList({ tasks, manual }: { tasks: TaskRow[]; manual: boolean }) {
+export function TaskList({ tasks: latest, manual }: { tasks: TaskRow[]; manual: boolean }) {
   const { t } = useTranslation();
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const byId = new Map(latest.map((task) => [task.id, task]));
+  const tasks = dragOrder
+    ? dragOrder.flatMap((id) => {
+        const task = byId.get(id);
+        return task ? [task] : [];
+      })
+    : latest;
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
@@ -132,20 +144,26 @@ export function TaskList({ tasks, manual }: { tasks: TaskRow[]; manual: boolean 
     onDragCancel: ({ active }) => t("dnd.dragCancel", { title: titleOf(active.id) }),
   };
 
+  const onDragStart = (_event: DragStartEvent) => setDragOrder(latest.map((task) => task.id));
+
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragOrder(null);
     if (!over) return;
-    const from = indexOf(active.id);
-    const to = indexOf(over.id);
+    // Against the newest order: the dropped task goes where the task it was dropped on now is.
+    const from = latest.findIndex((task) => task.id === active.id);
+    const to = latest.findIndex((task) => task.id === over.id);
     if (from < 0 || to < 0 || from === to) return;
-    const task = tasks[from]!;
-    void save(updateTask(task.id, { sortKey: keyForMove(tasks, from, to) }));
+    const task = latest[from]!;
+    void save(updateTask(task.id, { sortKey: keyForMove(latest, from, to) }));
   };
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
+      onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onDragCancel={() => setDragOrder(null)}
       accessibility={{
         announcements,
         screenReaderInstructions: { draggable: t("dnd.instructions") },

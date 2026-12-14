@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { db } from "../src/store/db";
-import { listsApi, seed } from "./lists-support";
+import { addMember, listsApi, ola, seed } from "./lists-support";
 import { current, expectNoAxeViolations, kari, renderApp } from "./support";
 
 const en = translations.en;
@@ -136,6 +136,19 @@ describe("the list menu (US6)", () => {
     // Deleted here: no "was deleted" message.
     expect(screen.queryByText(/was deleted/)).toBeNull();
     await waitFor(() => expect(api.pushed().some((c) => c.type === "list.delete")).toBe(true));
+  });
+
+  it("says a list is deleted on the user's devices, and a shared one for all members (FR-019)", async () => {
+    const { list } = await openList();
+    await chooseInMenu(en["list.delete"]);
+    let dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(en["list.delete.confirmBody"])).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.cancel"] }));
+
+    await addMember(list.id, ola);
+    await chooseInMenu(en["list.delete"]);
+    dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(en["list.delete.confirmBodyShared"])).toBeTruthy();
   });
 
   it("shares the list as text with the device's share menu", async () => {

@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  addAllowlistBody,
+  allowlistEmail,
   completedPage,
   completedQuery,
   decodeCompletedCursor,
+  deleteAccountBody,
   encodeCompletedCursor,
   healthResponse,
+  invitationLookupResponse,
+  invitationTokenBody,
+  liveEventData,
   pullResponse,
   pushRequest,
   pushResponse,
+  sessionStatusResponse,
   syncChange,
   syncChangeTypes,
+  transferOwnershipBody,
   versionResponse,
   type SyncChange,
 } from "../src/index.js";
@@ -172,6 +180,7 @@ describe("sync schemas (contracts/sync-api.md)", () => {
         tasks: [task],
         completedCounts: { [listId]: 1 },
         settings: { confirmDelete: true },
+        people: [],
         version: 3,
         hasMore: false,
       }).success,
@@ -189,5 +198,92 @@ describe("the completed cursor", () => {
     expect(decodeCompletedCursor(cursor)).toEqual({ completedAt: 1765450000000, id: "t9" });
     expect(decodeCompletedCursor("!!!")).toBeNull();
     expect(decodeCompletedCursor(encodeCompletedCursor(Number.NaN, "x"))).toBeNull();
+  });
+});
+
+describe("feature 4 schemas", () => {
+  const token = "A".repeat(42) + "_";
+
+  it("takes a token of 43 base64url characters, and nothing else", () => {
+    expect(invitationTokenBody.safeParse({ token }).success).toBe(true);
+    expect(invitationTokenBody.safeParse({ token: "a-b_".repeat(10) + "xyz" }).success).toBe(true);
+    for (const bad of ["A".repeat(42), "A".repeat(44), "A".repeat(42) + "=", "A".repeat(42) + "+"]) {
+      expect(invitationTokenBody.safeParse({ token: bad }).success).toBe(false);
+    }
+    expect(invitationTokenBody.safeParse({ token, extra: 1 }).success).toBe(false);
+  });
+
+  it("normalises an allowlist address, and refuses what is not one", () => {
+    expect(addAllowlistBody.parse({ email: " Kari@Example.com " })).toEqual({
+      email: "kari@example.com",
+    });
+    expect(allowlistEmail.safeParse("not an address").success).toBe(false);
+    expect(allowlistEmail.safeParse("").success).toBe(false);
+    const long = `${"a".repeat(255 - "@example.com".length)}@example.com`;
+    expect(long).toHaveLength(255);
+    expect(allowlistEmail.safeParse(long).success).toBe(false);
+  });
+
+  it("deletes an account only with confirm: true", () => {
+    expect(deleteAccountBody.safeParse({ confirm: true }).success).toBe(true);
+    expect(deleteAccountBody.safeParse({ confirm: "yes" }).success).toBe(false);
+    expect(deleteAccountBody.safeParse({ confirm: false }).success).toBe(false);
+    expect(deleteAccountBody.safeParse({}).success).toBe(false);
+  });
+
+  it("transfers ownership to a UUID", () => {
+    expect(
+      transferOwnershipBody.safeParse({ userId: "0b9b8f7e-5a3c-4c1e-9d6f-2a1b3c4d5e6f" }).success,
+    ).toBe(true);
+    expect(transferOwnershipBody.safeParse({ userId: "u2" }).success).toBe(false);
+  });
+
+  it("reads the lookup answers and the live events", () => {
+    expect(
+      invitationLookupResponse.parse({ status: "valid", listName: "G", inviterName: "A" }),
+    ).toMatchObject({ status: "valid" });
+    expect(invitationLookupResponse.safeParse({ status: "unavailable" }).success).toBe(true);
+    expect(invitationLookupResponse.safeParse({ status: "expired" }).success).toBe(false);
+    expect(liveEventData.safeParse({ version: 1043 }).success).toBe(true);
+    expect(liveEventData.safeParse({ version: -1 }).success).toBe(false);
+  });
+
+  it("needs people in a pull answer, and removedBy on memberships", () => {
+    const page = {
+      lists: [],
+      memberships: [
+        {
+          listId: "l1",
+          userId: "u1",
+          role: "editor",
+          taskSort: "manual",
+          addedAt: 0,
+          updatedAt: 0,
+          deletedAt: 5,
+          removedBy: "u2",
+        },
+      ],
+      tasks: [],
+      completedCounts: {},
+      settings: { confirmDelete: true },
+      people: [{ id: "u2", name: "", deleted: true }],
+      version: 3,
+      hasMore: false,
+    };
+    expect(pullResponse.safeParse(page).success).toBe(true);
+    const { people: _, ...withoutPeople } = page;
+    expect(pullResponse.safeParse(withoutPeople).success).toBe(false);
+    const { removedBy: __, ...membership } = page.memberships[0]!;
+    expect(pullResponse.safeParse({ ...page, memberships: [membership] }).success).toBe(false);
+  });
+
+  it("marks a deleted account in the session status", () => {
+    expect(sessionStatusResponse.parse({ signIn: "available", account: "deleted" })).toEqual({
+      signIn: "available",
+      account: "deleted",
+    });
+    expect(sessionStatusResponse.safeParse({ signIn: "available", account: "x" }).success).toBe(
+      false,
+    );
   });
 });

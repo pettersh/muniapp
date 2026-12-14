@@ -6,6 +6,7 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
+  type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 
 /** One row each time the server starts (data-model.md StartRecord, FR-018). Never changed or deleted. */
@@ -37,8 +38,13 @@ export const user = sqliteTable("user", {
     .$onUpdate(() => new Date())
     .notNull(),
   language: text("language"),
+  /** `admin`, `allowlist` or `invitation` (feature 4 data-model.md `user`). */
   registeredVia: text("registered_via").notNull(),
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }),
+  /** The invitation's creator, for an account made through an invitation (AD-03). */
+  invitedBy: text("invited_by").references((): AnySQLiteColumn => user.id),
+  /** Set when the account is deleted; the row then holds no personal data (feature 4 R8). */
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
   /** "Confirm before deleting" (feature 3 data-model.md `User.confirm_delete`, FR-014). */
   confirmDelete: integer("confirm_delete", { mode: "boolean" }).default(true).notNull(),
 });
@@ -174,6 +180,17 @@ export const membership = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
     version: integer("version").notNull(),
+    /**
+     * Who ended the membership: the owner who removed the member, null when they left, or the
+     * user's own ID when they deleted their account (feature 4 data-model.md).
+     */
+    removedBy: text("removed_by").references(() => user.id),
+    /**
+     * The version at which the membership began, or began again after it ended. A pull sends the
+     * whole list to a device whose `since` is older, since the list's rows are older than the
+     * membership (feature 4 data-model.md). 0 for memberships from before feature 4.
+     */
+    joinedVersion: integer("joined_version").notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.listId, table.userId] }),
@@ -235,5 +252,52 @@ export const appliedChange = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.changeId] }),
     index("applied_change_applied_at_idx").on(table.appliedAt),
+  ],
+);
+
+// Feature 4: sharing (specs/004-sharing-and-real-time/data-model.md). Neither table is synced.
+
+/** A link that invites someone to a list. Only the token's hash is kept (research R4). */
+export const invitation = sqliteTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => list.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+    /** The account created through this link (research R5). */
+    claimedBy: text("claimed_by").references(() => user.id),
+    usedAt: integer("used_at"),
+    usedBy: text("used_by").references(() => user.id),
+  },
+  (table) => [index("invitation_list_idx").on(table.listId)],
+);
+
+export type InvitationRecord = typeof invitation.$inferSelect;
+
+/** An address that may create an account (ADR-024). The address is cleared on removal (FR-042). */
+export const allowedEmail = sqliteTable(
+  "allowed_email",
+  {
+    id: text("id").primaryKey(),
+    email: text("email"),
+    addedBy: text("added_by")
+      .notNull()
+      .references(() => user.id),
+    addedAt: integer("added_at").notNull(),
+    removedBy: text("removed_by").references(() => user.id),
+    deletedAt: integer("deleted_at"),
+  },
+  (table) => [
+    uniqueIndex("allowed_email_email_idx")
+      .on(table.email)
+      .where(sql`deleted_at IS NULL`),
   ],
 );

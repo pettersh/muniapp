@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { CompletedSection } from "../components/completed-section";
 import { ListMenu } from "../components/list-menu";
+import { SharingButton } from "../components/sharing-button";
 import { Page } from "../components/page";
 import { TaskList } from "../components/sortable-tasks";
 import { TaskInput } from "../components/task-input";
 import { listColorStyle } from "../lists/color-style";
 import { useSession } from "../session";
-import { storeMessages } from "../store/events";
+import { listLeft, storeMessages } from "../store/events";
 import { useIncompleteTasks, useList, useMembership } from "../store/queries";
 import { sortTasks } from "../store/sort";
 
@@ -39,7 +40,7 @@ export function ListPage() {
   useEffect(() => {
     if (list) shown.current = list;
     if (list === null && shown.current) {
-      if (!deletingHere.current) {
+      if (!deletingHere.current && !listLeft(shown.current.id)) {
         storeMessages.emit({ kind: "listDeleted", name: shown.current.name });
       }
       shown.current = null;
@@ -84,13 +85,16 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
       back="/"
       headingInBar
       actions={
-        <ListMenu
-          list={list}
-          taskSort={taskSort}
-          isOwner={membership?.role === "owner"}
-          shareTitles={() => sorted.map((task) => task.title)}
-          onDeleting={onDeleting}
-        />
+        <>
+          <SharingButton listId={list.id} />
+          <ListMenu
+            list={list}
+            taskSort={taskSort}
+            isOwner={membership?.role === "owner"}
+            shareTitles={() => sorted.map((task) => task.title)}
+            onDeleting={onDeleting}
+          />
+        </>
       }
     >
       {!manual ? <p className="muted hint">{t("list.sort.hint")}</p> : null}

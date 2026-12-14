@@ -41,14 +41,20 @@ export function addList(
 
 export function addMember(
   db: Db,
-  options: { listId: string; userId: string; role: "owner" | "editor"; deletedAt?: number | null },
+  options: {
+    listId: string;
+    userId: string;
+    role: "owner" | "editor";
+    deletedAt?: number | null;
+    addedAt?: number;
+  },
 ): void {
   db.insert(schema.membership)
     .values({
       listId: options.listId,
       userId: options.userId,
       role: options.role,
-      addedAt: 1,
+      addedAt: options.addedAt ?? 1,
       updatedAt: 1,
       deletedAt: options.deletedAt ?? null,
       version: ++versionCounter,

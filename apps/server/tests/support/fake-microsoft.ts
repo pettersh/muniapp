@@ -1,6 +1,7 @@
 // Drives sign-in against the fake Microsoft (research R12). The app runs in-process; the fake runs
 // as a real HTTP server, because Better Auth calls its token endpoint over the network. Each
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import {
   startFakeMicrosoft,
@@ -8,7 +9,9 @@ import {
   type FakeMicrosoft,
 } from "../../scripts/fake-microsoft.js";
 import { createApp } from "../../src/app.js";
+import * as schema from "../../src/db/schema.js";
 import { AccessRules } from "../../src/auth/access-rules.js";
+import { AllowlistStore } from "../../src/auth/allowlist-store.js";
 import { createAuth } from "../../src/auth/auth.js";
 import { loadConfig } from "../../src/config.js";
 import { WriteGate } from "../../src/db/write-gate.js";
@@ -78,6 +81,44 @@ export interface TestAppOptions {
   gate?: WriteGate;
   /** Reuse a database, as a new app instance with new configuration would. */
   database?: ReturnType<typeof temporaryDatabase>;
+  /** Shorter ping and session-check intervals for the live stream. */
+  liveTimings?: { pingMs?: number; sessionCheckMs?: number };
+}
+
+/** Who added the seeded addresses: no user, since the tests start with none (ADR-024). */
+export const seededBy = "00000000-0000-4000-8000-00000000a11e";
+
+/**
+ * Puts addresses on the allowlist, as the administrator would on the admin page (feature 4,
+ * ADR-024). The rows name no real user, so the foreign key is turned off while they are written.
+ * A database reused from an earlier app keeps its rows.
+ */
+export function seedAllowlist(
+  database: ReturnType<typeof temporaryDatabase>,
+  emails: string,
+): void {
+  const listed = new Set(
+    database.db
+      .select({ email: schema.allowedEmail.email })
+      .from(schema.allowedEmail)
+      .all()
+      .map((row) => row.email),
+  );
+  const fresh = emails
+    .split(/[\s,;]+/)
+    .filter((email) => email !== "" && !listed.has(email.toLowerCase()));
+  if (fresh.length === 0) return;
+  database.sqlite.pragma("foreign_keys = OFF");
+  try {
+    for (const email of fresh) {
+      database.db
+        .insert(schema.allowedEmail)
+        .values({ id: randomUUID(), email: email.toLowerCase(), addedBy: seededBy, addedAt: 1 })
+        .run();
+    }
+  } finally {
+    database.sqlite.pragma("foreign_keys = ON");
+  }
 }
 
 /** A migrated database, the app with sign-in against the fake, and the captured log lines. */
@@ -97,10 +138,13 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
           MICROSOFT_AUTHORITY: fake.url,
         }),
     ADMIN_EMAIL: options.adminEmail ?? "admin@example.com",
-    ALLOWED_EMAILS: options.allowedEmails ?? "kari@example.com",
   });
   const gate = options.gate ?? WriteGate.alwaysOpen();
-  const rules = new AccessRules(config.access);
+  seedAllowlist(database, options.allowedEmails ?? "kari@example.com");
+  const rules = new AccessRules({
+    adminEmail: config.access.adminEmail,
+    allowlist: new AllowlistStore(database.db, gate),
+  });
   const auth = createAuth({ config, db: database.db, gate, logger, rules });
   const health = new Health({
     version: "test",
@@ -118,6 +162,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     appUrl,
     db: database.db,
     gate,
+    liveTimings: options.liveTimings,
   });
   return {
     app,
@@ -266,8 +311,14 @@ export class Browser {
     throw new Error("Too many redirects");
   }
 
-  /** Starts a sign-in as the app does: a handoff, then Better Auth's social sign-in. */
-  async startSignIn(returnTo = "/"): Promise<{ handoffId: string; microsoftUrl: URL }> {
+  /**
+   * Starts a sign-in as the app does: a handoff, then Better Auth's social sign-in, with an
+   * invitation token in `additionalData` when one is given (feature 4 research R5).
+   */
+  async startSignIn(
+    returnTo = "/",
+    invitation?: string,
+  ): Promise<{ handoffId: string; microsoftUrl: URL }> {
     const start = await this.request("/api/auth/handoff/start", {
       method: "POST",
       json: { returnTo },
@@ -280,6 +331,7 @@ export class Browser {
         provider: "microsoft",
         callbackURL: `/api/auth/handoff/complete?h=${handoffId}`,
         errorCallbackURL: "/sign-in",
+        ...(invitation ? { additionalData: { invitation } } : {}),
       },
     });
     if (social.status !== 200) throw new Error(`sign-in/social answered ${social.status}`);
@@ -321,9 +373,12 @@ export class Browser {
    */
   async signIn(
     identity: FakeIdentity & { cancel?: boolean },
-    options: { returnTo?: string; callbackIn?: Browser } = {},
+    options: { returnTo?: string; callbackIn?: Browser; invitation?: string } = {},
   ): Promise<FollowResult & { handoffId: string }> {
-    const { handoffId, microsoftUrl } = await this.startSignIn(options.returnTo);
+    const { handoffId, microsoftUrl } = await this.startSignIn(
+      options.returnTo,
+      options.invitation,
+    );
     const callback = await this.approveAtMicrosoft(microsoftUrl, identity);
     const result = await (options.callbackIn ?? this).follow(callback);
     return { ...result, handoffId };

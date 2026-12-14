@@ -27,6 +27,7 @@ export function toMembershipRow(record: MembershipRecord): MembershipRow {
     addedAt: record.addedAt,
     updatedAt: record.updatedAt,
     deletedAt: record.deletedAt,
+    removedBy: record.removedBy,
   };
 }
 

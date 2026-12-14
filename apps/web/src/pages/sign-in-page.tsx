@@ -24,6 +24,7 @@ export function SignInPage() {
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const next = params.get("next");
   const errorCode = params.get("error");
+  const info = params.get("info");
 
   useEffect(() => {
     api("/api/session-status")
@@ -67,10 +68,22 @@ export function SignInPage() {
       : errorCode
         ? t(signInErrorMessageKey(errorCode))
         : null);
+  // After declining an invitation, or deleting the account (feature 4).
+  const infoText =
+    info === "declined"
+      ? t("signIn.info.declined")
+      : info === "accountDeleted"
+        ? t("signIn.info.accountDeleted")
+        : null;
 
   return (
     <Page title={t("signIn.title")} heading={t("app.name")}>
       <p>{t("signIn.intro")}</p>
+      {infoText ? (
+        <p role="status" className="message">
+          {infoText}
+        </p>
+      ) : null}
       <p role="alert" className="message message-error">
         {message}
       </p>

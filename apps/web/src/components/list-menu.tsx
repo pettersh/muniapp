@@ -28,6 +28,7 @@ import { save } from "../lists/save";
 import { shareList } from "../lists/share-text";
 import { deleteList, renameList, setTaskSort } from "../store/changes";
 import { storeMessages } from "../store/events";
+import { useMembers } from "../store/queries";
 import { Icon } from "./icon";
 
 /**
@@ -52,6 +53,8 @@ export function ListMenu({
 }) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
+  // A shared list is deleted for every member, and the confirmation says so (FR-019).
+  const shared = (useMembers(list.id)?.length ?? 0) > 1;
   const [name, setName] = useState(list.name);
   const [error, setError] = useState<string | null>(null);
 
@@ -191,7 +194,7 @@ export function ListMenu({
       >
         <Dialog role="alertdialog" className="dialog">
           <Heading slot="title">{t("list.delete.confirmTitle", { name: list.name })}</Heading>
-          <p>{t("list.delete.confirmBody")}</p>
+          <p>{t(shared ? "list.delete.confirmBodyShared" : "list.delete.confirmBody")}</p>
           <div className="actions">
             <Button className="button button-secondary" onPress={() => setDialog(null)}>
               {t("common.cancel")}

@@ -35,6 +35,7 @@ describe("the sign-in page (US1)", () => {
     state_mismatch: en["signIn.error.interrupted"],
     invalid_code: en["signIn.error.interrupted"],
     handoff_expired: en["signIn.error.interrupted"],
+    invitation_used: en["signIn.error.invitationUsed"],
     unable_to_create_user: en["signIn.error.generic"],
   };
 

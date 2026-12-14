@@ -6,6 +6,7 @@ import { Button } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { api, useOffline } from "../api";
 import { db, getMeta } from "../store/db";
+import { useMembers } from "../store/queries";
 import { TaskItem } from "./task-item";
 
 /** How many completed tasks are added at a time (UX-09, research R9). */
@@ -26,6 +27,7 @@ const completedOf = (listId: string) =>
 export function CompletedSection({ listId }: { listId: string }) {
   const { t } = useTranslation();
   const offline = useOffline();
+  const shared = (useMembers(listId)?.length ?? 0) > 1;
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(completedBatch);
   const [serverTasks, setServerTasks] = useState<TaskRow[]>([]);
@@ -144,13 +146,13 @@ export function CompletedSection({ listId }: { listId: string }) {
             <ul className="tasks" aria-label={t("completed.heading")}>
               {localShown.map((task) => (
                 <li key={task.id}>
-                  <TaskItem task={task} />
+                  <TaskItem task={task} showCompletedBy={shared} />
                 </li>
               ))}
               {deviceDone
                 ? fromServer.map((task) => (
                     <li key={task.id}>
-                      <TaskItem task={task} fromServer />
+                      <TaskItem task={task} fromServer showCompletedBy={shared} />
                     </li>
                   ))
                 : null}

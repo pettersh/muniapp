@@ -21,11 +21,11 @@ import {
 } from "drizzle-orm";
 import type { Hono } from "hono";
 import type { AppEnv } from "../app.js";
-import { visibleListIds } from "../access/membership.js";
+import { ownEndedMemberships, peopleFor, visibleListIds } from "../access/membership.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
 import { list, membership, syncCounter, task, user } from "../db/schema.js";
-import { toListRow, toMembershipRow, toTaskRow } from "./rows.js";
+import { toListRow, toMembershipRow, toTaskRow, type Tx } from "./rows.js";
 
 /** Tasks completed longer ago than this are not sent to a new device (research R8, FR-026). */
 export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
@@ -49,19 +49,25 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
         tx.select({ value: user.confirmDelete }).from(user).where(eq(user.id, userId)).get()
           ?.value ?? true,
     };
-    if (listIds.length === 0) {
+    // Always complete, like completedCounts (feature 4 research R9).
+    const people = peopleFor(tx, userId);
+    const first = since === 0;
+    // The user's own memberships that ended after `since`: the device learns of a removal from
+    // them, and of nothing else about those lists (feature 4 research R6). A new device needs none.
+    const ownEnded = first ? [] : ownEndedMemberships(tx, userId, since);
+    if (listIds.length === 0 && ownEnded.length === 0) {
       return {
         lists: [],
         memberships: [],
         tasks: [],
         completedCounts: {},
         settings,
+        people,
         version: Math.max(counter, since),
         hasMore: false,
       };
     }
 
-    const first = since === 0;
     // A new device needs neither deleted rows nor tasks completed more than 30 days ago.
     const listWhere = (extra?: SQL): SQL | undefined =>
       and(inArray(list.id, listIds), first ? isNull(list.deletedAt) : undefined, extra);
@@ -83,9 +89,21 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
         extra,
       );
     const membershipWhere = (extra?: SQL): SQL | undefined =>
-      and(inArray(membership.listId, liveListIds), extra);
+      and(
+        inArray(membership.listId, liveListIds),
+        first ? isNull(membership.deletedAt) : undefined,
+        extra,
+      );
 
-    const read = (extra: (version: Column) => SQL, limit?: number): Entry[] => {
+    const read = (
+      extra: (version: Column) => SQL,
+      keep: (version: number) => boolean,
+      limit?: number,
+    ): Entry[] => {
+      const ended = ownEnded
+        .filter((r) => keep(r.version))
+        .map((r): Entry => ({ kind: "membership", version: r.version, row: toMembershipRow(r) }));
+      if (listIds.length === 0) return ended;
       const lists = tx
         .select()
         .from(list)
@@ -120,19 +138,32 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
               .limit(limit ?? -1)
               .all()
               .map((r): Entry => ({ kind: "task", version: r.version, row: toTaskRow(r) }));
-      return [...lists, ...memberships, ...tasks].sort((a, b) => a.version - b.version);
+      return [...lists, ...memberships, ...ended, ...tasks].sort((a, b) => a.version - b.version);
     };
 
-    let entries = read((version) => gt(version, since), maxPullRows + 1);
+    let entries = read(
+      (version) => gt(version, since),
+      (version) => version > since,
+      maxPullRows + 1,
+    );
     let hasMore = false;
     let version = Math.max(counter, since);
     if (entries.length > maxPullRows) {
       hasMore = true;
       const last = entries[maxPullRows - 1]!.version;
       entries = entries.filter((entry) => entry.version < last);
-      entries.push(...read((v) => eq(v, last)));
+      entries.push(
+        ...read(
+          (v) => eq(v, last),
+          (v) => v === last,
+        ),
+      );
       version = last;
     }
+
+    // Lists the user joined after `since`: their rows are older than the membership, so they are
+    // sent whole, as on a first pull (feature 4 data-model.md `membership.joined_version`).
+    if (!first) entries = withJoinedLists(tx, userId, since, listIds, now, entries);
 
     const completedCounts: Record<string, number> = {};
     for (const id of listIds) completedCounts[id] = 0;
@@ -153,10 +184,79 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
       tasks: entries.flatMap((e) => (e.kind === "task" ? [e.row] : [])),
       completedCounts,
       settings,
+      people,
       version,
       hasMore,
     };
   });
+}
+
+/** The key that tells two entries apart: the same row is sent once. */
+const entryKey = (entry: Entry): string =>
+  entry.kind === "list"
+    ? `list:${entry.row.id}`
+    : entry.kind === "task"
+      ? `task:${entry.row.id}`
+      : `membership:${entry.row.listId}:${entry.row.userId}`;
+
+/**
+ * Adds the whole of each list the user joined after `since`, or joined again: the list, its active
+ * memberships, and its tasks that are not deleted, without those completed more than 30 days ago.
+ * A page that holds the join sends them, also when it is split.
+ */
+function withJoinedLists(
+  tx: Tx,
+  userId: string,
+  since: number,
+  listIds: string[],
+  now: number,
+  entries: Entry[],
+): Entry[] {
+  if (listIds.length === 0) return entries;
+  const joined = tx
+    .select({ listId: membership.listId })
+    .from(membership)
+    .innerJoin(list, eq(list.id, membership.listId))
+    .where(
+      and(
+        eq(membership.userId, userId),
+        isNull(membership.deletedAt),
+        gt(membership.joinedVersion, since),
+        inArray(membership.listId, listIds),
+        isNull(list.deletedAt),
+      ),
+    )
+    .all()
+    .map((row) => row.listId);
+  if (joined.length === 0) return entries;
+  const whole: Entry[] = [
+    ...tx
+      .select()
+      .from(list)
+      .where(inArray(list.id, joined))
+      .all()
+      .map((r): Entry => ({ kind: "list", version: r.version, row: toListRow(r) })),
+    ...tx
+      .select()
+      .from(membership)
+      .where(and(inArray(membership.listId, joined), isNull(membership.deletedAt)))
+      .all()
+      .map((r): Entry => ({ kind: "membership", version: r.version, row: toMembershipRow(r) })),
+    ...tx
+      .select()
+      .from(task)
+      .where(
+        and(
+          inArray(task.listId, joined),
+          isNull(task.deletedAt),
+          or(isNull(task.completedAt), gte(task.completedAt, now - deviceCompletedWindowMs)),
+        ),
+      )
+      .all()
+      .map((r): Entry => ({ kind: "task", version: r.version, row: toTaskRow(r) })),
+  ];
+  const seen = new Set(entries.map(entryKey));
+  return [...whole.filter((entry) => !seen.has(entryKey(entry))), ...entries];
 }
 
 /** `GET /api/sync/pull?since=<version>` (signedIn). */

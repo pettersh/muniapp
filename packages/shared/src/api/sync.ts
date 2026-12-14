@@ -119,6 +119,11 @@ export const membershipRow = z.object({
   addedAt: z.number(),
   updatedAt: z.number(),
   deletedAt: z.number().nullable(),
+  /**
+   * The owner who removed the member; null while active or when they left; the user's own ID when
+   * they deleted their account (feature 4 data-model.md `membership.removed_by`).
+   */
+  removedBy: z.string().nullable(),
 });
 export type MembershipRow = z.infer<typeof membershipRow>;
 
@@ -180,6 +185,13 @@ export type PushResponse = z.infer<typeof pushResponse>;
 /** Query of `GET /api/sync/pull`. */
 export const pullQuery = z.object({ since: z.coerce.number().int().nonnegative().default(0) });
 
+/**
+ * A person the user may see in their lists, now or before (feature 4 research R9). Never an email
+ * address. A deleted account has an empty name and `deleted: true`.
+ */
+export const person = z.object({ id: z.string(), name: z.string(), deleted: z.boolean() });
+export type Person = z.infer<typeof person>;
+
 /** Answer of `GET /api/sync/pull`. */
 export const pullResponse = z.object({
   lists: z.array(listRow),
@@ -188,6 +200,8 @@ export const pullResponse = z.object({
   /** For each list, the number of completed tasks on the server that are not deleted. */
   completedCounts: z.record(z.string(), z.number().int().nonnegative()),
   settings: userSettings,
+  /** Every person in the user's lists, always complete (feature 4 data-model.md). */
+  people: z.array(person),
   version: z.number().int().nonnegative(),
   hasMore: z.boolean(),
 });

@@ -5,7 +5,7 @@ import { NewListDialog } from "../components/new-list-dialog";
 import { Page } from "../components/page";
 import { ProfileMenu } from "../components/profile-menu";
 import { useSession } from "../session";
-import { useLists } from "../store/queries";
+import { useLists, useMemberCounts } from "../store/queries";
 import { useFirstPullDone } from "../store/sync-status";
 
 /**
@@ -18,6 +18,7 @@ export function HomePage() {
   const { t } = useTranslation();
   const { me } = useSession();
   const lists = useLists();
+  const memberCounts = useMemberCounts();
   const firstPullDone = useFirstPullDone();
   const offline = useOffline();
   const fetching = firstPullDone === false && !offline && (lists?.length ?? 0) === 0;
@@ -34,7 +35,11 @@ export function HomePage() {
         <ul className="list-rows">
           {lists.map(({ list, incomplete }) => (
             <li key={list.id}>
-              <ListRow list={list} open={incomplete} />
+              <ListRow
+                list={list}
+                open={incomplete}
+                shared={(memberCounts?.get(list.id) ?? 1) > 1}
+              />
             </li>
           ))}
         </ul>

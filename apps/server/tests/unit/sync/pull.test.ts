@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { SyncChange } from "@muni/shared";
 import { generateNKeysBetween } from "fractional-indexing";
 import { describe, expect, it } from "vitest";
+import * as schema from "../../../src/db/schema.js";
+import { VersionedWrites } from "../../../src/sharing/versions.js";
 import { applyChange } from "../../../src/sync/apply.js";
 import { deviceCompletedWindowMs, readPull } from "../../../src/sync/pull.js";
 import { addList, addMember, addTask, addUser } from "../fixtures.js";
@@ -155,5 +157,53 @@ describe("readPull (contracts/sync-api.md)", () => {
     const listId = addList(db, { owner: ola });
     addMember(db, { listId, userId: kari, role: "editor" });
     expect(readPull(db, kari, 0).lists.map((l) => l.id)).toEqual([listId]);
+  });
+
+  it("sends people in full on every page, also without lists, and removedBy on memberships", () => {
+    const { db, kari } = setup();
+    expect(readPull(db, kari, 0).people).toEqual([]);
+    const ola = addUser(db);
+    const per = addUser(db);
+    const listId = addList(db, { owner: ola });
+    addMember(db, { listId, userId: kari, role: "editor" });
+    addMember(db, { listId, userId: per, role: "editor", deletedAt: 5 });
+    const first = readPull(db, kari, 0);
+    expect(first.people.map((p) => p.id).sort()).toEqual([kari, ola, per].sort());
+    expect(first.memberships.every((m) => "removedBy" in m)).toBe(true);
+    // A later pull with nothing new still carries everyone.
+    expect(readPull(db, kari, first.version).people).toHaveLength(3);
+  });
+
+  it("sends a removed member only their own ended membership, and a new device none", () => {
+    const { db, kari } = setup();
+    const ola = addUser(db);
+    const listId = addList(db, { owner: ola, name: "Secret" });
+    addMember(db, { listId, userId: kari, role: "editor" });
+    addTask(db, { listId, createdBy: ola, title: "Hidden" });
+    // The fixtures' versions run ahead of the counter; move it past them, as real writes would.
+    db.update(schema.syncCounter).set({ value: 2_000_000 }).run();
+    const before = readPull(db, kari, 0);
+    expect(before.lists).toHaveLength(1);
+
+    db.transaction((tx) =>
+      new VersionedWrites(tx, 99).membership(listId, kari, { deletedAt: 99, removedBy: ola }),
+    );
+
+    const after = readPull(db, kari, before.version);
+    expect(after.lists).toEqual([]);
+    expect(after.tasks).toEqual([]);
+    expect(after.people).toEqual([]);
+    expect(after.memberships).toEqual([
+      expect.objectContaining({ listId, userId: kari, deletedAt: 99, removedBy: ola }),
+    ]);
+    expect(after.version).toBeGreaterThan(before.version);
+    // Once stored, it is not sent again.
+    expect(readPull(db, kari, after.version).memberships).toEqual([]);
+    // A first pull leaves ended memberships out.
+    expect(readPull(db, kari, 0)).toMatchObject({ lists: [], memberships: [] });
+    // The owner's pull still has the ended row, so their devices drop the member.
+    const owners = readPull(db, ola, before.version).memberships;
+    expect(owners).toEqual([expect.objectContaining({ userId: kari, deletedAt: 99 })]);
+    expect(readPull(db, ola, 0).memberships.map((m) => m.userId)).toEqual([ola]);
   });
 });

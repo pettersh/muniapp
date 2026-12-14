@@ -200,8 +200,12 @@ describe("the settings page (US4)", () => {
     await renderApp("/settings");
     await nameField();
     const links = screen.getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([en["common.back"]]);
-    expect(links[0]!.getAttribute("href")).toBe("/");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/",
+      // "Delete account" (feature 4 US5).
+      "/settings/delete-account",
+    ]);
+    expect(links[0]!.getAttribute("aria-label")).toBe(en["common.back"]);
   });
 
   it("shows the picture or initials, the name and the email address in the profile section", async () => {

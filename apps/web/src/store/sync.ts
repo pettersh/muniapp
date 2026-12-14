@@ -8,7 +8,7 @@ import {
 import { api, ApiError, OfflineError } from "../api";
 import { db, getMeta, setMeta, type OutboxEntry } from "./db";
 import { channel, localChanges, storeMessages } from "./events";
-import { dropOldCompleted, storePullPage, storeRejected } from "./pull";
+import { dropOldCompleted, listOf, storePullPage, storeRejected, type LostList } from "./pull";
 
 /**
  * The sync engine (research R11, R12, contracts/sync-api.md). It pushes the outbox in order, in
@@ -79,14 +79,44 @@ async function nameFor(change: SyncChange): Promise<string | null> {
   }
 }
 
+/**
+ * `forbidden` rejections in this sync, held until its pull has run: when the pull says the user
+ * lost the list, they fold into the one "no longer have access" message (feature 4 rule 10).
+ */
+interface HeldRejection {
+  listId: string | null;
+  name: string | null;
+}
+let held: HeldRejection[] = [];
+let lost: LostList[] = [];
+
 async function reject(
   entry: OutboxEntry,
   reason: RejectionReason,
   current: CurrentRow | undefined,
 ): Promise<void> {
   const name = await nameFor(entry.change);
+  const listId = await listOf(entry);
   await storeRejected(entry, current);
-  storeMessages.emit({ kind: "rejected", reason, name });
+  if (reason === "forbidden") held.push({ listId, name });
+  else storeMessages.emit({ kind: "rejected", reason, name });
+}
+
+/** Says what this sync learned: lists the user was removed from, and the remaining rejections. */
+async function reportAccess(): Promise<void> {
+  const userId = await getMeta("userId");
+  const gone = new Set(lost.map((list) => list.listId));
+  for (const list of lost) {
+    // No message when the user left, or for a list the device never had.
+    if (list.removedBy === null || list.removedBy === userId || list.name === null) continue;
+    storeMessages.emit({ kind: "noAccess", name: list.name });
+  }
+  for (const rejection of held) {
+    if (rejection.listId !== null && gone.has(rejection.listId)) continue;
+    storeMessages.emit({ kind: "rejected", reason: "forbidden", name: rejection.name });
+  }
+  held = [];
+  lost = [];
 }
 
 /** Takes the oldest waiting changes and marks them sent, in one transaction (rule 3). */
@@ -145,7 +175,7 @@ async function pullAll(): Promise<void> {
   for (;;) {
     const since = (await getMeta("version")) ?? 0;
     const page = pullResponse.parse(await api(`/api/sync/pull?since=${since}`));
-    await storePullPage(page);
+    lost.push(...(await storePullPage(page)));
     if (!page.hasMore) break;
   }
   await dropOldCompleted();
@@ -164,8 +194,12 @@ async function run(): Promise<void> {
     do {
       again = false;
       await withLock(async () => {
-        await pushAll();
-        await pullAll();
+        try {
+          await pushAll();
+          await pullAll();
+        } finally {
+          await reportAccess();
+        }
       });
     } while (again && started);
     failures = 0;

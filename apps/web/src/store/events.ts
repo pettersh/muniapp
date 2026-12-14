@@ -33,7 +33,24 @@ export type StoreMessage =
   /** The open list or task disappeared after a sync: deleted on another device. */
   | { kind: "listDeleted"; name: string }
   | { kind: "taskDeleted"; name: string }
+  /** Another member removed the user from a list (feature 4 FR-013). */
+  | { kind: "noAccess"; name: string }
   /** A short confirmation, such as "Copied". */
   | { kind: "info"; text: string };
 
 export const storeMessages = channel<StoreMessage>();
+
+/**
+ * Lists that left the device because the user is no longer a member (feature 4 rules 10 and 11).
+ * The open list and task pages say nothing of their own for these: the sync's message, or the
+ * user's own leaving, already did.
+ */
+const listsLeft = new Set<string>();
+
+export function markListLeft(listId: string): void {
+  listsLeft.add(listId);
+}
+
+export function listLeft(listId: string): boolean {
+  return listsLeft.has(listId);
+}

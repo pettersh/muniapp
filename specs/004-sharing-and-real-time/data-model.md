@@ -77,6 +77,7 @@ When `deleted_at` is set: `name` is `""`, `email` is `<id>@deleted.invalid`, and
 | `deleted_at` | integer | Now used: set when the member leaves, is removed, or deletes their account |
 | `removed_by` | text, → `user.id` | The owner who removed the member. Null when they left. For account deletion: the user's own ID |
 | `added_at` | integer, not null | Set again when a removed member rejoins. Decides "longest on the list" |
+| `joined_version` | integer, not null, default 0 | The sync version at which the membership began or began again. A non-first pull sends the whole list (list, active memberships, tasks as on a first pull) when this is above `since`, because the list's own rows are older than the membership. Added during implementation: without it, a device that had synced before joining never received the list |
 
 **States**:
 
@@ -86,7 +87,7 @@ When `deleted_at` is set: `name` is `""`, `email` is `<id>@deleted.invalid`, and
 editor --transfer ownership to them--> owner
 owner  --transfer ownership away--> editor
 editor --leave / removed / account deleted--> ended (deleted_at set)
-ended  --accept a new invitation--> editor (deleted_at cleared, added_at = now)
+ended  --accept a new invitation--> editor (deleted_at cleared, added_at = now, joined_version = the new version)
 owner  --account deleted, other members remain--> ended; the longest editor becomes owner
 ```
 

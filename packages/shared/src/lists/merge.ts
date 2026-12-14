@@ -80,6 +80,7 @@ export function applyMembershipChange(
           addedAt: now,
           updatedAt: now,
           deletedAt: null,
+          removedBy: null,
         }
       );
     case "list.setTaskSort":

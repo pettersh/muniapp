@@ -326,4 +326,64 @@ describe("the sync engine (research R11, contracts/sync-api.md)", () => {
     await idle();
     expect((await db.tasks.toArray()).map((task) => task.title)).toEqual(["Recent"]);
   });
+
+  describe("losing access to a list (feature 4 rule 10)", () => {
+    const ola = "33333333-3333-4333-8333-333333333333";
+
+    /** A list the user is an editor of, with a waiting change to its task. */
+    async function removedWithWaitingChange() {
+      await ownedBy();
+      const listId = await createList("Groceries");
+      const taskId = await createTask(listId, "Milk");
+      await db.outbox.clear();
+      await updateTask(taskId, { title: "Oat milk" });
+      const me = (await db.memberships.where("listId").equals(listId).first())!;
+      return { listId, taskId, me };
+    }
+
+    it("shows one message, folding forbidden rejections for the list into it", async () => {
+      const { listId, me } = await removedWithWaitingChange();
+      const seen = messages();
+      fakeServer({
+        answer: () => ({ outcome: "rejected", reason: "forbidden" }),
+        pages: [
+          emptyPage({
+            memberships: [{ ...me, role: "editor", deletedAt: 5, removedBy: ola }],
+            version: 9,
+          }),
+        ],
+      });
+      startSync();
+      await idle();
+      expect(seen).toEqual([{ kind: "noAccess", name: "Groceries" }]);
+      expect(await db.lists.get(listId)).toBeUndefined();
+      expect(await db.outbox.count()).toBe(0);
+    });
+
+    it("shows no message when the user left", async () => {
+      const { me } = await removedWithWaitingChange();
+      await db.outbox.clear();
+      const seen = messages();
+      fakeServer({
+        pages: [
+          emptyPage({
+            memberships: [{ ...me, role: "editor", deletedAt: 5, removedBy: null }],
+            version: 9,
+          }),
+        ],
+      });
+      startSync();
+      await idle();
+      expect(seen).toEqual([]);
+    });
+
+    it("still says forbidden for a list the user keeps", async () => {
+      await removedWithWaitingChange();
+      const seen = messages();
+      fakeServer({ answer: () => ({ outcome: "rejected", reason: "forbidden" }) });
+      startSync();
+      await idle();
+      expect(seen).toEqual([{ kind: "rejected", reason: "forbidden", name: "Oat milk" }]);
+    });
+  });
 });

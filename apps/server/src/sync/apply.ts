@@ -5,18 +5,11 @@ import type {
   RejectionReason,
   SyncChange,
 } from "@muni/shared";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { membershipLookup } from "../access/membership.js";
 import { decide, type Action, type Actor, type ListAction } from "../access/policy.js";
-import {
-  list,
-  membership,
-  syncCounter,
-  task,
-  user,
-  type ListRecord,
-  type TaskRecord,
-} from "../db/schema.js";
+import { list, membership, task, user, type ListRecord, type TaskRecord } from "../db/schema.js";
+import { nextVersion } from "../sharing/versions.js";
 import { toListRow, toMembershipRow, toTaskRow, type Tx } from "./rows.js";
 
 /**
@@ -146,18 +139,6 @@ export function applyChange(
   }
 }
 
-/** Raises the sync counter by one and returns the new value (research R2). */
-function nextVersion(tx: Tx): number {
-  const row = tx
-    .update(syncCounter)
-    .set({ value: sql`${syncCounter.value} + 1` })
-    .where(eq(syncCounter.id, 1))
-    .returning({ value: syncCounter.value })
-    .get();
-  if (!row) throw new Error("The sync counter is missing");
-  return row.value;
-}
-
 type SyncedTable = typeof list | typeof membership | typeof task;
 
 /** Sets `fields` on the rows `where` selects, with a new version and the server's time. */
@@ -278,6 +259,7 @@ function createList(ctx: ApplyContext, change: ChangeOf<"list.create">): ChangeO
       updatedAt: now,
       deletedAt: null,
       version,
+      joinedVersion: version,
     })
     .run();
   return applied;

@@ -1,0 +1,67 @@
+import { translations } from "@muni/shared";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { addMember, listsApi, ola, pullWithPeople, seed } from "./lists-support";
+import { current, expectNoAxeViolations, kari, renderApp } from "./support";
+
+const en = translations.en;
+const people = [{ id: kari.id, name: kari.displayName }, ola];
+
+describe("the sharing control (UX-04, feature 4 FR-022)", () => {
+  it("reads 'Add person' for a list with one member, and opens the members page", async () => {
+    listsApi();
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    await renderApp(`/lists/${list.id}`);
+    const link = await screen.findByRole("link", { name: en["sharing.addPerson"] });
+    await userEvent.click(link);
+    await waitFor(() => expect(current.location).toBe(`/lists/${list.id}/members`));
+  });
+
+  it("reads '2 members' for a list with two", async () => {
+    listsApi({ "GET /api/sync/pull": pullWithPeople(people) });
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    await addMember(list.id, ola);
+    await renderApp(`/lists/${list.id}`);
+    const link = await screen.findByRole("link", { name: "2 members" });
+    expect(within(link).getByText("2")).toBeTruthy();
+  });
+});
+
+describe("the members page (US1)", () => {
+  it("lets the owner invite with a link, sharing it with the list's name", async () => {
+    const shared: ShareData[] = [];
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        shared.push(data);
+      },
+    });
+    const token = "iwwdKfFIcxlPF1WgKpKz_59y_TIa0VMNEumcaBe_UGI";
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    listsApi({
+      [`POST /api/lists/${list.id}/invitations`]: () =>
+        Response.json({ id: "i1", token, expiresAt: Date.now() + 1000 }, { status: 201 }),
+      [`GET /api/lists/${list.id}/invitations`]: () => Response.json({ invitations: [] }),
+    });
+    await renderApp(`/lists/${list.id}/members`);
+    await userEvent.click(await screen.findByRole("button", { name: en["members.invite"] }));
+    await waitFor(() => expect(shared).toHaveLength(1));
+    expect(shared[0]).toEqual({
+      text: en["members.shareText"].replace("{{name}}", "Groceries"),
+      url: `${window.location.origin}/invite#${token}`,
+    });
+    Reflect.deleteProperty(navigator, "share");
+  });
+
+  it("offers an editor no invite", async () => {
+    listsApi({ "GET /api/sync/pull": pullWithPeople(people) });
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    await addMember(list.id, { id: kari.id, name: kari.displayName }, "editor");
+    await addMember(list.id, ola, "owner");
+    await renderApp(`/lists/${list.id}/members`);
+    await screen.findByText("Ola Hansen");
+    expect(screen.queryByRole("button", { name: en["members.invite"] })).toBeNull();
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});

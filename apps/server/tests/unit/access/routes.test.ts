@@ -44,6 +44,29 @@ describe("every /api route declares its access (SV-03)", () => {
     expect(routes.find((r) => r.path === "/api/admin")?.access).toBe("admin");
   });
 
+  it("declares every route of feature 4 as contracts/http-api.md says (FR-044)", () => {
+    const routes = declaredRoutes(buildApp());
+    const access = (method: string, path: string) => {
+      const found = routes.find((r) => r.method === method && r.path === path)?.access;
+      return typeof found === "object" ? found.list : found;
+    };
+    expect(access("get", "/api/live")).toBe("signedIn");
+    expect(access("post", "/api/lists/:listId/invitations")).toBe("member.invite");
+    expect(access("get", "/api/lists/:listId/invitations")).toBe("member.invite");
+    expect(access("delete", "/api/lists/:listId/invitations/:invitationId")).toBe("member.invite");
+    for (const path of ["lookup", "accept", "decline"]) {
+      expect(access("post", `/api/invitations/${path}`)).toBe("signedIn");
+    }
+    expect(access("delete", "/api/lists/:listId/members/:userId")).toBe("member.remove");
+    expect(access("post", "/api/lists/:listId/leave")).toBe("list.leave");
+    expect(access("put", "/api/lists/:listId/owner")).toBe("list.transferOwnership");
+    expect(access("delete", "/api/me")).toBe("signedIn");
+    for (const method of ["get", "post"]) {
+      expect(access(method, "/api/admin/allowlist")).toBe("admin");
+    }
+    expect(access("delete", "/api/admin/allowlist/:id")).toBe("admin");
+  });
+
   it("names a route added without a declaration", () => {
     const app = buildApp();
     app.get("/api/sneaky", (c) => c.json({ ok: true }));

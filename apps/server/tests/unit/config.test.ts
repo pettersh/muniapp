@@ -135,16 +135,20 @@ describe("sign-in configuration (contracts/runtime-config.md)", () => {
     ).not.toThrow();
   });
 
-  it("keeps the access variables and the stamp", () => {
+  it("keeps the administrator's address and the stamp", () => {
+    const config = loadConfig({
+      ADMIN_EMAIL: "admin@example.com",
+      MUNI_SECRETS_STAMP: "abc",
+    });
+    expect(config.access).toEqual({ adminEmail: "admin@example.com" });
+    expect(config.secretsStamp).toBe("abc");
+  });
+
+  it("ignores ALLOWED_EMAILS, which feature 4 replaced with the admin page (ADR-024)", () => {
     const config = loadConfig({
       ADMIN_EMAIL: "admin@example.com",
       ALLOWED_EMAILS: "a@example.com",
-      MUNI_SECRETS_STAMP: "abc",
     });
-    expect(config.access).toEqual({
-      adminEmail: "admin@example.com",
-      allowedEmails: "a@example.com",
-    });
-    expect(config.secretsStamp).toBe("abc");
+    expect(config.access).toEqual({ adminEmail: "admin@example.com" });
   });
 });

@@ -5,12 +5,18 @@ export interface TestUser {
   name: string;
 }
 
-/** The users allowed by the server in playwright.config.ts. Each test file uses its own. */
+/** The administrator, from ADMIN_EMAIL in playwright.config.ts. */
+export const admin: TestUser = { email: "admin@example.com", name: "Ada Admin" };
+
+/** The users e2e/global-setup.ts puts on the allowlist. Each test file uses its own. */
 export const users = {
   kari: { email: "kari@example.com", name: "Kari Nordmann" },
   ola: { email: "ola@example.com", name: "Ola Nordmann" },
   nora: { email: "nora@example.com", name: "Nora Nordmann" },
   per: { email: "per@example.com", name: "Per Nordmann" },
+  siri: { email: "siri@example.com", name: "Siri Berg" },
+  tor: { email: "tor@example.com", name: "Tor Lie" },
+  una: { email: "una@example.com", name: "Una Dahl" },
 } satisfies Record<string, TestUser>;
 
 /**

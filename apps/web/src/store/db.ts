@@ -2,6 +2,7 @@ import type {
   ListRow,
   MeResponse,
   MembershipRow,
+  Person,
   SyncChange,
   TaskRow,
   UserSettings,
@@ -37,6 +38,8 @@ export interface MetaValues {
   completedCounts: Record<string, number>;
   settings: UserSettings;
   lastSyncedAt: number;
+  /** The version in the last live event, for logging and tests only (feature 4 data-model.md). */
+  liveVersion: number;
 }
 
 export type MetaKey = keyof MetaValues;
@@ -52,6 +55,8 @@ export class MuniDatabase extends Dexie {
   tasks!: EntityTable<TaskRow, "id">;
   outbox!: EntityTable<OutboxEntry, "seq">;
   meta!: Table<MetaEntry, MetaKey>;
+  /** The people in the user's lists, replaced in full on each pull (feature 4 rule 9). */
+  people!: EntityTable<Person, "id">;
 
   constructor() {
     super("muni");
@@ -63,6 +68,15 @@ export class MuniDatabase extends Dexie {
       outbox: "++seq, rowKey",
       meta: "key",
     });
+    // Feature 4 (contracts/local-store.md): adds `people`; the next pull fills it.
+    this.version(2).stores({
+      lists: "id, createdAt",
+      memberships: "[listId+userId], listId",
+      tasks: "id, listId, [listId+completedAt], [listId+deletedAt]",
+      outbox: "++seq, rowKey",
+      meta: "key",
+      people: "id",
+    });
   }
 }
 
@@ -70,7 +84,7 @@ export class MuniDatabase extends Dexie {
 export const db = new MuniDatabase();
 
 /** Every table, for transactions that write a row and its outbox entry together (rule 1). */
-export const allTables = () => [db.lists, db.memberships, db.tasks, db.outbox, db.meta];
+export const allTables = () => [db.lists, db.memberships, db.tasks, db.outbox, db.meta, db.people];
 
 export async function getMeta<K extends MetaKey>(key: K): Promise<MetaValues[K] | undefined> {
   const entry = await db.meta.get(key);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AccessRules, normaliseEmail, parseAllowlist } from "../../../src/auth/access-rules.js";
+import { AccessRules, normaliseEmail } from "../../../src/auth/access-rules.js";
 
 describe("normaliseEmail", () => {
   it("trims and lower-cases", () => {
@@ -7,35 +7,11 @@ describe("normaliseEmail", () => {
   });
 });
 
-describe("parseAllowlist (research R5)", () => {
-  it("splits on commas, semicolons and whitespace, and normalises", () => {
-    const list = parseAllowlist(
-      " Kari@Example.com, ola@example.com;per@example.com\nanne@example.com  ",
-    );
-    expect([...list.emails].sort()).toEqual([
-      "anne@example.com",
-      "kari@example.com",
-      "ola@example.com",
-      "per@example.com",
-    ]);
-    expect(list.invalidCount).toBe(0);
-  });
-
-  it("drops empty entries and counts invalid ones", () => {
-    const list = parseAllowlist(",,kari@example.com;; not-an-address a@b@c @example.com kari@");
-    expect([...list.emails]).toEqual(["kari@example.com"]);
-    expect(list.invalidCount).toBe(4);
-  });
-
-  it("is empty when unset", () => {
-    expect(parseAllowlist(undefined)).toEqual({ emails: new Set(), invalidCount: 0 });
-  });
-});
-
 describe("AccessRules", () => {
+  // The allowlist is in the database since feature 4 (ADR-024); here, a list of one.
   const rules = new AccessRules({
     adminEmail: " Admin@Example.com ",
-    allowedEmails: "kari@example.com",
+    allowlist: { has: (email) => email.trim().toLowerCase() === "kari@example.com" },
   });
 
   it("recognises the administrator regardless of case and spaces", () => {
@@ -57,7 +33,7 @@ describe("AccessRules", () => {
   });
 
   it("has no administrator when ADMIN_EMAIL is empty", () => {
-    const none = new AccessRules({ adminEmail: "  ", allowedEmails: undefined });
+    const none = new AccessRules({ adminEmail: "  " });
     expect(none.isAdmin("")).toBe(false);
     expect(none.isAdmin("admin@example.com")).toBe(false);
     expect(none.newAccountRoute("admin@example.com")).toBeNull();

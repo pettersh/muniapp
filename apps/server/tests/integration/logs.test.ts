@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createTestApp, graph, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { openLive } from "../support/live.js";
+import { accept, createList, invite, per, sharingAllowlist } from "../support/sharing.js";
 import {
+  admin,
   allowedEmails,
   kari,
   newTask,
@@ -10,6 +13,7 @@ import {
   push,
   pushRaw,
   signedIn,
+  userId,
 } from "../support/sync.js";
 
 const fake = useFakeMicrosoft();
@@ -141,5 +145,91 @@ describe("no personal data in the logs", () => {
     for (const word of ["Secret", "Bread", "Stranger", "Invalid"]) {
       expect(log).not.toContain(word);
     }
+  });
+
+  /**
+   * Feature 4 FR-047, SC-013: inviting, joining, declining, revoking, removing, leaving, handing
+   * over, live updates, deleting an account and changing the allowlist log no token, name, email
+   * address, list name or task title.
+   */
+  it("logs nothing personal through sharing, live updates and account deletion", async () => {
+    const t = createTestApp(fake(), {
+      allowedEmails: sharingAllowlist,
+      liveTimings: { pingMs: 50 },
+    });
+    const owner = await signedIn(t, kari);
+    const editor = await signedIn(t, ola);
+    const third = await signedIn(t, per);
+    const administrator = await signedIn(t, admin);
+    const secrets = new Set<string>([
+      kari.email,
+      kari.name,
+      ola.email,
+      ola.name,
+      per.email,
+      per.name,
+      admin.email,
+      "Secret shared list",
+      "Shared secret task",
+      "nina@example.com",
+      "Nina Newcomer",
+    ]);
+
+    const listId = await createList(owner, "Secret shared list");
+    const live = await openLive(owner);
+    await live.next();
+    for (const member of [editor, third]) {
+      const { token } = await invite(owner, listId);
+      secrets.add(token);
+      await member.request("/api/invitations/lookup", { method: "POST", json: { token } });
+      await accept(member, token);
+    }
+    await push(editor, [newTask(listId, "Shared secret task")]);
+    await live.next();
+
+    // A newcomer signs in through a link, then declines it.
+    const { token: declined } = await invite(owner, listId);
+    secrets.add(declined);
+    const newcomer = t.browser();
+    await newcomer.signIn(
+      { email: "nina@example.com", name: "Nina Newcomer" },
+      { invitation: declined },
+    );
+    await newcomer.request("/api/invitations/decline", {
+      method: "POST",
+      json: { token: declined },
+    });
+
+    // Revoking, removing, handing over and leaving.
+    const revoked = await invite(owner, listId);
+    secrets.add(revoked.token);
+    await owner.request(`/api/lists/${listId}/invitations/${revoked.id}`, { method: "DELETE" });
+    await owner.request(`/api/lists/${listId}/members/${userId(t, per.email)}`, {
+      method: "DELETE",
+    });
+    await owner.request(`/api/lists/${listId}/owner`, {
+      method: "PUT",
+      json: { userId: userId(t, ola.email) },
+    });
+    await owner.request(`/api/lists/${listId}/leave`, { method: "POST", json: {} });
+    await live.close();
+
+    // The allowlist, and deleting an account.
+    const entry = await administrator.request("/api/admin/allowlist", {
+      method: "POST",
+      json: { email: "nina@example.com" },
+    });
+    const { id } = (await entry.json()) as { id: string };
+    await administrator.request(`/api/admin/allowlist/${id}`, { method: "DELETE" });
+    await editor.request("/api/me", { method: "DELETE", json: { confirm: true } });
+
+    const log = t.logLines.join("");
+    for (const secret of secrets) {
+      expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+    expect(log).not.toMatch(/@example\.com/i);
+    expect(log).not.toContain("/invite#");
+    expect(log).toContain('"msg":"invitation"');
+    expect(log).toContain('"msg":"account"');
   });
 });

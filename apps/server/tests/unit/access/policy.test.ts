@@ -30,13 +30,12 @@ const listTable: Record<
   "list.leave": ["forbidden", "allow", "forbidden"],
 };
 
-const userTable: Record<
-  "profile.update" | "admin.view" | "list.create",
-  [user: Expected, admin: Expected]
-> = {
+const userTable: Record<(typeof userActions)[number], [user: Expected, admin: Expected]> = {
   "profile.update": ["allow", "allow"],
   "list.create": ["allow", "allow"],
   "admin.view": ["forbidden", "allow"],
+  "invitation.use": ["allow", "allow"],
+  "account.delete": ["allow", "allow"],
 };
 
 const listId = "list-1";
@@ -89,5 +88,26 @@ describe("the role table (contracts/access-layer.md)", () => {
       expect(outcome(actors.adminNonMember!, action as Action)).toBe(admin));
     it("no session: not_signed_in", () =>
       expect(outcome(null, action as Action)).toBe("not_signed_in"));
+  });
+});
+
+describe("a removed member counts as a non-member (feature 4 contracts/access-layer.md)", () => {
+  // The database lookup returns null for a membership with `deleted_at`; this one does the same.
+  const removed: MembershipLookup = (userId, id) =>
+    id === listId && userId === "owner" ? "owner" : null;
+  const actor: Actor = { userId: "removed", isAdmin: false };
+
+  it.each(["member.invite", "member.remove", "list.transferOwnership", "list.leave", "list.view"])(
+    "%s: forbidden",
+    (action) => {
+      expect(decide(actor, action as Action, { listId, lookup: removed })).toEqual({
+        allow: false,
+        reason: "forbidden",
+      });
+    },
+  );
+
+  it.each(["invitation.use", "account.delete"])("%s for the removed member: allow", (action) => {
+    expect(decide(actor, action as Action)).toEqual({ allow: true });
   });
 });

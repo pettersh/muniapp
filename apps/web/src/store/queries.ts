@@ -1,4 +1,4 @@
-import type { ListRow, MembershipRow, TaskRow, UserSettings } from "@muni/shared";
+import type { ListRow, MembershipRow, Person, TaskRow, UserSettings } from "@muni/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, defaultSettings, getMeta } from "./db";
 
@@ -66,4 +66,39 @@ export function useSettings(): UserSettings {
   return (
     useLiveQuery(async () => (await getMeta("settings")) ?? defaultSettings, []) ?? defaultSettings
   );
+}
+
+/**
+ * A person from the last pull, `null` when the device does not know them, `undefined` while reading
+ * (feature 4 rule 9).
+ */
+export function usePerson(id: string | null | undefined): Person | null | undefined {
+  return useLiveQuery(async () => (id ? ((await db.people.get(id)) ?? null) : null), [id]);
+}
+
+/** The list's active members, owner first, then by when they joined. */
+export function useMembers(listId: string | undefined): MembershipRow[] | undefined {
+  return useLiveQuery(async () => {
+    if (!listId) return [];
+    const rows = await db.memberships.where("listId").equals(listId).toArray();
+    return rows
+      .filter((row) => row.deletedAt === null)
+      .sort(
+        (a, b) =>
+          (a.role === "owner" ? 0 : 1) - (b.role === "owner" ? 0 : 1) ||
+          a.addedAt - b.addedAt ||
+          a.userId.localeCompare(b.userId),
+      );
+  }, [listId]);
+}
+
+/** The number of active members of each list, for the "Shared" mark on the home page. */
+export function useMemberCounts(): Map<string, number> | undefined {
+  return useLiveQuery(async () => {
+    const counts = new Map<string, number>();
+    await db.memberships.each((row) => {
+      if (row.deletedAt === null) counts.set(row.listId, (counts.get(row.listId) ?? 0) + 1);
+    });
+    return counts;
+  }, []);
 }

@@ -1,3 +1,4 @@
+import { allowlistEntry, allowlistResponse, type AllowlistEntry } from "@muni/shared";
 import { useSyncExternalStore } from "react";
 
 /** The request failed before reaching the server: the device is offline (research R15). */
@@ -95,3 +96,21 @@ export const browserWindow = {
     window.location.assign(url);
   },
 };
+
+// The allowlist on the admin page (feature 4, ADR-024). Each call needs a connection.
+
+/** The addresses that may create an account, sorted by address. */
+export async function getAllowlist(): Promise<AllowlistEntry[]> {
+  return allowlistResponse.parse(await api("/api/admin/allowlist")).entries;
+}
+
+/** Adds an address; an `ApiError` with status 409 means it is listed already. */
+export async function addToAllowlist(email: string): Promise<AllowlistEntry> {
+  return allowlistEntry.parse(
+    await api("/api/admin/allowlist", { method: "POST", json: { email } }),
+  );
+}
+
+export async function removeFromAllowlist(id: string): Promise<void> {
+  await api(`/api/admin/allowlist/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

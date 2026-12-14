@@ -2,8 +2,10 @@
 // HTTP server. Started with `--import ./dist/telemetry.js`, so that telemetry is set up first.
 import type { Server } from "node:http";
 import { serve, type ServerType } from "@hono/node-server";
+import { liveLookup } from "./access/membership.js";
 import { createApp } from "./app.js";
 import { AccessRules } from "./auth/access-rules.js";
+import { AllowlistStore } from "./auth/allowlist-store.js";
 import { createAuth } from "./auth/auth.js";
 import { removeExpiredHandoffs } from "./auth/handoff-plugin.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
@@ -12,6 +14,7 @@ import { runMigrations } from "./db/migrate.js";
 import { createStartRecords } from "./db/start-records.js";
 import { WriteGate } from "./db/write-gate.js";
 import { Health } from "./health.js";
+import { LiveHub } from "./live/hub.js";
 import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
@@ -52,8 +55,13 @@ async function main(): Promise<void> {
     mayWrite: () => backup.gate.isOpen(),
     othersHoldLease: () => backup.othersHoldLease?.() ?? true,
   });
+  // The live streams (feature 4 contracts/live-updates.md). Created once the database is open; an
+  // instance that loses the writer lease, or stops, closes them so the apps reconnect elsewhere.
+  let liveHub: LiveHub | undefined;
   const backup: Backup =
-    config.backup.mode === "azure" ? azureBackup(config, logger, health) : noBackup();
+    config.backup.mode === "azure"
+      ? azureBackup(config, logger, health, () => liveHub?.closeAll())
+      : noBackup();
 
   let database: DatabaseHandle | undefined;
   let server: ServerType | undefined;
@@ -64,6 +72,7 @@ async function main(): Promise<void> {
     stopping = true;
     logger.info({ reason }, "stopping");
     if (health.getStatus() === "ok") health.setStatus("starting");
+    liveHub?.closeAll();
     if (server) {
       const closed = new Promise<void>((resolve) => server?.close(() => resolve()));
       (server as Server).closeAllConnections();
@@ -102,17 +111,15 @@ async function main(): Promise<void> {
     setInterval(removeOld, 24 * 60 * 60 * 1000).unref();
 
     // Sign-in (research R11): name what is missing, never a value.
-    const rules = new AccessRules(config.access);
+    const rules = new AccessRules({
+      adminEmail: config.access.adminEmail,
+      allowlist: new AllowlistStore(database.db, backup.gate),
+    });
     if (config.signIn.mode === "not_configured") {
       logger.warn({ missing: config.signIn.missing }, "sign-in is turned off: variables missing");
     }
-    if (rules.allowlist.invalidCount > 0) {
-      logger.warn(
-        { invalidEntries: rules.allowlist.invalidCount },
-        "ALLOWED_EMAILS has invalid entries, which are ignored",
-      );
-    }
     const auth = createAuth({ config, db: database.db, gate: backup.gate, logger, rules });
+    liveHub = new LiveHub(liveLookup(database.db));
 
     const app = createApp({
       version: config.appVersion,
@@ -124,6 +131,7 @@ async function main(): Promise<void> {
       appUrl: config.appUrl,
       db: database.db,
       gate: backup.gate,
+      liveHub,
     });
     server = await listen(app.fetch, config.port);
   } catch (error) {
@@ -147,7 +155,12 @@ function noBackup(): Backup {
   };
 }
 
-function azureBackup(config: Config, logger: Logger, health: Health): Backup {
+function azureBackup(
+  config: Config,
+  logger: Logger,
+  health: Health,
+  onDrained: () => void,
+): Backup {
   if (config.backup.mode !== "azure") throw new Error("BACKUP_MODE is not azure");
   const lease = new WriterLease({
     container: createContainerClient(config.backup),
@@ -167,6 +180,8 @@ function azureBackup(config: Config, logger: Logger, health: Health): Backup {
   lease.onLost(() => {
     drained = true;
     health.setStatus("drained");
+    // A drained instance stops writing, so it would stop sending events too (research R3).
+    onDrained();
     void (async () => {
       await litestream.stop();
       await lease.markReleased();

@@ -1,5 +1,6 @@
 import { handoffStartResponse, returnTo as returnToSchema } from "@muni/shared";
 import { api, browserWindow } from "./api";
+import { pendingInvitation } from "./store/sharing";
 
 /** Set while a sign-in started in this tab is in progress: holds the page to return to. */
 export const signInProgressKey = "muni.signInInProgress";
@@ -29,12 +30,15 @@ export async function startSignIn(next: string | null): Promise<void> {
   const { handoffId } = handoffStartResponse.parse(
     await api("/api/auth/handoff/start", { method: "POST", json: { returnTo } }),
   );
+  // A pending invitation lets a person without an account sign in (feature 4 research R5).
+  const invitation = pendingInvitation();
   const { url } = await api<{ url: string }>("/api/auth/sign-in/social", {
     method: "POST",
     json: {
       provider: "microsoft",
       callbackURL: `/api/auth/handoff/complete?h=${encodeURIComponent(handoffId)}`,
       errorCallbackURL: "/sign-in",
+      ...(invitation ? { additionalData: { invitation } } : {}),
     },
   });
   try {

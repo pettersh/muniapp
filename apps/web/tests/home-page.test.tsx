@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { db } from "../src/store/db";
-import { listsApi, seed } from "./lists-support";
+import { addMember, listsApi, ola, seed } from "./lists-support";
 import { current, expectNoAxeViolations, kari, renderApp } from "./support";
 
 const en = translations.en;
@@ -216,4 +216,25 @@ describe("the home page (US1, L-03, feature 3b US1)", () => {
       expect(await expectNoAxeViolations()).toEqual([]);
     },
   );
+});
+
+describe("shared lists on the home page (L-04, feature 4 FR-021)", () => {
+  it("marks only lists with more than one member as shared", async () => {
+    listsApi();
+    const [shared] = await seed([
+      { name: "Groceries", createdAt: 10 },
+      { name: "Work", createdAt: 20 },
+    ]);
+    await addMember(shared.list.id, ola);
+    await renderApp("/");
+    expect(
+      await screen.findByRole("link", {
+        name: `${en["home.listRowNone"].replace("{{name}}", "Groceries")}, ${en["home.shared"]}`,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: en["home.listRowNone"].replace("{{name}}", "Work") }),
+    ).toBeTruthy();
+    expect(document.querySelectorAll(".list-row-shared")).toHaveLength(1);
+  });
 });

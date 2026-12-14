@@ -33,6 +33,26 @@ async function sortKeys() {
   return Object.fromEntries((await db.tasks.toArray()).map((task) => [task.title, task.sortKey]));
 }
 
+/** jsdom has no layout: give each row a place, 48 px apart, so dnd-kit can measure. */
+function fakeLayout() {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const row = this.closest(".tasks > li");
+    const index = row ? Array.from(row.parentElement!.children).indexOf(row) : 0;
+    const top = index * 48;
+    return {
+      x: 0,
+      y: top,
+      top,
+      left: 0,
+      right: 300,
+      bottom: top + 48,
+      width: 300,
+      height: 48,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+}
+
 async function menuMove(title: string, item: string) {
   await userEvent.click(screen.getByRole("button", { name: `Options for “${title}”` }));
   await userEvent.click(await screen.findByRole("menuitem", { name: item }));
@@ -80,25 +100,7 @@ describe("moving tasks (US5, TA-05, FR-017)", () => {
   });
 
   it("moves a task by keyboard with the drag handle", async () => {
-    // jsdom has no layout: give each row a place, 48 px apart, so dnd-kit can measure.
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      const row = this.closest(".tasks > li");
-      const index = row ? Array.from(row.parentElement!.children).indexOf(row) : 0;
-      const top = index * 48;
-      return {
-        x: 0,
-        y: top,
-        top,
-        left: 0,
-        right: 300,
-        bottom: top + 48,
-        width: 300,
-        height: 48,
-        toJSON: () => ({}),
-      } as DOMRect;
-    });
+    fakeLayout();
     await openList();
     const handle = screen.getByRole("button", { name: "Move “Milk”" });
     expect(handle.getAttribute("aria-roledescription")).toBe("sortable");
@@ -124,5 +126,30 @@ describe("moving tasks (US5, TA-05, FR-017)", () => {
     const keys = await sortKeys();
     expect([keys.Eggs, keys.Bread, keys.Butter]).toEqual(["a1", "a2", "a3"]);
     expect(keys.Eggs! < keys.Milk! && keys.Milk! < keys.Bread!).toBe(true);
+  });
+
+  it("keeps the order while dragging, and applies a pulled reorder on drop (FR-028)", async () => {
+    fakeLayout();
+    const { tasks } = await openList();
+    const handle = screen.getByRole("button", { name: "Move “Milk”" });
+    handle.focus();
+    await act(async () => {
+      fireEvent.keyDown(handle, { code: "Space", key: " " });
+    });
+    await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
+    // Another member moves "Butter" first, and a pull stores it.
+    await act(async () => {
+      await db.tasks.update(tasks[3]!.id, { sortKey: "a" });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(titles()).toEqual(["Milk", "Eggs", "Bread", "Butter"]);
+    await act(async () => {
+      fireEvent.keyDown(handle, { code: "ArrowDown", key: "ArrowDown" });
+    });
+    await act(async () => {
+      fireEvent.keyDown(handle, { code: "Space", key: " " });
+    });
+    // Dropped after "Eggs" in the newest order.
+    await waitFor(() => expect(titles()).toEqual(["Butter", "Eggs", "Milk", "Bread"]));
   });
 });

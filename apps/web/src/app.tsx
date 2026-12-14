@@ -11,16 +11,21 @@ import {
 } from "react-router";
 import { useTranslation } from "react-i18next";
 import { setUnauthorizedHandler } from "./api";
+import { accountIsGone, forgetAccount } from "./store/account";
 import { Announcer } from "./components/announcer";
 import { SyncBanner } from "./components/sync-banner";
 import { SyncMessages } from "./components/sync-messages";
 import { AdminPage } from "./pages/admin-page";
 import { HomePage } from "./pages/home-page";
+import { DeleteAccountPage } from "./pages/delete-account-page";
+import { InvitePage, InviteRoute } from "./pages/invite-page";
+import { MembersPage } from "./pages/members-page";
 import { ListPage } from "./pages/list-page";
 import { TaskPage } from "./pages/task-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SignInPage } from "./pages/sign-in-page";
 import { SessionProvider, useSession } from "./session";
+import { startLive } from "./store/live";
 import { startSync } from "./store/sync";
 
 // React Aria's links pass `routerOptions`, such as `{ replace: true }`, on to React Router.
@@ -37,9 +42,11 @@ declare module "react-aria-components" {
  */
 function RequireSession({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const { status, signedOutByUser, me } = useSession();
+  const { status, signedOutByUser, signInInfo, me } = useSession();
   const location = useLocation();
-  if (status === "signedOut" && signedOutByUser) return <Navigate to="/sign-in" replace />;
+  if (status === "signedOut" && signedOutByUser) {
+    return <Navigate to={signInInfo ? `/sign-in?info=${signInInfo}` : "/sign-in"} replace />;
+  }
   if (status === "signedOut") {
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={`/sign-in?next=${encodeURIComponent(next)}`} replace />;
@@ -67,7 +74,13 @@ function SyncRunner() {
   const active = status === "signedIn" || (status === "offline" && me !== null);
   useEffect(() => {
     if (!active) return;
-    return startSync();
+    const stopSync = startSync();
+    // Live updates while the app is visible (feature 4 contracts/live-updates.md).
+    const stopLive = startLive();
+    return () => {
+      stopLive();
+      stopSync();
+    };
   }, [active]);
   return null;
 }
@@ -77,11 +90,22 @@ function UnauthorizedRedirect() {
   const location = useLocation();
   const session = useSession();
   useEffect(() => {
+    let checking = false;
     setUnauthorizedHandler(() => {
-      if (location.pathname === "/sign-in") return;
-      session.clear();
-      const next = `${location.pathname}${location.search}`;
-      navigate(`/sign-in?next=${encodeURIComponent(next)}`, { replace: true });
+      if (location.pathname === "/sign-in" || checking) return;
+      checking = true;
+      void (async () => {
+        // A deleted account takes its data from the device; otherwise the session expired, and
+        // the outbox waits for the next sign-in (feature 4 FR-036).
+        if (await accountIsGone()) {
+          await forgetAccount();
+          session.clear({ info: "accountDeleted" });
+          return;
+        }
+        session.clear();
+        const next = `${location.pathname}${location.search}`;
+        navigate(`/sign-in?next=${encodeURIComponent(next)}`, { replace: true });
+      })();
     });
     return () => setUnauthorizedHandler(null);
   }, [navigate, location, session]);
@@ -120,6 +144,24 @@ export function App() {
               }
             />
             <Route
+              path="/lists/:listId/members"
+              element={
+                <RequireSession>
+                  <MembersPage />
+                </RequireSession>
+              }
+            />
+            <Route
+              path="/invite"
+              element={
+                <InviteRoute>
+                  <RequireSession>
+                    <InvitePage />
+                  </RequireSession>
+                </InviteRoute>
+              }
+            />
+            <Route
               path="/lists/:listId/tasks/:taskId"
               element={
                 <RequireSession>
@@ -132,6 +174,14 @@ export function App() {
               element={
                 <RequireSession>
                   <SettingsPage />
+                </RequireSession>
+              }
+            />
+            <Route
+              path="/settings/delete-account"
+              element={
+                <RequireSession>
+                  <DeleteAccountPage />
                 </RequireSession>
               }
             />

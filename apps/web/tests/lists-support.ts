@@ -89,6 +89,7 @@ export async function seed(
       addedAt: created,
       updatedAt: created,
       deletedAt: null,
+      removedBy: null,
     };
     const tasks = (entry.tasks ?? []).map((task, index) =>
       serverTask({
@@ -107,5 +108,35 @@ export async function seed(
   }
   return made as [Seeded, ...Seeded[]];
 }
+
+/** Another member of a list on the device, with their name in `people` (feature 4). */
+export async function addMember(
+  listId: string,
+  person: { id: string; name: string; deleted?: boolean },
+  role: "owner" | "editor" = "editor",
+): Promise<void> {
+  await db.memberships.put({
+    listId,
+    userId: person.id,
+    role,
+    taskSort: "manual",
+    addedAt: 2_000,
+    updatedAt: 2_000,
+    deletedAt: null,
+    removedBy: null,
+  });
+  await db.people.put({ id: person.id, name: person.name, deleted: person.deleted ?? false });
+}
+
+/** A pull that keeps `people` as given, since each pull replaces them in full. */
+export const pullWithPeople =
+  (people: Array<{ id: string; name: string; deleted?: boolean }>) => () =>
+    Response.json(
+      emptyPage({
+        people: people.map((p) => ({ id: p.id, name: p.name, deleted: p.deleted ?? false })),
+      }),
+    );
+
+export const ola = { id: "6f1c0000-0000-4000-8000-000000000002", name: "Ola Hansen" };
 
 export { emptyPage, type PullResponse };

@@ -69,14 +69,23 @@ check() {
 }
 
 @test "a secret the running app uses that is now missing stops the deployment" {
-  STUB_SECRETS="BETTER-AUTH-SECRET=1 MICROSOFT-CLIENT-ID=2 MICROSOFT-CLIENT-SECRET=3 ADMIN-EMAIL=4"
-  STUB_RUNNING=$'appinsights-connection-string\nbetter-auth-secret\nallowed-emails'
+  STUB_SECRETS="BETTER-AUTH-SECRET=1 MICROSOFT-CLIENT-ID=2 MICROSOFT-CLIENT-SECRET=3"
+  STUB_RUNNING=$'appinsights-connection-string\nbetter-auth-secret\nadmin-email'
   check
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"now missing: ALLOWED-EMAILS"* ]]
+  [[ "${output}" == *"now missing: ADMIN-EMAIL"* ]]
 }
 
-@test "all required secrets give configured without the allowlist" {
+@test "ALLOWED-EMAILS may be gone even when the running app still uses it (ADR-024)" {
+  STUB_SECRETS="${ALL}"
+  STUB_RUNNING=$'better-auth-secret\nadmin-email\nallowed-emails'
+  check
+  [ "${status}" -eq 0 ]
+  [[ "${output}" != *"now missing"* ]]
+  [[ "${output}" == *'state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL"] stamp='* ]]
+}
+
+@test "all required secrets give configured" {
   STUB_SECRETS="${ALL}"
   check
   [ "${status}" -eq 0 ]
@@ -84,17 +93,17 @@ check() {
 }
 
 @test "secrets on later pages of the listing are found" {
-  STUB_SECRETS="OTHER-ONE=7 OTHER-TWO=8 ${ALL} ALLOWED-EMAILS=5"
+  STUB_SECRETS="OTHER-ONE=7 OTHER-TWO=8 ${ALL}"
   check
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL","ALLOWED-EMAILS"]'* ]]
+  [[ "${output}" == *'state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL"]'* ]]
 }
 
-@test "the allowlist is referenced when it exists" {
+@test "a leftover ALLOWED-EMAILS in the vault is not referenced" {
   STUB_SECRETS="${ALL} ALLOWED-EMAILS=5"
   check
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *'"ADMIN-EMAIL","ALLOWED-EMAILS"]'* ]]
+  [[ "${output}" != *"ALLOWED-EMAILS"* ]]
 }
 
 @test "other secrets in the vault are not referenced" {
@@ -119,9 +128,10 @@ check() {
 @test "the next steps name every secret with placeholders only" {
   run bash -c "source '${LIB}'; SECRETS_VAULT=kv-muni-test; secrets_print_next_steps"
   [ "${status}" -eq 0 ]
-  for name in BETTER-AUTH-SECRET MICROSOFT-CLIENT-ID MICROSOFT-CLIENT-SECRET ADMIN-EMAIL ALLOWED-EMAILS; do
+  for name in BETTER-AUTH-SECRET MICROSOFT-CLIENT-ID MICROSOFT-CLIENT-SECRET ADMIN-EMAIL; do
     [[ "${output}" == *"--name ${name} "* ]]
   done
+  [[ "${output}" != *"ALLOWED-EMAILS"* ]]
   [[ "${output}" == *'openssl rand -base64 48'* ]]
 }
 

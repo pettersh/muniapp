@@ -8,12 +8,13 @@ import { useDeleteTask } from "../components/delete-task";
 import { DuePicker } from "../components/due-picker";
 import { Icon } from "../components/icon";
 import { Page } from "../components/page";
+import { usePersonName } from "../components/person-name";
 import { DueLabel, useDueText } from "../components/task-item";
 import { listColorStyle } from "../lists/color-style";
 import { save } from "../lists/save";
 import { updateTask } from "../store/changes";
-import { storeMessages } from "../store/events";
-import { useList, useTask } from "../store/queries";
+import { listLeft, storeMessages } from "../store/events";
+import { useList, useMembers, useTask } from "../store/queries";
 
 /** A task that is not on the device, with the arrow back to its list. */
 function TaskNotFound({ listId }: { listId: string | undefined }) {
@@ -41,7 +42,7 @@ export function TaskPage() {
   useEffect(() => {
     if (task) shown.current = task;
     if (task === null && shown.current) {
-      if (!deletingHere.current) {
+      if (!deletingHere.current && !listLeft(shown.current.listId)) {
         storeMessages.emit({ kind: "taskDeleted", name: shown.current.title });
       }
       const target = `/lists/${shown.current.listId}`;
@@ -71,7 +72,16 @@ export function TaskPage() {
 function useTitleDraft(task: TaskRow, skip: () => boolean) {
   const { t } = useTranslation();
   // The title being edited; null when not editing, so a change from another device shows.
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraftState] = useState<string | null>(null);
+  // The stored title when editing began. While the draft still equals it, a change pulled from
+  // another device shows at once; and a draft equal to it is not saved, so it does not undo that
+  // change (FR-028, research R10).
+  const base = useRef<string | null>(null);
+  const [setDraft] = useState(() => (value: string | null) => {
+    if (value === null) base.current = null;
+    else if (base.current === null) base.current = latest.current.task.title;
+    setDraftState(value);
+  });
   const [error, setError] = useState<string | null>(null);
   const latest = useRef({ draft, task, skip, t });
   latest.current = { draft, task, skip, t };
@@ -94,7 +104,11 @@ function useTitleDraft(task: TaskRow, skip: () => boolean) {
       return;
     }
     setError(null);
-    if (parsed.data === task.title || parsed.data === saving.current) {
+    if (
+      parsed.data === task.title ||
+      parsed.data === base.current ||
+      parsed.data === saving.current
+    ) {
       setDraft(null);
       return;
     }
@@ -107,7 +121,8 @@ function useTitleDraft(task: TaskRow, skip: () => boolean) {
   // Going back, with the arrow or the device's back button, saves too.
   useEffect(() => () => void commit(), [commit]);
 
-  return { title: draft ?? task.title, setDraft, error, commit };
+  const editing = draft !== null && draft !== base.current;
+  return { title: editing ? draft : task.title, setDraft, error, commit };
 }
 
 function TaskView({
@@ -213,7 +228,43 @@ function TaskView({
           </Button>
         ) : null}
       </div>
+      <TaskPeople task={task} />
       {remove.dialog}
     </Page>
+  );
+}
+
+/** A completed task's date, such as "3 Jan", with the year when it is not this year. */
+function completedDate(at: number, language: string, now = new Date()): string {
+  const date = new Date(at);
+  return new Intl.DateTimeFormat(language, {
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(date);
+}
+
+/**
+ * Who added the task, and for a completed task who completed it and when (FR-029, FR-031): only in
+ * a list with more than one member, where it tells something.
+ */
+function TaskPeople({ task }: { task: TaskRow }) {
+  const { t, i18n } = useTranslation();
+  const members = useMembers(task.listId);
+  const addedBy = usePersonName(task.createdBy);
+  const completedBy = usePersonName(task.completedBy);
+  if (!members || members.length < 2) return null;
+  return (
+    <p className="task-detail-people muted">
+      {addedBy ? <span>{t("task.addedBy", { name: addedBy })}</span> : null}
+      {task.completedAt !== null && completedBy ? (
+        <span>
+          {t("task.completedBy", {
+            name: completedBy,
+            date: completedDate(task.completedAt, i18n.language),
+          })}
+        </span>
+      ) : null}
+    </p>
   );
 }

@@ -259,7 +259,7 @@ Monday morning, Kari opens My Day. It is empty, so she taps "Suggestions" at the
 - **FR-024**: My Day MUST sync between the user's own devices. With the app open and online on both, a change on one MUST show on the other within 2 seconds (CO-01, feature 4).
 - **FR-025**: When two of the user's devices change whether the same task is in My Day, the change that reaches the server last MUST win (CO-02). Adding the same task twice MUST give one entry, not two.
 - **FR-026**: Waiting My Day changes MUST count among the changes waiting in the sync status (UX-07).
-- **FR-027**: When the user signs out, or another user signs in on the device, the user's My Day MUST be removed from the device with the rest of their data (feature 3 FR-035). When the account is deleted, the user's My Day MUST be deleted from the server (AC-05).
+- **FR-027**: When the user signs out, or another user signs in on the device, the user's My Day MUST be removed from the device with the rest of their data (feature 3 FR-035). When the account is deleted, the user's My Day entries MUST be marked deleted on the server, tied only to the anonymised user row (AC-05, feature 4).
 
 **Accessibility, language and logging**
 

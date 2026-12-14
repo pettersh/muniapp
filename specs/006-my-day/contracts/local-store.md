@@ -26,7 +26,7 @@ In `apps/web/src/store/changes.ts`, written like every other change (rule 1):
 
 ## Queries
 
-In `apps/web/src/store/queries.ts`. Each takes `today` from `useToday()` ([research R6](../research.md#r6-today-on-the-device-and-midnight)), so a new day re-runs it:
+In `apps/web/src/store/queries.ts`. Each takes `today` from `useToday()`, which reads the one `TodayProvider` ([research R6](../research.md#r6-today-on-the-device-and-midnight)), so a new day re-runs it:
 
 | Query | Gives |
 | --- | --- |
@@ -34,7 +34,7 @@ In `apps/web/src/store/queries.ts`. Each takes `today` from `useToday()` ([resea
 | `useImportantTasks()` | `SmartTask[]` |
 | `usePlannedTasks(today)` | `{ group: PlannedGroup, tasks: SmartTask[] }[]`, with empty groups left out |
 | `useSmartListCounts(today)` | `{ myDay, important, planned }`: open tasks in each |
-| `useInMyDay(taskId, today)` | Whether the task is in today's My Day, for the sun mark, the menu and the task page |
+| `useMyDayTaskIds(today)` | `Set<string>` of the task IDs in today's My Day. Read once per page and passed to the rows, for the sun mark, the menu and the task page; never one query per row |
 | `useSuggestions(today)` | `{ section: SuggestionSection, tasks: SmartTask[] }[]`, as in [data-model.md](../data-model.md#suggestions) |
 
 `SmartTask` is `{ task: TaskRow, list: ListRow }`, so a row can show the list's name (MD-03). Tasks whose list is not on the device are left out.

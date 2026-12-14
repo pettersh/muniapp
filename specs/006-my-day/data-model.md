@@ -29,7 +29,7 @@ One task in one user's My Day ([research R1](research.md#r1-a-my-day-entry-one-r
 | `myDay.add { taskId, date }` applied | Insert, or update the existing row: `date`, `added_at = now`, `deleted_at = null` | New |
 | `myDay.remove { taskId }` applied | When the row exists and is not deleted: `deleted_at = now` | New; none when there was nothing to remove |
 | A membership ends: removed, left, or the account's memberships | `deleted_at = now` on the user's rows for the list's tasks that are not deleted | The membership's version, in the same transaction |
-| The account is deleted | The user's rows are deleted | None: no other user ever had them |
+| The account is deleted | Every row of the user that is not deleted gets `deleted_at = now`; the user row is anonymised (feature 4) | The account deletion's version |
 | A task or list is deleted | No change; the device does not show an entry whose task is missing or deleted | – |
 
 Adding or removing an entry never writes the `task` row (FR-014).

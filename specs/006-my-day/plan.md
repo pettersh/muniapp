@@ -83,7 +83,7 @@ Give each user a personal My Day for today, and the smart lists Important and Pl
 | --- | --- | --- |
 | I. Requirements and ADRs | Pass | The spec names MD-01 to MD-07, MD-09 and UX-10. UX-10 and MD-07 were moved from Should to Must in the requirements on 2026-12-14 before they were specified; MD-07's tasks assigned to the user wait for assignment. The plan relies on ADR-009, 010, 011, 012, 013, 014, 022 and 023, and goes against none. One change to the requirements' data model (section 10) is part of this plan: MyDayItem has one row per user and task, reused across days, and `sort_order` waits for MD-08 ([R1](research.md#r1-a-my-day-entry-one-row-per-user-and-task-reused-across-days)). That is a design detail, not a new decision, so no ADR is needed. |
 | II. The server decides access | Pass | `myDay.add` goes through `withTask` and `decide(actor, "list.view")` with the task's list read from the database. `myDay.remove` goes through a new user action, `myDay.update`, and writes only the actor's rows. The pull reads only the actor's rows. Live events for My Day go only to the user's own streams, which narrows ADR-012's "members of the list" to the one user the data belongs to. The access tests cover owner, editor, non-member, removed member, administrator and no session ([contracts/access-layer.md](contracts/access-layer.md)). |
-| III. Offline first | Pass | My Day changes are outbox changes, so they work offline and merge on pull (MD-09). Smart lists read the device's copy. Entries are kept with `deleted_at`, and the server sets `updated_at` and `version`. Concurrent changes are last write wins on the one row (CO-02). Deleting the account deletes the user's rows outright, as for sessions, because no other device can hold them. |
+| III. Offline first | Pass | My Day changes are outbox changes, so they work offline and merge on pull (MD-09). Smart lists read the device's copy. Entries are kept with `deleted_at`, and the server sets `updated_at` and `version`. Concurrent changes are last write wins on the one row (CO-02). Deleting the account marks them deleted; the user row is anonymised, so they point to no person (ADR-011, feature 4). |
 | IV. One contract | Pass | The change types, `MyDayRow`, the pull field, `rowKeyOf` and `applyMyDayChange` live in `packages/shared`. The server validates with them. The shared schema is changed first, then both sides. |
 | V. Accessible | Pass | React Aria for every new control. The suggestions sheet is a React Aria dialog that traps and returns the focus. The swipe has a single-pointer alternative in the menu and on the task page (WCAG 2.5.1). Additions and removals are announced. Overdue dates are in text. Planned's groups are headings. axe runs on the new pages in both themes, and spec FR-028 states keyboard and screen reader use. |
 | VI. Privacy and secrets | Pass | Entries are personal and never leave their owner (MD-06). The logs keep counts by change type only. No new secret or environment variable. |
@@ -151,9 +151,9 @@ apps/web/src/
 │   ├── db.ts                 # Dexie version 3: myDay
 │   ├── changes.ts            # + addToMyDay, removeFromMyDay
 │   ├── pull.ts               # rules 12–15
-│   └── queries.ts            # + useMyDay, useImportantTasks, usePlannedTasks, useSmartListCounts, useInMyDay, useSuggestions
+│   └── queries.ts            # + useMyDay, useImportantTasks, usePlannedTasks, useSmartListCounts, useMyDayTaskIds, useSuggestions
 ├── lists/
-│   ├── today.ts              # useToday()
+│   ├── today.tsx             # TodayProvider (one timer for the app) and useToday()
 │   └── planned.ts            # plannedGroup()
 ├── pages/
 │   ├── home-page.tsx         # + the smart list rows
@@ -184,11 +184,12 @@ docs/requirements.md          # section 10: MyDayItem as in R1, and MD-07 (updat
 1. **Shared**: the change types, `myDayRow`, the pull field, `rowKeyOf`, `applyMyDayChange` and the translations, with their unit tests.
 2. **Server** (US1, US2, US4): the migration and schema, `myDay.update` in the policy, the two handlers in `apply.ts`, the pull's rows, `notifyUser` and the push's recipient rule. Then the membership end and account deletion. Integration and access tests, including "no event to other members".
 3. **Device store** (US4): Dexie version 3, the store functions, rules 12–15, `useToday` and the queries, with their tests.
-4. **My Day screens** (US1, US2, US3): the home page row, the My Day page, the menu item, the task page toggle, the sun mark and back by `?from=`. Then the swipe, tried on a real Android phone before going on.
+4. **My Day screens** (US1, US2, US3): the home page row, the My Day page, the menu item, the task page toggle, the sun mark and back by `?from=`.
 5. **Suggestions** (US7): `useSuggestions`, the sheet and the light bulb icon.
 6. **Smart lists** (US5, US6): `plannedGroup`, the Important and Planned pages and their home page rows.
-7. **End to end, main installation and phones**: Playwright, then quickstart sections 3 and 4.
-8. **Docs**: the roadmap's status, and AGENTS.md's project status. Section 10 of the requirements was updated with this plan.
+7. **The swipe**, last, tuned on a real Android phone (tasks Phase 10).
+8. **End to end, main installation and phones**: Playwright, then quickstart sections 3 and 4, with 1,000 seeded open tasks for SC-012.
+9. **Docs**: the roadmap's status, and AGENTS.md's project status. Section 10 of the requirements was updated with this plan.
 
 ## Complexity Tracking
 

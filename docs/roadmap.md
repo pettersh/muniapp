@@ -55,6 +55,7 @@ Settle these in `/speckit-clarify` for the feature, and update [requirements.md]
 | 7 | AD-04 (block from the admin page) is Must, but AC-14 (blocking) is Should. Which priority applies? |
 | 7 | When a user is blocked, is ownership of their lists transferred, as when an account is deleted? (section 12) |
 | 8 | Is data in Litestream backups deleted when an account is deleted (AC-05, GDPR)? (section 12) |
+| 8 | Asked 2026-12-14 in feature 5: deleted rows are kept with `deleted_at` without a time limit (ADR-011), so that devices learn of deletions. Should deleted rows older than a limit, for example 90 days (the session length, SV-01), be removed for good, with a full pull for a device whose cursor is older? Needs a new ADR that changes ADR-011. |
 
 ## After the MVP
 

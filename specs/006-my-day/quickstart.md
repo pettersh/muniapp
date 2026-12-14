@@ -30,7 +30,7 @@ pnpm test:e2e
   - the pull returns only the user's own rows; the first pull leaves out deleted and old rows;
   - another member's pull never contains the user's rows, and their live stream gets no event after a `myDay.*` push, while the user's other stream does (FR-019, SC-005);
   - removal, leaving and rejoining mark the rows deleted, and they do not come back (FR-021);
-  - account deletion removes the rows (FR-027);
+  - account deletion leaves every row of the user marked deleted (FR-027);
   - the migration `0004` runs on a copy of a feature 4 database;
   - the log scan finds no task IDs or titles in the `sync push` lines (FR-030).
 - **Web, store**:
@@ -97,6 +97,6 @@ On an Android phone, and an iPhone when one is available:
 | From an empty My Day, add five tasks from the suggestions | Under 30 seconds, without leaving My Day | SC-013 |
 | The suggestions sheet, with the device's back button | It closes; the page stays on My Day | FR-047 |
 | Compare My Day side by side with Microsoft To Do | The header, the rows with grey list names, and the suggestions look alike, apart from the photo background | FR-007, FR-008 |
-| My Day, Important and Planned open | Under 1 second, also in airplane mode | SC-008, SC-012 |
+| My Day, Important, Planned and a long list open, after seeding 1,000 open tasks with `apps/server/scripts/seed-open-tasks.ts` | Under 1 second, also in airplane mode | SC-008, SC-012 |
 | TalkBack, and VoiceOver on the iPhone | The menu item and task page button add and remove; announcements are heard | FR-005, FR-028 |
 | Largest text size | Rows wrap, the list name is cut with an ellipsis, nothing overlaps | FR-028 |

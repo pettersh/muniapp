@@ -56,7 +56,8 @@ Above the lists, a group of three rows in the one-line style of `ListRow` (UX-19
 | --- | --- |
 | `listName` prop: the list's name below the title, in secondary text (grey), cut with an ellipsis; the full name is read by the screen reader | My Day, Important and Planned pages, and the suggestions |
 | `suggestion` mode: a plus button in place of the star and the menu | The suggestions sheet |
-| The sun mark: a small `weatherSunny` icon after the due date when the task is in today's My Day, with the name "In My Day" | Every row, but not on the My Day page |
+| `inMyDay` prop, from the page's `useMyDayTaskIds(today)` | Every row |
+| The sun mark: a small `weatherSunny` icon after the due date when `inMyDay` is true, with the name "In My Day" | Every row, but not on the My Day page |
 | Menu: "Add to My Day" or "Remove from My Day", above "Open" | Every row with a menu |
 | The swipe to the right ([research R9](../research.md#r9-the-swipe-on-a-task-row)) | Rows of incomplete tasks in a list and on the smart list pages |
 | Announcement after a change: "«title» added to My Day" or "«title» removed from My Day" | Every way of adding or removing |

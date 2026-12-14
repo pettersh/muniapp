@@ -12,7 +12,7 @@ The spec has no open questions; its clarifications of 2026-12-14 settle the time
 
 - **"Adding the same task twice gives one entry" (FR-025) follows from the key.** Two devices that add the same task offline write the same row, and the last one to reach the server wins, as for every field (CO-02).
 - **"Cleared at midnight" needs no job** (MD-05, FR-015, section 10 of the requirements). An entry with yesterday's date is simply not today's.
-- **The table cannot grow without bound.** It holds at most one row per task the user has ever put in My Day, so no clean-up job is needed. This answers the spec's open point on old entries: they are overwritten, not piled up, and deleted with the account (FR-027).
+- **The table cannot grow without bound.** It holds at most one row per task the user has ever put in My Day, so no clean-up job is needed. This answers the spec's open point on old entries: they are overwritten, not piled up, and marked deleted with the account (FR-027).
 - **Sync works as for memberships**, which also have a composite key and are kept with `deleted_at` (ADR-011).
 
 **Alternatives considered**:
@@ -76,7 +76,7 @@ The server does not compare `date` with its own clock: the spec lets a device wi
 **Decision**:
 
 - **A membership ends** (remove, leave, or the account's memberships ending): in the same transaction and with the same version, the user's `my_day_item` rows for that list's tasks are marked deleted. If the user joins the list again, the entries do not come back (spec edge case).
-- **The account is deleted**: the user's `my_day_item` rows are deleted outright, as their sessions are (FR-027, AC-05). Other users never had them, so no device needs to learn of the deletion.
+- **The account is deleted**: every remaining `my_day_item` row of the user is marked deleted, in the account deletion's version (FR-027, AC-05). The rows are kept, as ADR-011 says. The user row is anonymised by feature 4, so what is left points to no person. Removing old deleted rows for good is an open question for all tables, in the roadmap.
 - **A list or task is deleted**: the entries stay. The device does not show an entry whose task is missing or deleted, and the user cannot join a deleted list again.
 - **On the device**: when a list goes from the device (deleted, left or removed, feature 4 rule 10), its tasks' My Day rows and their waiting changes go too.
 
@@ -90,7 +90,9 @@ The server does not compare `date` with its own clock: the spec lets a device wi
 - when the page becomes visible or gets focus;
 - and with a check once a minute, for a timer that a sleeping phone or a clock or time zone change made late.
 
-Every My Day and Planned query takes `today` as an argument, so a new day re-runs the query. The My Day count on the home page, the My Day page, the sun mark in the lists and the task page all use the hook (FR-015, FR-016).
+One `TodayProvider` in `app.tsx` owns the timer, the listeners and the once-a-minute check, and `useToday()` reads its context. A page with many task rows therefore has one timer, not one per row.
+
+Every My Day and Planned query takes `today` as an argument, so a new day re-runs the query. Whether tasks are in today's My Day is read once per page, as a set of task IDs (`useMyDayTaskIds(today)`), and passed to the rows. A list of 200 tasks makes one database query for it, not 200 (SC-008, SC-012). The My Day count on the home page, the My Day page, the sun mark in the lists and the task page all use them (FR-015, FR-016).
 
 **Rationale**:
 

@@ -137,6 +137,11 @@ test("starts a new day at midnight", async ({ browser }) => {
   await page.getByRole("button", { name: "Due date" }).click();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.getByRole("button", { name: "Add to My Day" }).click();
+  // Saved on the device before the page is loaded again.
+  await expect(page.getByRole("button", { name: "Added to My Day" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.goto("/my-day");
   await expect(page.getByText("Monday 14 December")).toBeVisible();
   await expect(myDayTitles(page)).toHaveText(["Post the letter"]);

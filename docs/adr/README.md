@@ -32,3 +32,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-022](0022-single-writer-with-a-blob-lease-and-revision-order.md) | Single writer with a blob lease, in revision order | Accepted |
 | [ADR-023](0023-hosting-on-azure-container-apps-with-one-replica-always-running.md) | Hosting on Azure Container Apps with one replica always running | Accepted |
 | [ADR-024](0024-allowlist-in-the-database.md) | Allowlist in the database, managed on the admin page | Accepted |
+| [ADR-025](0025-profile-picture-from-the-sign-in-account.md) | Profile picture from the sign-in account | Accepted |

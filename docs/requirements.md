@@ -83,10 +83,10 @@ The list is the main object in the app. A task always belongs to exactly one lis
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| TA-01 | The user can add a task with a single line of text and press Enter to add the next one. | Must |
+| TA-01 | The user can add a task with a single line of text and press Enter to add the next one. New tasks are placed at the top of the list (changed 2026-12-14). | Must |
 | TA-02 | The user can mark a task as completed with one tap. | Must |
 | TA-03 | Completed tasks move to a collapsible section at the bottom of the list. | Must |
-| TA-04 | The user can edit and delete a task. Deleting can be undone for 5 seconds. | Must |
+| TA-04 | The user can edit and delete a task. Deleting cannot be undone; the setting in UX-08 asks first (undo removed 2026-12-14). | Must |
 | TA-05 | The user can reorder tasks by dragging them. | Must |
 | TA-06 | A task can have a due date. | Must |
 | TA-07 | A task can have a note (free text, max 2000 characters). | Should |
@@ -159,10 +159,10 @@ Notifications should be few and useful, and sign-in should not require a separat
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| AC-01 | The user can sign in with a personal Microsoft account (for example Outlook.com, Hotmail or Live). Work and school accounts are not supported. The app asks only for name and email address, and reads no other data from the account. | Must |
+| AC-01 | The user can sign in with a personal Microsoft account (for example Outlook.com, Hotmail or Live). Work and school accounts are not supported. The app asks only for name, email address and profile picture, and reads no other data from the account (changed 2026-12-14, ADR-025). | Must |
 | AC-02 | The user can sign in with a Google account. | Should |
 | AC-03 | The user can sign in with an Apple ID. Comes in a later version. Requires an Apple Developer account (USD 99 per year), and the app must handle Apple hiding the real email address. | Could |
-| AC-04 | The user can change their display name. The app has no profile pictures. | Must |
+| AC-04 | The user can change their display name. The profile picture comes from the sign-in account, and only the user sees it; other members see initials (changed 2026-12-14, ADR-025). | Must |
 | AC-05 | The user can delete their account and all their own data from the app. | Must |
 | AC-06 | The user can export their lists as text or CSV. | Should |
 | AC-07 | The user can use the app on several devices with the same account. | Must |
@@ -198,11 +198,11 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 
 | Screen | Content |
 | --- | --- |
-| Home | My Day at the top, then the user's lists with color, sharing icon and number of incomplete tasks. Search at the top and "New list" at the bottom. |
+| Home | A profile header at the top with the user's picture, display name and email address, and search. Tapping the header opens a menu with Settings, and the admin page for the administrator. Then My Day, and the user's lists, one line each, with icon, name, sharing icon and the number of incomplete tasks. "New list" at the bottom. |
 | List | Large title in the list's color, sharing icon and menu at the top. Tasks as cards with a check circle and a star. Completed tasks in a collapsible section at the bottom. Input field or plus button at the bottom. |
 | Task | Title, note, due date, reminder, important, assignment and "Add to My Day". |
 | New list | Name, icon (emoji) and color. |
-| Settings | Profile, language, notifications, "Confirm before deleting", sync status, export, privacy, version and sign out. |
+| Settings | Reached from the profile header's menu. Profile, language, notifications, "Confirm before deleting", sync status, export, privacy, version and sign out. |
 
 ### 7.2 User experience requirements
 
@@ -221,6 +221,12 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 | UX-11 | The app recognizes date and time in the task text, for example "Call the doctor tomorrow at 10", and suggests a due date and reminder. | Should |
 | UX-12 | The user can get a daily notification about tasks due today, at a chosen time (default 08:00). | Should |
 | UX-13 | The app icon has shortcuts to My Day and New task where the platform supports it (Android). | Could |
+| UX-14 | Actions are shown as icons rather than text buttons wherever an icon is clear. Each icon has a name that screen readers read and a touch target that meets NF-16. | Must |
+| UX-15 | Icons follow the style of Microsoft To Do, using Microsoft's open Fluent UI System Icons (MIT license) or icons drawn in the same style. | Must |
+| UX-16 | The home page has no large app title. Its header shows the user's profile picture (initials when there is none), display name and email address. Tapping the header opens a menu with Settings, and the admin page for the administrator. | Must |
+| UX-17 | Going back is a left-pointing arrow icon at the top left of the screen, without text. | Must |
+| UX-18 | Text sizes on phones are compact, close to Microsoft To Do, and still follow the system text size (NF-15). | Must |
+| UX-19 | Each list on the home page takes one line: icon, name, sharing icon, and the number of incomplete tasks right-aligned on the same line. No number is shown when there are none. | Must |
 
 Deliberately left out: multiple accounts in the same app, image backgrounds and themes beyond color, printing, sound effects, list groups (folders), connected apps and links to social media.
 
@@ -377,7 +383,7 @@ The data model has nine entities. The core is User, List and Task, and Membershi
 
 | Entity | Main fields | Comment |
 | --- | --- | --- |
-| User | id, email (unique), display\_name, language, created\_at, last\_active\_at, registered\_via, blocked\_at | One per person, regardless of how many sign-in methods the person uses. language is empty until the user picks a language; until then the app follows the device's language (NF-18). |
+| User | id, email (unique), display\_name, picture, language, created\_at, last\_active\_at, registered\_via, blocked\_at | One per person, regardless of how many sign-in methods the person uses. language is empty until the user picks a language; until then the app follows the device's language (NF-18). picture is a small image from the sign-in account, shown only to the user (ADR-025). |
 | AuthIdentity | id, user\_id, provider (microsoft, google, apple), external\_id, created\_at | Makes it possible to link several sign-in methods to the same user (AC-01 to AC-03). provider + external\_id is unique. |
 | List | id, name, color, icon, created\_at, updated\_at, deleted\_at | deleted\_at is used for the trash (L-07). |
 | Membership | list\_id, user\_id, role (owner, editor), sort\_order, task\_sort, notify\_changes, added\_at | Links users to lists. Exactly one row per list has the role owner. sort\_order is the user's own order on the home page (L-05), task\_sort is the user's sort choice for the list (UX-05), and notify\_changes controls NO-04. |

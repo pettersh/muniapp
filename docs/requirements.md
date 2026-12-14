@@ -198,7 +198,7 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 
 | Screen | Content |
 | --- | --- |
-| Home | A profile header at the top with the user's picture, display name and email address, and search. Tapping the header opens a menu with Settings, and the admin page for the administrator. Then My Day, and the user's lists, one line each, with icon, name, sharing icon and the number of incomplete tasks. "New list" at the bottom. |
+| Home | A profile header at the top with the user's picture, display name and email address, and search. Tapping the header opens a menu with Settings, and the admin page for the administrator. Then My Day, Important and Planned, and the user's lists, one line each, with icon, name, sharing icon and the number of incomplete tasks. "New list" at the bottom. |
 | List | Large title in the list's color, sharing icon and menu at the top. Tasks as cards with a check circle and a star. Completed tasks in a collapsible section at the bottom. Input field or plus button at the bottom. |
 | Task | Title, note, due date, reminder, important, assignment and "Add to My Day". |
 | New list | Name, icon (emoji) and color. |
@@ -217,7 +217,7 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 | UX-07 | Settings show the sync status: everything synced, the number of changes waiting, or offline. | Must |
 | UX-08 | The setting "Confirm before deleting" is on by default. | Must |
 | UX-09 | The completed tasks section is collapsed by default. Its tasks are loaded only when the section is opened, and in batches, so that lists with many thousands of completed tasks open quickly. | Must |
-| UX-10 | The home page has the smart lists Important and Planned, which gather tasks across lists. | Should |
+| UX-10 | The home page has the smart lists Important and Planned, which gather tasks across lists. Moved to the MVP (changed 2026-12-14). | Must |
 | UX-11 | The app recognizes date and time in the task text, for example "Call the doctor tomorrow at 10", and suggests a due date and reminder. | Should |
 | UX-12 | The user can get a daily notification about tasks due today, at a chosen time (default 08:00). | Should |
 | UX-13 | The app icon has shortcuts to My Day and New task where the platform supports it (Android). | Could |
@@ -405,7 +405,7 @@ User, List and Task are the core. My Day items, reminders and push subscriptions
 
 The first version (MVP) contains all Must requirements. Should and Could requirements come in later versions, guided by feedback from users.
 
-1. **Version 1.0 (MVP):** Lists, tasks with due dates, My Day, sharing by link, real-time sync, offline use, reminders and sign-in.
+1. **Version 1.0 (MVP):** Lists, tasks with due dates, My Day, the smart lists Important and Planned, sharing by link, real-time sync, offline use, reminders and sign-in.
 2. **Version 1.1:** Notes, stars, task assignment, "Assigned to me", invitation by email, trash, search and notification settings per list.
 3. **Version 2.0:** Viewer role, Sign in with Apple, activity log, templates, QR invitations and voice.
 

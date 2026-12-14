@@ -22,17 +22,17 @@ Decisions for feature 4, with the reasons and the alternatives considered. The s
 
 ## R2. Who receives an event, and the access check for each one
 
-**Decision**: Every write that changes synced rows reports which lists it touched (`listIds`) and which users lost or gained access (`userIds`), with the new version. For each open stream the live hub checks:
+**Decision**: Every write that changes synced rows reports which lists it touched (`listIds`), with the new version. For each open stream the live hub checks `decide(actor, "list.view", { listId, lookup: liveLookup(db) })` for each list in `listIds`. If any list is allowed, the stream gets the event. No message goes to a user outside this check.
 
-- `decide(actor, "list.view", { listId, lookup })` for each list in `listIds`, through the same membership lookup the routes use. If any list is allowed, the stream gets the event.
-- If the stream's user is in `userIds`, the stream gets the event. This is a message to the user about themselves: their membership ended, they joined, or ownership moved to them.
+`liveLookup` is the routes' membership lookup without the list's `deleted_at` check, as `visibleListIds` already treats deleted lists, so that a list's deletion reaches its members live ([contracts/access-layer.md](contracts/access-layer.md#membership-lookup-and-visible-lists)).
 
 Events are combined per stream for 50 ms, so a push of 100 changes sends one event.
 
 **Rationale**:
 
 - The constitution and ADR-009 require the access layer to check every real-time message. `decide` with `list.view` is the same check a route makes.
-- A removed member must still learn of the removal (FR-013), but `list.view` now refuses them. Sending to `userIds` covers that without allowing them anything on the list. The event carries no list ID, and their next pull returns only their own membership row, marked deleted (R6).
+- A removed member learns of the removal at their next sync (FR-013). The pull returns their own ended membership (R6), so no live message has to go to someone who is no longer a member.
+- A new member is a member when the event is sent, so `list.view` lets it through.
 
 **Alternatives considered**:
 
@@ -47,7 +47,7 @@ Events are combined per stream for 50 ms, so a push of 100 changes sends one eve
 - **One tab.** Only the tab that holds the Web Lock `muni-live` keeps a stream. The pull writes Dexie, and the other tabs see the result through their live queries, as in feature 3.
 - **Keep-alive and reconnects.** The server sends a comment line every 25 seconds, so the ingress and proxies keep the connection open. It sets `retry: 3000`. After a `hello` event on each (re)connect, the app pulls if the server's version is ahead of its own.
 - **Errors.** A `401` or any other error closes the `EventSource` for good, as browsers do. The app then reconnects with feature 3's back-off (2, 4, 8 … 60 seconds), and only while it is visible.
-- **The session is checked again.** Every 5 minutes the server checks the session again, and it closes a stream whose session has ended. It closes all of a user's streams at once when their account is deleted.
+- **The session is checked again.** Every 5 minutes the server checks the session again, and it closes a stream whose session has ended. It closes all of a user's streams, without an event, when their account is deleted. The app then starts a sync, which gets `401` and leads to the account-gone path.
 - **A drained instance closes its streams.** When an instance loses the writer lease during a deployment (ADR-022), it stops writing, so it would also stop sending events. It closes all its streams, and the apps reconnect to the new revision and pull.
 - **The offline banner is unchanged.** It follows push and pull failures (feature 3 R11), not the stream, so a short break during a deployment does not show "Offline" (spec edge case).
 
@@ -151,7 +151,7 @@ A person who neither joins nor declines keeps the account and the claim until th
 3. **Invitations.** Invitations the user created get `revoked_at`. Claims the user holds are cleared.
 4. **The user row stays as a tombstone.** `deleted_at` is set, `name` becomes empty, `email` becomes `<id>@deleted.invalid` (the column is unique and required), and `image` (the profile picture, ADR-025, feature 3b), `language` and `last_active_at` are cleared. Tasks keep `created_by` and `completed_by`, which now point to a row with no personal data, and the app shows "Deleted user" (clarification 4, FR-035).
 5. **Sign-in data.** The user's sign-in accounts (`account`), sessions and handoffs are deleted.
-6. **Live updates.** Versions are raised on every synced row written. The live hub notifies the affected lists, and closes the user's own streams after sending `signed-out`.
+6. **Live updates.** Versions are raised on every synced row written. The live hub notifies the affected lists, and closes the user's own streams.
 
 The `allowed_email` row for the address, if any, is not touched: the administrator manages it (spec edge case). SC-008's database search therefore excludes the allowlist. The spec has been updated to say so.
 

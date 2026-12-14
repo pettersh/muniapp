@@ -44,7 +44,7 @@ Version 1 stays as written. The upgrade adds the table only.
 
 ## The account is gone
 
-After a `401` on push, pull or the live stream, the app calls `GET /api/session-status?user=<meta.userId>`. It does the same on a `signed-out` event.
+After a `401` on push, pull or the live stream, the app calls `GET /api/session-status?user=<meta.userId>`. The live client starts a sync when its stream ends with an error, so a deleted account is found this way too.
 
 - If the answer says `account: "deleted"`, the app deletes the Dexie database and shows the sign-in page with "Your account has been deleted" (FR-036).
 - Otherwise it follows feature 3's rule for an expired session: it keeps the outbox and asks the user to sign in.

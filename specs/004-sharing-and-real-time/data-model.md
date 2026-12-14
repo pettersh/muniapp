@@ -26,7 +26,7 @@ Index: `invitation_list_idx (list_id)`.
 **States**, from the server's time `now`:
 
 ```text
-active   = used_at IS NULL AND revoked_at IS NULL AND expires_at > now
+active   = used_at IS NULL AND revoked_at IS NULL AND expires_at > now AND the list's deleted_at IS NULL
 used     = used_at IS NOT NULL
 revoked  = revoked_at IS NOT NULL
 expired  = expires_at <= now (and not used or revoked)
@@ -41,6 +41,7 @@ expired  = expires_at <= now (and not used or revoked)
 ```
 
 - Only an active invitation can be used to join, or to create an account. An active invitation claimed by user A can be used only by A.
+- An invitation whose list is deleted is unavailable, whatever its own state.
 - When the owner's role passes to someone else, their active invitations stay valid, because they still invite to the same list. When the creator's account is deleted, their invitations are revoked.
 - Rows are kept (ADR-011). They hold no personal data, and the token cannot be recovered from the hash.
 

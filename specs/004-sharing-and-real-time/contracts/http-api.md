@@ -48,7 +48,7 @@ Revokes the invitation. Answers `204` whether or not it was active. An ID that i
 | --- | --- |
 | `{ "status": "valid", "listName": "Groceries", "inviterName": "Anna" }` | Active, and not claimed by another account. The names are as they are now (spec edge case) |
 | `{ "status": "member", "listId": "l1…" }` | The user is already an active member of the token's list, whatever the link's state (FR-009) |
-| `{ "status": "unavailable" }` | Used, expired, revoked, claimed by another account, or unknown (FR-008) |
+| `{ "status": "unavailable" }` | Used, expired, revoked, claimed by another account, its list deleted, or unknown (FR-008) |
 
 ### `POST /api/invitations/accept` (signedIn, `invitation.use`)
 

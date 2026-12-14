@@ -48,8 +48,9 @@ bats infra/tests
 - **Server, live updates** ([contracts/live-updates.md](contracts/live-updates.md)):
   - `hello`, then `changed` after a push by another member;
   - nothing to a non-member or the administrator;
-  - one event to a member being removed, then nothing more;
-  - `signed-out` on account deletion.
+  - no event to a removed member from the moment of removal;
+  - an event to every member when a shared list is deleted;
+  - the deleted user's streams are closed.
 - **Access**: the tests in [contracts/access-layer.md](contracts/access-layer.md#tests-sv-05-fr-046-sc-010) pass for every actor, and the route test finds no undeclared route (FR-044, FR-046, SC-010).
 - **Logs**: the log scan finds no token, display name, email address, list name or task title after a run of every action (FR-047, SC-013).
 - **Web app**:

@@ -28,11 +28,12 @@ The policy decides what the *actor* may do. These checks belong to the member se
 
 - **`membershipLookup`** is unchanged. A deleted membership, or a deleted list, gives `null`, so a removed member is refused at once (SH-06, FR-012, FR-014).
 - **`visibleListIds`** is unchanged. A new function, `ownEndedMemberships(db, userId, since)`, gives the user's own membership rows that ended after `since`. The pull uses it so that the device learns of the removal ([research R6](../research.md#r6-members-leaving-removal-and-how-a-device-learns-of-it)).
+- **`liveLookup(db)`** is `membershipLookup` without the list's `deleted_at` check: a member whose membership is active keeps their role while the list is deleted. It matches `visibleListIds`, which includes deleted lists so that a deletion reaches devices. Only the live hub uses it, so that a list's deletion reaches its members live (FR-019, FR-024).
 - **`peopleFor(db, userId)`** gives the people the pull sends. It lives in `access/membership.ts` because it decides whose names a user may see: members of lists the user can see, now or before.
 
 ## Live events
 
-The live hub calls `decide(actor, "list.view", { listId, lookup })` for each stream and each list in an event, as described in [live-updates.md](live-updates.md#recipients). A message to a user about their own membership is not a list action, so no list check applies to it.
+The live hub calls `decide(actor, "list.view", { listId, lookup })` for each stream and each list in an event, as described in [live-updates.md](live-updates.md#recipients). The lookup it passes is `liveLookup` (below). Every live message goes through this check; there is no message outside it.
 
 ## Tests (SV-05, FR-046, SC-010)
 
@@ -52,6 +53,6 @@ The test actors are:
 | Target rules | Removing the owner, transferring to a non-member, transferring to a removed member, and revoking another list's invitation are all refused |
 | Push | A removed member's change to the list is `forbidden` |
 | Pull | A removed member gets their own ended membership and nothing else about the list |
-| Live | An event about list L reaches the owner's and the editor's streams. It does not reach a non-member's, the administrator's, or a removed member's, except the one event about the removal itself |
+| Live | An event about list L reaches the owner's and the editor's streams. It does not reach a non-member's, the administrator's, or a removed member's, from the moment of removal. An event about deleting list L reaches its members |
 | Allowlist | Only the administrator gets `200`. Everyone else gets `403`, and no session gets `401` |
 | Routes | The route test from feature 2 still fails on any `/api` route without a declaration, `GET /api/live` included |

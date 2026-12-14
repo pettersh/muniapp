@@ -171,6 +171,7 @@ The administrator wants to let their mother into Muni. On the admin page they ad
 - **Invitation opened by someone already a member**, including the owner: the app opens the list and says they are already a member. The link is not used up.
 - **Two people open the same link**: the first to join gets in. The second is told that the invitation has been used, and is not given an account through it.
 - **Invitation opened, then declined**: "No thanks" leaves the link unused, so it can still be used by someone else until it expires. A person who signed in through the link, had no account and declines gets no account.
+- **A person without an account signs in through a link, then neither joins nor declines**: the link is held for them until it is used or expires, so no one else can join with it or get an account through it. Others who open it are told it no longer works. The owner can revoke it and create a new one.
 - **Invitation link opened on an iPhone where the app is installed**: the link opens in Safari, which has its own sign-in (feature 2, research R3). The person joins in Safari, and the list shows in the installed app at its next sync.
 - **Invitation link opened offline**: the app says that joining needs a connection.
 - **Creating an invitation offline, or for a list not yet sent to the server**: the app says that inviting needs a connection, and creates no link. Once the list has reached the server, inviting works.

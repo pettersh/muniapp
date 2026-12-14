@@ -69,3 +69,5 @@ Result (2026-12-14, release muniapp-2026-12-14_1207): steps 1 to 3 pass. For ste
   - the project owner judges layout, text size and icons alike (SC-010).
 - **Largest system text size, Android**: nothing cut off or overlapping, except names and email addresses with an ellipsis (SC-006). TalkBack reads every icon control by name, and the list rows as "{name}, {n} open tasks".
 - **iPhone, when one is available**: the same, with Dynamic Type at its largest and VoiceOver ([research R2](research.md#r2-text-sizes-that-follow-the-system-on-android-and-on-iphone)).
+
+Result (2026-12-14, release muniapp-2026-12-14_1258): the project owner verified sections 2 and 4 on the main installation and on their Android phone, next to Microsoft To Do, and found them OK (T055, T057). No baseline was taken before the first deploy (T001), so SC-002 was judged side by side with To Do, not counted. The iPhone rows wait until an iPhone is available.

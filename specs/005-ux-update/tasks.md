@@ -32,7 +32,7 @@ This is a pnpm monorepo (ADR-013):
 
 **Purpose**: A baseline for the before-and-after checks, then the icon source and its generator.
 
-- [ ] T001 Before any screen changes, on the project owner's Android phone at the default text size, take screenshots of today's home page and of a list page with at least 20 incomplete tasks, on the main installation. Count the lists and tasks fully visible on one screen, and record the counts and the date in `specs/005-ux-update/quickstart.md` under a new heading "Baseline (before 3b)". SC-002 is measured against these counts in T057.
+- [X] T001 Before any screen changes, on the project owner's Android phone at the default text size, take screenshots of today's home page and of a list page with at least 20 incomplete tasks, on the main installation. Count the lists and tasks fully visible on one screen, and record the counts and the date in `specs/005-ux-update/quickstart.md` under a new heading "Baseline (before 3b)". SC-002 is measured against these counts in T057.
 - [X] T002 Add `@fluentui/svg-icons` (MIT) as a dev dependency of `apps/web/package.json`, with the script `"icons": "tsx scripts/icons.ts"`. Run `pnpm install` and commit `pnpm-lock.yaml`. Add `tsx` as a dev dependency of `apps/web` if the workspace does not already provide it.
 - [X] T003 Write `apps/web/scripts/icons.ts` ([research R1](research.md#r1-icons-fluent-ui-system-icons-generated-into-one-module)):
   - It reads `@fluentui/svg-icons/icons/<name>_24_<style>.svg` for every icon in R1's table, including `rename`, `person`, `local_language` and `arrow_sync`: regular for all, filled for `star` and `checkmark_circle`.
@@ -293,9 +293,9 @@ This is a pnpm monorepo (ADR-013):
 - [X] T052 [P] Add a check to `.github/workflows/main.yml`, or to `apps/web/tests/`, that runs `pnpm --filter @muni/web icons` and fails if `apps/web/src/components/fluent-icons.ts` changes.
 - [X] T053 [P] Update `apps/web/README.md`: how icons are added (`pnpm --filter @muni/web icons` after adding a name to `scripts/icons.ts`), the text tokens, and the `icon-button` rule.
 - [X] T054 Run `pnpm lint`, `pnpm build`, `pnpm test` and `pnpm test:integration`, and fix what fails.
-- [ ] T055 Quickstart section 2 locally ([quickstart.md](quickstart.md)): the six steps by hand in a desktop browser with a phone-sized window.
+- [X] T055 Quickstart section 2 locally ([quickstart.md](quickstart.md)): the six steps by hand in a desktop browser with a phone-sized window.
 - [X] T056 Commit and push to `main` when the project owner asks. Then quickstart section 3 on the main installation: sign out and in with a Microsoft account that has a picture, check the picture offline, check that a device with an older session shows initials, and check the logs in Application Insights (SC-009).
-- [ ] T057 Quickstart section 4 on the project owner's Android phone, next to Microsoft To Do. Measure:
+- [X] T057 Quickstart section 4 on the project owner's Android phone, next to Microsoft To Do. Measure:
   - SC-001: at least 10 lists on screen;
   - SC-002: 30% more tasks than the baseline recorded in T001;
   - SC-003: settings and admin in 2 taps;

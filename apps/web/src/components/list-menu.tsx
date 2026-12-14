@@ -87,7 +87,7 @@ export function ListMenu({
     <>
       <MenuTrigger>
         <Button className="icon-button" aria-label={t("icons.listMenu")}>
-          <Icon name="moreHorizontal" />
+          <Icon name="moreVertical" />
         </Button>
         <Popover className="popover" placement="bottom end">
           <Menu
@@ -166,17 +166,17 @@ export function ListMenu({
               autoFocus
             >
               <Label>{t("newList.name")}</Label>
-              <Input className="input" />
+              <Input className="input input-underline" />
             </TextField>
             <p role="alert" id="rename-error" className="message message-error">
               {error}
             </p>
             <div className="actions">
-              <Button type="submit" className="button">
-                {t("common.save")}
-              </Button>
               <Button className="button button-secondary" onPress={() => setDialog(null)}>
                 {t("common.cancel")}
+              </Button>
+              <Button type="submit" className="button">
+                {t("common.save")}
               </Button>
             </div>
           </Form>

@@ -31,9 +31,11 @@ function useKeyboardOffset(): number {
 }
 
 /**
- * The field for new tasks, fixed at the bottom of the list (UX-02, FR-007, FR-020). Enter or the
- * plus icon adds the task and keeps the focus, so the next one can be typed at once (TA-01). The
- * calendar icon sets a due date on the task being typed, shown as small text beside it.
+ * The field for new tasks, fixed at the bottom of the list (UX-02, FR-007, FR-020), laid out as in
+ * Microsoft To Do: a card with an empty circle, the field and an arrow button. Enter or the arrow
+ * adds the task and keeps the focus, so the next one can be typed at once (TA-01). Below the card,
+ * a "Set due date" chip sets a due date on the task being typed, and then shows the date. The chip
+ * row shows while the field is in use, so the list keeps its room otherwise (SC-002).
  */
 export function TaskInput({
   listId,
@@ -47,6 +49,7 @@ export function TaskInput({
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const offset = useKeyboardOffset();
 
@@ -75,11 +78,14 @@ export function TaskInput({
     }
   };
 
+  const dueText = dueDate ? formatDueDate(dueDate, i18n.language) : null;
+
   return (
     <form
       className="task-input"
       style={{ bottom: offset }}
       onSubmit={(event) => void submit(event)}
+      data-active={title !== "" || dueDate !== null || pickerOpen || undefined}
       noValidate
     >
       {error ? (
@@ -87,26 +93,10 @@ export function TaskInput({
           {error}
         </p>
       ) : null}
-      <div className="task-input-row">
-        <DuePicker
-          value={dueDate}
-          onChange={(date) => {
-            setDueDate(date);
-            // The popover gives the focus back to its button as it closes; take it after that.
-            setTimeout(() => inputRef.current?.focus(), 0);
-          }}
-          label={
-            dueDate
-              ? `${t("icons.dueDate")}: ${formatDueDate(dueDate, i18n.language)}`
-              : t("icons.dueDate")
-          }
-          buttonClassName="icon-button icon-button-list"
-        >
-          <Icon name="calendarLtr" />
-          {dueDate ? (
-            <span className="due-chip">{formatDueDate(dueDate, i18n.language)}</span>
-          ) : null}
-        </DuePicker>
+      <div className="task-input-card">
+        <span className="task-input-circle">
+          <Icon name="circle" size="1.5em" />
+        </span>
         <TextField
           value={title}
           onChange={(value) => {
@@ -120,18 +110,34 @@ export function TaskInput({
           <Label className="visually-hidden">{t("taskInput.label")}</Label>
           <Input
             ref={inputRef}
-            className="input"
+            className="task-input-text"
             placeholder={t("taskInput.label")}
             enterKeyHint="enter"
           />
         </TextField>
         <Button
           type="submit"
-          className="icon-button icon-button-list"
+          className="icon-button task-input-submit"
           aria-label={t("icons.addTask")}
         >
-          <Icon name="add" />
+          <Icon name="arrowUp" />
         </Button>
+      </div>
+      <div className="task-input-chips">
+        <DuePicker
+          value={dueDate}
+          onChange={(date) => {
+            setDueDate(date);
+            // The popover gives the focus back to its button as it closes; take it after that.
+            setTimeout(() => inputRef.current?.focus(), 0);
+          }}
+          onOpenChange={setPickerOpen}
+          label={dueText ? `${t("icons.dueDate")}: ${dueText}` : t("taskInput.setDueDate")}
+          buttonClassName="chip"
+        >
+          <Icon name="calendarLtr" />
+          {dueText ?? t("taskInput.setDueDate")}
+        </DuePicker>
       </div>
     </form>
   );

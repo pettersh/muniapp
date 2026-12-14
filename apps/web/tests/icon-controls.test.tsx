@@ -22,7 +22,7 @@ async function seeded() {
 }
 
 describe("icon controls and the back arrow (feature 3b US2, SC-004)", () => {
-  it("on the list page: back, the list menu, add, due date, and each task's star and menu", async () => {
+  it("on the list page: back, the list menu, add, and each task's star and menu", async () => {
     const [{ list }] = await seeded();
     await renderApp(`/lists/${list.id}`);
     await screen.findByRole("link", { name: "Milk" });
@@ -32,7 +32,6 @@ describe("icon controls and the back arrow (feature 3b US2, SC-004)", () => {
       back,
       screen.getByRole("button", { name: en["icons.listMenu"] }),
       screen.getByRole("button", { name: en["icons.addTask"] }),
-      screen.getByRole("button", { name: en["icons.dueDate"] }),
       screen.getByRole("button", { name: "Milk, important" }),
       screen.getByRole("button", { name: "Options for “Milk”" }),
       screen.getByRole("button", { name: "Move “Milk”" }),

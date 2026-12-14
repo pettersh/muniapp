@@ -12,7 +12,7 @@ test("puts new tasks at the top, also after a reload and on another device", asy
   await addTasks(a.page, ["Milk", "Bread"]);
   expect(await taskTitles(a.page, 5)).toEqual(["Bread", "Milk", "Tea", "Jam", "Eggs"]);
   // The field is empty and keeps the focus (FR-015).
-  const input = a.page.getByRole("textbox", { name: "New task" });
+  const input = a.page.getByRole("textbox", { name: "Add a task" });
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
   await waitForSynced(a.page);

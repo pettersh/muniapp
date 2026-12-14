@@ -59,7 +59,7 @@ export async function createList(page: Page, name: string): Promise<void> {
 
 /** Adds tasks through the input field at the bottom of the list, with Enter after each. */
 export async function addTasks(page: Page, titles: string[]): Promise<void> {
-  const input = page.getByRole("textbox", { name: "New task" });
+  const input = page.getByRole("textbox", { name: "Add a task" });
   for (const title of titles) {
     await input.fill(title);
     await input.press("Enter");

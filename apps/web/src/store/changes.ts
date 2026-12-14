@@ -9,6 +9,7 @@ import {
   rowKeyOf,
   sortKey as sortKeySchema,
   taskTitle,
+  type ListColor,
   type NewSyncChange,
   type SyncChange,
   type TaskRow,
@@ -78,15 +79,23 @@ async function writeTask(taskId: string, change: SyncChange, ctx: { userId: stri
 
 // Lists
 
-/** Creates a list owned by the user, with the color after their newest list's (FR-001, FR-002). */
-export async function createList(name: string): Promise<string> {
-  const listId = newId();
-  const validName = listName.parse(name);
+/** The color a new list gets unless another is chosen: the one after the newest list's (FR-002). */
+export async function nextListColor(): Promise<ListColor> {
   const lists = await db.lists
     .orderBy("createdAt")
     .filter((l) => l.deletedAt === null)
     .toArray();
-  const color = nextColor(lists.at(-1)?.color ?? null);
+  return nextColor(lists.at(-1)?.color ?? null);
+}
+
+/**
+ * Creates a list owned by the user (FR-001), in the chosen color or else the next one (FR-002,
+ * L-06).
+ */
+export async function createList(name: string, chosenColor?: ListColor): Promise<string> {
+  const listId = newId();
+  const validName = listName.parse(name);
+  const color = chosenColor ?? (await nextListColor());
   await commit({ type: "list.create", listId, name: validName, color }, writeList);
   return listId;
 }

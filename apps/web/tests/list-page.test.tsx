@@ -93,13 +93,15 @@ describe("the list page (US1)", () => {
 
   it("sets a due date on the new task with the shortcut", async () => {
     await openList();
-    await userEvent.click(screen.getByRole("button", { name: en["icons.dueDate"] }));
+    // A chip below the field, as in Microsoft To Do; its name is its text.
+    const chip = screen.getByRole("button", { name: en["taskInput.setDueDate"] });
+    expect(chip.textContent).toBe(en["taskInput.setDueDate"]);
+    await userEvent.click(chip);
     await userEvent.click(await screen.findByRole("button", { name: en["dueShortcut.tomorrow"] }));
-    // The button now says the date, and the focus is back in the field.
+    // The chip now says the date, and the focus is back in the field.
     await waitFor(() => expect(document.activeElement).toBe(field()));
-    expect(
-      screen.getByRole("button", { name: new RegExp(`^${en["icons.dueDate"]}: `) }),
-    ).toBeTruthy();
+    const dated = screen.getByRole("button", { name: new RegExp(`^${en["icons.dueDate"]}: `) });
+    expect(dated.getAttribute("aria-label")).toContain(dated.textContent);
     await userEvent.keyboard("Bread{Enter}");
     await waitFor(async () =>
       expect((await db.tasks.toArray()).map((task) => task.dueDate)).toEqual([
@@ -107,7 +109,7 @@ describe("the list page (US1)", () => {
       ]),
     );
     // The date is for that one task.
-    expect(screen.getByRole("button", { name: en["icons.dueDate"] })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en["taskInput.setDueDate"] })).toBeTruthy();
   });
 
   it("shows due dates in text, and overdue in words and a symbol", async () => {
@@ -134,8 +136,19 @@ describe("the list page (US1)", () => {
     const page = screen.getByRole("heading", { level: 1 }).closest(".page-list") as HTMLElement;
     expect(page.getAttribute("style")).toContain("--list-color: var(--color-list-green)");
     expect(screen.getByRole("button", { name: en["icons.addTask"] }).className).toContain(
-      "icon-button-list",
+      "task-input-submit",
     );
+  });
+
+  it("shows the title in the bar, between the arrow and the menu, as in Microsoft To Do", async () => {
+    await openList("Work");
+    const bar = screen.getByRole("heading", { level: 1, name: "Work" }).parentElement!;
+    expect(bar.className).toBe("page-bar");
+    const order = [...bar.children].map(
+      (child) => child.getAttribute("aria-label") ?? child.tagName.toLowerCase(),
+    );
+    expect(order).toEqual([en["common.back"], "h1", "div"]);
+    expect(within(bar).getByRole("button", { name: en["icons.listMenu"] })).toBeTruthy();
   });
 
   it("shows 'not found' for a list that is not on the device", async () => {

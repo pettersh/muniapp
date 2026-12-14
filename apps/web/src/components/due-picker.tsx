@@ -22,6 +22,7 @@ export function DuePicker({
   onChange,
   label,
   buttonClassName,
+  onOpenChange,
   children,
 }: {
   value: string | null;
@@ -29,12 +30,13 @@ export function DuePicker({
   /** The button's accessible name. */
   label: string;
   buttonClassName?: string;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const today = todayIso();
   return (
-    <DialogTrigger>
+    <DialogTrigger onOpenChange={onOpenChange}>
       <Button className={buttonClassName} aria-label={label}>
         {children}
       </Button>

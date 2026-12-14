@@ -168,6 +168,38 @@ describe("the home page (US1, L-03, feature 3b US1)", () => {
     await waitFor(() => expect(api.pushed().map((change) => change.type)).toContain("list.create"));
   });
 
+  it("offers the list colors as a row of circles, with the next color chosen (L-06)", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    const colors = within(dialog).getByRole("radiogroup", { name: en["newList.color"] });
+    const radios = within(colors).getAllByRole("radio");
+    expect(radios).toHaveLength(8);
+    await waitFor(() =>
+      expect(
+        (within(colors).getByRole("radio", { name: en["color.blue"] }) as HTMLInputElement).checked,
+      ).toBe(true),
+    );
+    await userEvent.click(within(colors).getByRole("radio", { name: en["color.purple"] }));
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: en["newList.name"] }),
+      "Books{Enter}",
+    );
+    await screen.findByRole("heading", { level: 1, name: "Books" });
+    const [list] = (await db.lists.toArray()) as [ListRow];
+    expect(list.color).toBe("purple");
+  });
+
+  it("ends the dialog with cancel first, then create, as in Microsoft To Do", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const dialog = await openNewList();
+    const buttons = [...dialog.querySelectorAll(".actions button")].map((b) => b.textContent);
+    expect(buttons).toEqual([en["common.cancel"], en["newList.create"]]);
+  });
+
   // Colors are checked for contrast in both themes in contrast.test.ts: jsdom has no layout, so
   // axe cannot measure them here.
   it.each([["nb"], ["en"]])(

@@ -35,6 +35,7 @@ Feature 4 (sharing) is built after this feature, so its new screens follow the s
 
 - Q: Should a changed task title on the task page save by itself, or keep the "Save" button? → A: Save by itself when the field loses focus, on Enter, or on going back. An empty title is not saved, and the old title comes back (FR-026).
 - Q: Are the text sizes in FR-010 the right targets for a phone at the default text size? → A: Yes, as listed: 15–16 px ordinary text, 16 px list names, 17–18 px display name, at most 24 px list title, 13–14 px secondary text (FR-010).
+- Q: After the first deploy, the project owner compared the new-list dialog and the list page with Microsoft To Do on Android and asked to align them further. What changes? → A: The list title moves into the bar between the arrow and the menu, and the menu is a vertical "more" icon. Tasks become cards. The input becomes a card with an empty circle and an arrow button, with a "Set due date" chip below it while the field is in use. The new-list dialog gets a row of color circles, an underlined name field and flat text buttons with Cancel first (FR-027 to FR-030). Emoji or pictures for lists, the sharing icon in the header (feature 4), and the "Remind me" and "Repeat" chips (feature 6 and later) are left out.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -206,6 +207,13 @@ When Kari signs in, Microsoft asks her to allow Muni to read her profile. After 
 **Task page**
 
 - **FR-026**: The task page MUST NOT have a "Save" button. A changed title MUST be saved when the field loses focus, when the user presses Enter, or when they go back. A title that is empty after trimming MUST NOT be saved; the field MUST show the old title again, and the screen reader MUST say why. The due date and the important mark save at once, as before.
+
+**Closer to To Do (added 2026-12-14, after the first deploy)**
+
+- **FR-027**: A list page MUST show the list's title in the bar at the top, between the back arrow and the list menu, in the list's color. The list menu MUST be a vertical "more" icon. Tasks MUST be shown as cards with an empty circle at the left and a star at the right, with as little space between them as To Do's cards (requirements, "List").
+- **FR-028**: The field for new tasks MUST be a card with an empty circle, the field with the placeholder "Add a task", and an arrow button in the list's color that adds the task. Below the card, while the field has the focus, holds text or has a due date, a "Set due date" chip MUST set the due date, and then show the date. Its name for screen readers MUST contain its visible text. This is the one place where setting a due date has text next to its icon (FR-009).
+- **FR-029**: The new-list dialog MUST offer the list colors as a row of circles, with the next color in turn chosen to begin with (FR-002 of feature 3, L-06). The chosen circle MUST be marked by a shape as well as by its color, and each circle MUST have the color's name for screen readers.
+- **FR-030**: Dialogs MUST end with flat text buttons at the right, Cancel first and the main action last, as in To Do. The name field in the new-list and rename dialogs MUST be underlined, with its label kept.
 
 **Unchanged**
 

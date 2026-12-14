@@ -47,6 +47,12 @@ describe.each(Object.entries(modes))("%s mode", (_mode, colors) => {
     expect(contrast(colors.text!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Task cards, the input card and its chips are on the surface colour: titles, due dates,
+  // "Overdue" and the placeholder (feature 3b, Microsoft To Do layout).
+  it.each(["muted", "danger"])("%s text has at least 4.5:1 on the surface colour", (name) => {
+    expect(contrast(colors[name]!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
+  });
+
   // Icons are drawn in these colors, on the background or on the hover and pressed surface
   // (feature 3b FR-012, WCAG 1.4.11).
   it.each(["text", "muted", "accent"])(
@@ -70,6 +76,11 @@ describe.each(Object.entries(modes))("list colors in %s mode", (_mode, colors) =
     const color = colors[`list-${name}`];
     expect(color, name).toBeDefined();
     expect(contrast(color!, colors.background!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The check circle, the star and the arrow square sit on task cards in the surface colour.
+  it.each(listColors)("%s has 3:1 on the surface colour, for icons on cards", (name) => {
+    expect(contrast(colors[`list-${name}`]!, colors.surface!)).toBeGreaterThanOrEqual(3);
   });
 
   it.each(listColors)("%s has 4.5:1 for text on a button in that color", (name) => {

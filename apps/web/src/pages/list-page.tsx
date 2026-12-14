@@ -82,6 +82,7 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
       className="page-list"
       style={listColorStyle(list.color)}
       back="/"
+      headingInBar
       actions={
         <ListMenu
           list={list}

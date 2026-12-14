@@ -294,7 +294,7 @@ This is a pnpm monorepo (ADR-013):
 - [X] T053 [P] Update `apps/web/README.md`: how icons are added (`pnpm --filter @muni/web icons` after adding a name to `scripts/icons.ts`), the text tokens, and the `icon-button` rule.
 - [X] T054 Run `pnpm lint`, `pnpm build`, `pnpm test` and `pnpm test:integration`, and fix what fails.
 - [ ] T055 Quickstart section 2 locally ([quickstart.md](quickstart.md)): the six steps by hand in a desktop browser with a phone-sized window.
-- [ ] T056 Commit and push to `main` when the project owner asks. Then quickstart section 3 on the main installation: sign out and in with a Microsoft account that has a picture, check the picture offline, check that a device with an older session shows initials, and check the logs in Application Insights (SC-009).
+- [X] T056 Commit and push to `main` when the project owner asks. Then quickstart section 3 on the main installation: sign out and in with a Microsoft account that has a picture, check the picture offline, check that a device with an older session shows initials, and check the logs in Application Insights (SC-009).
 - [ ] T057 Quickstart section 4 on the project owner's Android phone, next to Microsoft To Do. Measure:
   - SC-001: at least 10 lists on screen;
   - SC-002: 30% more tasks than the baseline recorded in T001;
@@ -304,6 +304,16 @@ This is a pnpm monorepo (ADR-013):
   - TalkBack.
 
   Record the results in [quickstart.md](quickstart.md), and update the Status column for 3b in `docs/roadmap.md`. The iPhone rows wait until an iPhone is available.
+
+## Phase 9: Closer to To Do (added 2026-12-14, after the first deploy)
+
+**Purpose**: The project owner compared the deployed screens with Microsoft To Do on Android (spec Clarifications, FR-027 to FR-030).
+
+- [X] T058 [P] Add `arrow_up` and `more_vertical` to `apps/web/scripts/icons.ts`, and regenerate `fluent-icons.ts`.
+- [X] T059 List page (FR-027): `Page`'s `headingInBar` prop puts the `h1` in the bar; the list menu uses `moreVertical`; tasks on a list are cards in `--color-surface`. Tests in `apps/web/tests/list-page.test.tsx`, and contrast on the surface color in `apps/web/tests/contrast.test.ts`.
+- [X] T060 Input card (FR-028): `apps/web/src/components/task-input.tsx` and the "Set due date" chip, with `onOpenChange` on `DuePicker`. New keys `taskInput.setDueDate`, and "Add a task" as `taskInput.label`. Tests in `list-page.test.tsx` and `icon-controls.test.tsx`; e2e helpers updated.
+- [X] T061 New-list dialog and dialog buttons (FR-029, FR-030): color circles, `createList(name, color)` and `nextListColor()` in `apps/web/src/store/changes.ts`, the underlined field, and Cancel first in the new-list and rename dialogs. Tests in `apps/web/tests/home-page.test.tsx`.
+- [X] T062 Run `pnpm lint`, `pnpm build`, `pnpm test` and `pnpm test:e2e`, and fix what fails.
 
 ---
 

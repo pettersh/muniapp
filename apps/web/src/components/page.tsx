@@ -25,6 +25,7 @@ export function Page({
   back,
   actions,
   hideHeading = false,
+  headingInBar = false,
 }: {
   /** The document title, before " – Muni". */
   title: string;
@@ -40,6 +41,8 @@ export function Page({
   actions?: ReactNode;
   /** Keeps the `h1` for screen readers only, as on the home page (FR-024). */
   hideHeading?: boolean;
+  /** Puts the `h1` in the bar, between the arrow and the actions, as on a list (Microsoft To Do). */
+  headingInBar?: boolean;
 }) {
   const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -54,6 +57,17 @@ export function Page({
     firstPageShown = true;
   }, [location.key]);
 
+  const h1 = (
+    <h1
+      ref={headingRef}
+      tabIndex={-1}
+      className={hideHeading ? "visually-hidden" : headingInBar ? "page-bar-heading" : undefined}
+    >
+      {heading ?? title}
+    </h1>
+  );
+  const inBar = headingInBar && !hideHeading;
+
   return (
     <main className={className ? `page ${className}` : "page"} style={style}>
       {back || actions ? (
@@ -63,12 +77,11 @@ export function Page({
               <Icon name="arrowLeft" />
             </Link>
           ) : null}
+          {inBar ? h1 : null}
           {actions ? <div className="page-actions">{actions}</div> : null}
         </div>
       ) : null}
-      <h1 ref={headingRef} tabIndex={-1} className={hideHeading ? "visually-hidden" : undefined}>
-        {heading ?? title}
-      </h1>
+      {inBar && (back || actions) ? null : h1}
       {children}
     </main>
   );

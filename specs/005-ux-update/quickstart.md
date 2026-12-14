@@ -58,6 +58,8 @@ After the deploy:
 2. **An existing session.** On a second device signed in before the update, open the app: initials, no sign-out (FR-021).
 3. **Logs.** Check Application Insights: no picture data in logs or traces for `/api/auth/*` or `/api/me` (SC-009).
 
+Result (2026-12-14, release muniapp-2026-12-14_1207): steps 1 to 3 pass. For step 3, Log Analytics was searched from 12:00 UTC: 48 requests, 97 traces and 126 dependencies, including one Microsoft sign-in callback. None held `data:image`, base64 JPEG or PNG data (`/9j/`, `iVBORw0KGgo`) or a Graph photo URL, and no request's properties are longer than 66 characters.
+
 ## 4. Real phones
 
 - **Android, next to Microsoft To Do**:

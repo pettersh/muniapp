@@ -8,7 +8,14 @@ import {
 import { api, ApiError, OfflineError } from "../api";
 import { db, getMeta, setMeta, type OutboxEntry } from "./db";
 import { channel, localChanges, storeMessages } from "./events";
-import { dropOldCompleted, listOf, storePullPage, storeRejected, type LostList } from "./pull";
+import {
+  dropOldCompleted,
+  dropOldMyDay,
+  listOf,
+  storePullPage,
+  storeRejected,
+  type LostList,
+} from "./pull";
 
 /**
  * The sync engine (research R11, R12, contracts/sync-api.md). It pushes the outbox in order, in
@@ -98,6 +105,10 @@ async function reject(
   const name = await nameFor(entry.change);
   const listId = await listOf(entry);
   await storeRejected(entry, current);
+  // A My Day entry for a task that has gone, or is about to go, from the device: rule 10's message,
+  // if any, says why (feature 5 rule 13).
+  const silent: readonly RejectionReason[] = ["forbidden", "task_deleted", "list_deleted"];
+  if (entry.change.type === "myDay.add" && silent.includes(reason)) return;
   if (reason === "forbidden") held.push({ listId, name });
   else storeMessages.emit({ kind: "rejected", reason, name });
 }
@@ -179,6 +190,7 @@ async function pullAll(): Promise<void> {
     if (!page.hasMore) break;
   }
   await dropOldCompleted();
+  await dropOldMyDay();
   await setMeta("lastSyncedAt", Date.now());
 }
 
@@ -242,6 +254,7 @@ export function startSync(): () => void {
   started = true;
   failures = 0;
   void dropOldCompleted().catch(() => undefined);
+  void dropOldMyDay().catch(() => undefined);
   void syncNow();
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("online", onOnline);

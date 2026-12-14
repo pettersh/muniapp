@@ -2,19 +2,33 @@ import { taskTitle, textProblem, type TaskRow } from "@muni/shared";
 import { useEffect, useRef, useState } from "react";
 import { Button, Form, Input, Label, TextField, ToggleButton } from "react-aria-components";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { announce } from "../components/announcer";
 import { useDeleteTask } from "../components/delete-task";
 import { DuePicker } from "../components/due-picker";
 import { Icon } from "../components/icon";
 import { Page } from "../components/page";
 import { usePersonName } from "../components/person-name";
-import { DueLabel, useDueText } from "../components/task-item";
+import { DueLabel, useDueText, useToggleMyDay } from "../components/task-item";
 import { listColorStyle } from "../lists/color-style";
+import { useToday } from "../lists/today";
 import { save } from "../lists/save";
 import { updateTask } from "../store/changes";
 import { listLeft, storeMessages } from "../store/events";
-import { useList, useMembers, useTask } from "../store/queries";
+import { useList, useMembers, useMyDayTaskIds, useTask } from "../store/queries";
+
+const smartPages = ["my-day", "important", "planned"];
+
+/**
+ * Where the back arrow goes: the smart list the task was opened from, named by `?from=`, or the
+ * task's list (feature 5 contracts/screens.md "Routes", FR-010, FR-034).
+ */
+function useBackTarget(listId: string | undefined): string {
+  const [params] = useSearchParams();
+  const from = params.get("from");
+  if (from && smartPages.includes(from)) return `/${from}`;
+  return listId ? `/lists/${listId}` : "/";
+}
 
 /** A task that is not on the device, with the arrow back to its list. */
 function TaskNotFound({ listId }: { listId: string | undefined }) {
@@ -37,6 +51,7 @@ export function TaskPage() {
   const shown = useRef<TaskRow | null>(null);
   const deletingHere = useRef(false);
   const navigate = useNavigate();
+  const back = useBackTarget(listId);
 
   // The open task disappeared after a sync: it was deleted elsewhere (T052).
   useEffect(() => {
@@ -45,11 +60,10 @@ export function TaskPage() {
       if (!deletingHere.current && !listLeft(shown.current.listId)) {
         storeMessages.emit({ kind: "taskDeleted", name: shown.current.title });
       }
-      const target = `/lists/${shown.current.listId}`;
       shown.current = null;
-      void navigate(target, { replace: true });
+      void navigate(back, { replace: true });
     }
-  }, [task, navigate]);
+  }, [task, navigate, back]);
 
   if (task === undefined) return null;
   if (task === null || task.listId !== listId) {
@@ -58,6 +72,7 @@ export function TaskPage() {
   return (
     <TaskView
       task={task}
+      back={back}
       deleting={() => deletingHere.current}
       onDeleting={() => (deletingHere.current = true)}
     />
@@ -127,10 +142,12 @@ function useTitleDraft(task: TaskRow, skip: () => boolean) {
 
 function TaskView({
   task,
+  back,
   deleting,
   onDeleting,
 }: {
   task: TaskRow;
+  back: string;
   deleting: () => boolean;
   onDeleting: () => void;
 }) {
@@ -141,8 +158,10 @@ function TaskView({
   const navigate = useNavigate();
   const remove = useDeleteTask(() => {
     onDeleting();
-    void navigate(`/lists/${task.listId}`);
+    void navigate(back);
   });
+  const inMyDay = useMyDayTaskIds(useToday())?.has(task.id) ?? false;
+  const toggleMyDay = useToggleMyDay();
 
   const setDueDate = async (dueDate: string | null) => {
     await save(updateTask(task.id, { dueDate }));
@@ -165,7 +184,7 @@ function TaskView({
       hideHeading
       className="page-list"
       style={list ? listColorStyle(list.color) : undefined}
-      back={`/lists/${task.listId}`}
+      back={back}
       actions={
         <Button
           className="icon-button"
@@ -208,6 +227,16 @@ function TaskView({
         {error}
       </p>
 
+      <div className="task-detail-row">
+        <ToggleButton
+          isSelected={inMyDay}
+          onChange={(value) => void toggleMyDay(task, value)}
+          className="row-button my-day-toggle"
+        >
+          <Icon name="weatherSunny" />
+          {t(inMyDay ? "task.addedToMyDay" : "task.addToMyDay")}
+        </ToggleButton>
+      </div>
       <div className="task-detail-row">
         <DuePicker
           value={task.dueDate}

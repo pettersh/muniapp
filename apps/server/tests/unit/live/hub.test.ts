@@ -100,4 +100,30 @@ describe("LiveHub (contracts/live-updates.md)", () => {
     vi.advanceTimersByTime(combineMs);
     expect(extra.events).toEqual([]);
   });
+
+  describe("notifyUser (feature 5 contracts/access-layer.md)", () => {
+    it("sends only to the user's own streams, one event each", () => {
+      const { hub, streams, owner } = setup();
+      const second = new FakeStream();
+      hub.add({ userId: owner, isAdmin: false }, second);
+      hub.notifyUser(owner, 4);
+      vi.advanceTimersByTime(combineMs);
+      expect(streams.owner.events).toEqual([{ event: "changed", version: 4 }]);
+      expect(second.events).toEqual([{ event: "changed", version: 4 }]);
+      expect(streams.editor.events).toEqual([]);
+      expect(streams.stranger.events).toEqual([]);
+      expect(streams.admin.events).toEqual([]);
+      expect(streams.removed.events).toEqual([]);
+    });
+
+    it("combines with notify within 50 ms into one event with the highest version", () => {
+      const { hub, streams, owner, listId } = setup();
+      hub.notify({ version: 6, listIds: [listId] });
+      hub.notifyUser(owner, 9);
+      hub.notify({ version: 7, listIds: [listId] });
+      vi.advanceTimersByTime(combineMs);
+      expect(streams.owner.events).toEqual([{ event: "changed", version: 9 }]);
+      expect(streams.editor.events).toEqual([{ event: "changed", version: 7 }]);
+    });
+  });
 });

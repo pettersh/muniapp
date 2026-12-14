@@ -495,7 +495,8 @@ p {
   background: var(--color-background);
 }
 
-[data-dragging] > .task {
+[data-dragging] > .task,
+[data-dragging] > .task-swipe {
   position: relative;
   z-index: 2;
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
@@ -1013,7 +1014,8 @@ p {
 
 .profile-name,
 .profile-email,
-.list-row-name {
+.list-row-name,
+.task-list-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1349,4 +1351,200 @@ p {
 .allowlist-email {
   flex: 1 1 12rem;
   overflow-wrap: anywhere;
+}
+
+/* Feature 5: My Day, Important and Planned (specs/006-my-day/contracts/screens.md). */
+
+/* The title large below the bar, in the page's color (FR-007, FR-039). */
+.page-title-below {
+  color: var(--list-color);
+  font-size: var(--text-title);
+  overflow-wrap: anywhere;
+}
+
+.page-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.page-subtitle {
+  color: var(--color-muted);
+  font-size: var(--text-body);
+}
+
+/* The list's name below a task's title, in grey secondary text, cut on one line (FR-008). */
+.task-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+
+.task-list-name {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+  max-width: 100%;
+}
+
+.my-day-mark {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+/*
+ * The swipe to the right that adds a task to My Day or removes it (feature 5 FR-001). The row
+ * follows the finger over the sun; pan-y leaves vertical scrolling to the browser.
+ */
+.task-swipe {
+  position: relative;
+}
+
+.task-swipe > .task {
+  position: relative;
+  touch-action: pan-y;
+  transition: transform 150ms ease-out;
+}
+
+.task-swipe[data-active] > .task {
+  transition: none;
+}
+
+.task-swipe-behind {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  padding-left: 1rem;
+  color: var(--color-list-blue);
+  background: var(--color-surface);
+}
+
+.task-swipe[data-active] > .task-swipe-behind {
+  display: flex;
+}
+
+.task-swipe[data-ready] > .task-swipe-behind {
+  color: var(--color-background);
+  background: var(--color-list-blue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-swipe > .task {
+    transition: none;
+  }
+}
+
+/* A gap between the smart lists and the user's lists on the home page (FR-006). */
+.smart-list-rows {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+/* The "Suggestions" button, centred at the bottom of My Day above the safe area (FR-042). */
+.suggestions-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.suggestions-button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--list-color);
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 0.125rem 0.5rem rgb(0 0 0 / 20%);
+  cursor: pointer;
+}
+
+.suggestions-button[data-focus-visible] {
+  outline: 3px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* The sheet slides up from the bottom and covers most of the screen (contracts/screens.md). */
+.suggestions-modal {
+  align-items: flex-end;
+}
+
+.suggestions-sheet {
+  height: 90%;
+  max-width: 36rem;
+  border-radius: 0.75rem 0.75rem 0 0;
+  animation: sheet-up 200ms ease-out;
+}
+
+@media (min-width: 40rem) {
+  .suggestions-modal {
+    align-items: center;
+  }
+
+  .suggestions-sheet {
+    width: 36rem;
+    border-radius: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggestions-sheet {
+    animation: none;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.suggestions-heading {
+  font-size: var(--text-title);
+  align-self: center;
+}
+
+.suggestions-section {
+  font-size: var(--text-name);
+  margin: 0.75rem 0 0.25rem;
+}
+
+.suggestions-sheet .task {
+  border-bottom: 0;
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+}
+
+.suggestions-sheet .tasks {
+  gap: 0.125rem;
+}
+
+.planned-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Room for the "Suggestions" button at the bottom of My Day. */
+.page-smart {
+  padding-bottom: 6rem;
+}
+
+/* "Add to My Day" on the task page, in the list's color once added, as in Microsoft To Do. */
+.my-day-toggle[data-selected] {
+  color: var(--list-color, var(--color-accent));
 }

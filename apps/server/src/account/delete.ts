@@ -36,7 +36,8 @@ export const deletedEmail = (userId: string) => `${userId}@deleted.invalid`;
  * Deletes an account (feature 4 research R8 steps 1 to 5), inside the caller's write transaction:
  *
  * 1. each list the user owns passes to the next owner, or is deleted when no one else is left;
- * 2. every membership ends, with `removed_by` set to the user's own ID;
+ * 2. every membership ends, with `removed_by` set to the user's own ID, and every My Day entry
+ *    of the user is marked deleted (feature 5 FR-027);
  * 3. invitations the user created are revoked, and claims the user holds are cleared;
  * 4. the user row stays as a tombstone without name, address, picture, language or activity;
  * 5. the user's sign-in accounts, sessions and handoffs are deleted.
@@ -66,7 +67,11 @@ export function deleteAccount(tx: Tx, userId: string, now: number): DeletedAccou
   }
   for (const { listId } of memberships) {
     writes.membership(listId, userId, { deletedAt: now, removedBy: userId });
+    writes.endMyDay(userId, listId);
   }
+  // Every entry left, also for lists the user had already left (feature 5 FR-027). Kept with
+  // `deleted_at`, tied only to the anonymised user row (ADR-011).
+  writes.endAllMyDay(userId);
 
   tx.update(invitation)
     .set({ revokedAt: now })

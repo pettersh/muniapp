@@ -207,3 +207,117 @@ describe("readPull (contracts/sync-api.md)", () => {
     expect(readPull(db, ola, 0).memberships.map((m) => m.userId)).toEqual([ola]);
   });
 });
+
+describe("readPull: My Day (feature 5 data-model.md The pull: myDay)", () => {
+  const now = Date.UTC(2026, 11, 14, 12);
+
+  function withTasks(count: number) {
+    const { db, kari, apply } = setup();
+    const listId = randomUUID();
+    apply({ type: "list.create", listId, name: "Groceries", color: "blue" });
+    const taskIds = Array.from({ length: count }, (_, i) => {
+      const taskId = randomUUID();
+      apply({
+        type: "task.create",
+        taskId,
+        listId,
+        title: `t${i}`,
+        sortKey: `a${i}`,
+        dueDate: null,
+        important: false,
+      });
+      return taskId;
+    });
+    return { db, kari, apply, listId, taskIds };
+  }
+
+  it("on a first pull, sends rows not deleted from the server's UTC date minus two days", () => {
+    const { db, kari, apply, taskIds } = withTasks(4);
+    const [old, edge, today, removed] = taskIds as [string, string, string, string];
+    apply({ type: "myDay.add", taskId: old, date: "2026-12-11" }, now);
+    apply({ type: "myDay.add", taskId: edge, date: "2026-12-12" }, now);
+    apply({ type: "myDay.add", taskId: today, date: "2026-12-14" }, now);
+    apply({ type: "myDay.add", taskId: removed, date: "2026-12-14" }, now);
+    apply({ type: "myDay.remove", taskId: removed }, now);
+    const page = readPull(db, kari, 0, now);
+    expect(page.myDay.map((r) => r.taskId).sort()).toEqual([edge, today].sort());
+    expect(page.myDay[0]).not.toHaveProperty("userId");
+    expect(page.myDay[0]).not.toHaveProperty("version");
+  });
+
+  it("on a later pull, sends every row of the user changed after `since`, deleted too", () => {
+    const { db, kari, apply, taskIds } = withTasks(2);
+    const first = readPull(db, kari, 0, now);
+    apply({ type: "myDay.add", taskId: taskIds[0]!, date: "2026-12-01" }, now);
+    apply({ type: "myDay.add", taskId: taskIds[1]!, date: "2026-12-14" }, now);
+    apply({ type: "myDay.remove", taskId: taskIds[1]! }, now);
+    const next = readPull(db, kari, first.version, now);
+    expect(next.myDay).toEqual([
+      expect.objectContaining({ taskId: taskIds[0], date: "2026-12-01", deletedAt: null }),
+      expect.objectContaining({ taskId: taskIds[1], deletedAt: now }),
+    ]);
+    expect(next.tasks).toEqual([]);
+    expect(readPull(db, kari, next.version, now).myDay).toEqual([]);
+  });
+
+  it("never sends another user's rows, also on a shared list", () => {
+    const { db, kari, listId, taskIds } = withTasks(1);
+    const ola = addUser(db);
+    addMember(db, { listId, userId: ola, role: "editor" });
+    db.transaction((tx) =>
+      applyChange(
+        tx,
+        { userId: ola, isAdmin: false },
+        { id: randomUUID(), type: "myDay.add", taskId: taskIds[0]!, date: "2026-12-14" },
+        now,
+      ),
+    );
+    expect(readPull(db, kari, 0, now).myDay).toEqual([]);
+    expect(readPull(db, ola, 0, now).myDay).toHaveLength(1);
+  });
+
+  it("sends the user's ended rows after they left their last list", () => {
+    const { db, kari, apply, listId, taskIds } = withTasks(1);
+    apply({ type: "myDay.add", taskId: taskIds[0]!, date: "2026-12-14" }, now);
+    const before = readPull(db, kari, 0, now);
+    expect(before.myDay).toHaveLength(1);
+    db.transaction((tx) => {
+      const writes = new VersionedWrites(tx, now + 1);
+      writes.membership(listId, kari, { deletedAt: now + 1, removedBy: null });
+      writes.endMyDay(kari, listId);
+    });
+    const after = readPull(db, kari, before.version, now);
+    expect(after.myDay).toEqual([expect.objectContaining({ deletedAt: now + 1 })]);
+  });
+
+  it("pages My Day rows with the others at 500, never splitting one version", () => {
+    const { db, kari, apply, taskIds } = withTasks(300);
+    for (const taskId of taskIds) apply({ type: "myDay.add", taskId, date: "2026-12-14" }, now);
+    // 1 list + 1 membership + 300 tasks + 300 entries = 602 rows.
+    const first = readPull(db, kari, 0, now);
+    expect(first.hasMore).toBe(true);
+    const count = (p: typeof first) =>
+      p.lists.length + p.memberships.length + p.tasks.length + p.myDay.length;
+    expect(count(first)).toBe(500);
+    const second = readPull(db, kari, first.version, now);
+    expect(second.hasMore).toBe(false);
+    expect(count(first) + count(second)).toBe(602);
+    const entries = [...first.myDay, ...second.myDay].map((r) => r.taskId);
+    expect(new Set(entries).size).toBe(300);
+  });
+
+  it("ends the user's entries for a list in one version", () => {
+    const { db, kari, apply, listId, taskIds } = withTasks(3);
+    for (const taskId of taskIds) apply({ type: "myDay.add", taskId, date: "2026-12-14" }, now);
+    db.transaction((tx) => {
+      const writes = new VersionedWrites(tx, now + 5);
+      writes.endMyDay(kari, listId);
+    });
+    const versions = db
+      .select({ version: schema.myDayItem.version })
+      .from(schema.myDayItem)
+      .all()
+      .map((r) => r.version);
+    expect(new Set(versions).size).toBe(1);
+  });
+});

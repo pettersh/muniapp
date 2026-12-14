@@ -54,6 +54,13 @@ export const taskSetCompletedChange = change("task.setCompleted", {
 export const taskDeleteChange = change("task.delete", { taskId: uuid });
 export const taskRestoreChange = change("task.restore", { taskId: uuid });
 export const settingsUpdateChange = change("settings.update", { confirmDelete: z.boolean() });
+/**
+ * Adds a task to the user's My Day for the device's local date (feature 5 contracts/sync-api.md).
+ * The date follows the `dueDate` rule (data-model.md `my_day_item.date`).
+ */
+export const myDayAddChange = change("myDay.add", { taskId: uuid, date: dueDate });
+/** Removes a task from the user's My Day. Never changes the task. */
+export const myDayRemoveChange = change("myDay.remove", { taskId: uuid });
 
 /** One change, as stored in the app's outbox and sent to the server. */
 export const syncChange = z.discriminatedUnion("type", [
@@ -67,6 +74,8 @@ export const syncChange = z.discriminatedUnion("type", [
   taskDeleteChange,
   taskRestoreChange,
   settingsUpdateChange,
+  myDayAddChange,
+  myDayRemoveChange,
 ]);
 
 export type SyncChange = z.infer<typeof syncChange>;
@@ -90,6 +99,8 @@ export const syncChangeTypes = [
   "task.delete",
   "task.restore",
   "settings.update",
+  "myDay.add",
+  "myDay.remove",
 ] as const satisfies readonly SyncChangeType[];
 
 /** Body of `POST /api/sync/push`: 1–100 changes, oldest first. */
@@ -142,6 +153,19 @@ export const taskRow = z.object({
   deletedAt: z.number().nullable(),
 });
 export type TaskRow = z.infer<typeof taskRow>;
+
+/**
+ * One task in the user's own My Day (feature 5 data-model.md "The pull: myDay"). It has no user
+ * ID: the server only ever sends the requesting user's own rows.
+ */
+export const myDayRow = z.object({
+  taskId: z.string(),
+  date: z.string(),
+  addedAt: z.number(),
+  updatedAt: z.number(),
+  deletedAt: z.number().nullable(),
+});
+export type MyDayRow = z.infer<typeof myDayRow>;
 
 export const userSettings = z.object({ confirmDelete: z.boolean() });
 export type UserSettings = z.infer<typeof userSettings>;
@@ -197,6 +221,8 @@ export const pullResponse = z.object({
   lists: z.array(listRow),
   memberships: z.array(membershipRow),
   tasks: z.array(taskRow),
+  /** The user's own My Day entries (feature 5). An older server sends none. */
+  myDay: z.array(myDayRow).default([]),
   /** For each list, the number of completed tasks on the server that are not deleted. */
   completedCounts: z.record(z.string(), z.number().int().nonnegative()),
   settings: userSettings,

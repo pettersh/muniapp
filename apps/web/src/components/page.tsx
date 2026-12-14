@@ -26,6 +26,8 @@ export function Page({
   actions,
   hideHeading = false,
   headingInBar = false,
+  titleBelowBar = false,
+  subtitle,
 }: {
   /** The document title, before " – Muni". */
   title: string;
@@ -43,6 +45,13 @@ export function Page({
   hideHeading?: boolean;
   /** Puts the `h1` in the bar, between the arrow and the actions, as on a list (Microsoft To Do). */
   headingInBar?: boolean;
+  /**
+   * A large `h1` below the bar, in the page's color, as on My Day, Important and Planned in
+   * Microsoft To Do (feature 5 research R8, FR-007, FR-039).
+   */
+  titleBelowBar?: boolean;
+  /** Secondary text below a title below the bar, such as today's date on My Day. */
+  subtitle?: ReactNode;
 }) {
   const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -61,7 +70,15 @@ export function Page({
     <h1
       ref={headingRef}
       tabIndex={-1}
-      className={hideHeading ? "visually-hidden" : headingInBar ? "page-bar-heading" : undefined}
+      className={
+        hideHeading
+          ? "visually-hidden"
+          : headingInBar
+            ? "page-bar-heading"
+            : titleBelowBar
+              ? "page-title-below"
+              : undefined
+      }
     >
       {heading ?? title}
     </h1>
@@ -81,7 +98,14 @@ export function Page({
           {actions ? <div className="page-actions">{actions}</div> : null}
         </div>
       ) : null}
-      {inBar && (back || actions) ? null : h1}
+      {inBar && (back || actions) ? null : titleBelowBar && subtitle ? (
+        <div className="page-title-group">
+          {h1}
+          <p className="page-subtitle">{subtitle}</p>
+        </div>
+      ) : (
+        h1
+      )}
       {children}
     </main>
   );

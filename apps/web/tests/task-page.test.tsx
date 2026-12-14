@@ -298,3 +298,51 @@ describe("the task page in a shared list (feature 4, US2)", () => {
     expect(api.pushed()).toEqual([]);
   });
 });
+
+describe("My Day on the task page (feature 5 FR-002, FR-010)", () => {
+  it("adds to and removes from My Day with the toggle, and announces it", async () => {
+    const { api, taskId } = await openTask();
+    const toggle = screen.getByRole("button", { name: en["task.addToMyDay"] });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    await userEvent.click(toggle);
+    const added = await screen.findByRole("button", { name: en["task.addedToMyDay"] });
+    expect(added.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("announcer").textContent).toBe("“Milk” added to My Day");
+    expect(await db.myDay.get(taskId)).toMatchObject({ date: todayIso(), deletedAt: null });
+    await userEvent.click(added);
+    expect(await screen.findByRole("button", { name: en["task.addToMyDay"] })).toBeTruthy();
+    expect(screen.getByTestId("announcer").textContent).toBe("“Milk” removed from My Day");
+    await waitFor(() =>
+      expect(api.pushed().map((change) => change.type)).toEqual(["myDay.add", "myDay.remove"]),
+    );
+  });
+
+  it("puts the toggle above the due date, as in Microsoft To Do", async () => {
+    await openTask();
+    const toggle = screen.getByRole("button", { name: en["task.addToMyDay"] });
+    const due = screen.getByRole("button", { name: en["icons.dueDate"] });
+    expect(toggle.compareDocumentPosition(due) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ["my-day", "/my-day"],
+    ["important", "/important"],
+    ["planned", "/planned"],
+  ])("goes back to the page named by ?from=%s", async (from, target) => {
+    listsApi();
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp(`/lists/${list.id}/tasks/${tasks[0]!.id}?from=${from}`);
+    await screen.findByRole("heading", { level: 1, name: "Milk" });
+    expect(screen.getByRole("link", { name: en["common.back"] }).getAttribute("href")).toBe(target);
+  });
+
+  it("goes back to the list when ?from= is unknown", async () => {
+    listsApi();
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp(`/lists/${list.id}/tasks/${tasks[0]!.id}?from=elsewhere`);
+    await screen.findByRole("heading", { level: 1, name: "Milk" });
+    expect(screen.getByRole("link", { name: en["common.back"] }).getAttribute("href")).toBe(
+      `/lists/${list.id}`,
+    );
+  });
+});

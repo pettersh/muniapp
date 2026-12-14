@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createList } from "../src/store/changes";
+import { addToMyDay, createList, createTask } from "../src/store/changes";
 import { db, getMeta } from "../src/store/db";
 import { claimLocalCopy, signOutLocal, storedMe } from "../src/store/owner";
 import { ownedBy } from "./store-support";
@@ -18,9 +18,11 @@ describe("the owner of the device's copy (contracts/local-store.md rule 7, FR-03
 
   it("deletes everything of another user before the new user's copy is used", async () => {
     await ownedBy();
-    await createList("Groceries");
+    await addToMyDay(await createTask(await createList("Groceries"), "Milk"));
     await claimLocalCopy(ola);
     expect(await db.lists.count()).toBe(0);
+    // Another user never sees the previous user's My Day (feature 5 FR-027).
+    expect(await db.myDay.count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);
     expect(await getMeta("userId")).toBe(ola.id);
     expect(await getMeta("me")).toEqual(ola);
@@ -32,11 +34,13 @@ describe("the owner of the device's copy (contracts/local-store.md rule 7, FR-03
     expect(await storedMe()).toEqual(kari);
   });
 
-  it("deletes the copy on sign-out", async () => {
+  it("deletes the copy on sign-out, My Day too", async () => {
     await ownedBy();
-    await createList("Groceries");
+    await addToMyDay(await createTask(await createList("Groceries"), "Milk"));
+    expect(await db.myDay.count()).toBe(1);
     await signOutLocal();
     expect(await db.lists.count()).toBe(0);
+    expect(await db.myDay.count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);
     expect(await storedMe()).toBeNull();
   });

@@ -51,8 +51,19 @@ export class LiveHub {
         (listId) => decide(entry.actor, "list.view", { listId, lookup: this.lookup }).allow,
       );
       if (!allowed) continue;
-      entry.pending = Math.max(entry.pending ?? 0, change.version);
-      entry.timer ??= setTimeout(() => this.flush(entry), combineMs);
+      this.queue(entry, change.version);
+    }
+  }
+
+  /**
+   * Sends an event to one user's own streams only, for changes to data that belongs to that user
+   * alone, such as My Day (feature 5 contracts/access-layer.md "Live events"). No list check is
+   * needed: the recipient is the owner of the data. Combined with `notify` in the same 50 ms.
+   */
+  notifyUser(userId: string, version: number): void {
+    for (const entry of this.entries) {
+      if (entry.actor.userId !== userId) continue;
+      this.queue(entry, version);
     }
   }
 
@@ -71,6 +82,11 @@ export class LiveHub {
   /** The number of open streams. */
   count(): number {
     return this.entries.size;
+  }
+
+  private queue(entry: Entry, version: number): void {
+    entry.pending = Math.max(entry.pending ?? 0, version);
+    entry.timer ??= setTimeout(() => this.flush(entry), combineMs);
   }
 
   private flush(entry: Entry): void {

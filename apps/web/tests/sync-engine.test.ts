@@ -1,10 +1,17 @@
 import type { PullResponse, PushResult, SyncChange } from "@muni/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setUnauthorizedHandler } from "../src/api";
-import { createList, createTask, updateTask } from "../src/store/changes";
+import {
+  addToMyDay,
+  createList,
+  createTask,
+  removeFromMyDay,
+  updateTask,
+} from "../src/store/changes";
 import { db, getMeta } from "../src/store/db";
 import { storeMessages, type StoreMessage } from "../src/store/events";
 import { getSyncState, idle, retryDelay, startSync, stopSync, syncNow } from "../src/store/sync";
+import { syncStatusOf } from "../src/store/sync-status";
 import { emptyPage, outbox, ownedBy, serverTask } from "./store-support";
 import { mockApi, type Call } from "./support";
 
@@ -385,5 +392,64 @@ describe("the sync engine (research R11, contracts/sync-api.md)", () => {
       await idle();
       expect(seen).toEqual([{ kind: "rejected", reason: "forbidden", name: "Oat milk" }]);
     });
+  });
+});
+
+describe("My Day in the sync engine (feature 5 US4)", () => {
+  it("counts waiting My Day changes among the changes waiting (FR-026)", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    await addToMyDay(taskId);
+    await removeFromMyDay(taskId);
+    expect(syncStatusOf(true, await db.outbox.count())).toEqual({ kind: "offline", count: 4 });
+  });
+
+  it("stores another device's entry from the pull a live event starts", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    const row = { taskId, date: "2026-12-14", addedAt: 5, updatedAt: 5, deletedAt: null };
+    fakeServer({ pages: [emptyPage({ myDay: [row], version: 9 })] });
+    startSync();
+    await idle();
+    await syncNow();
+    expect(await db.myDay.get(taskId)).toEqual(row);
+  });
+
+  it.each(["forbidden", "task_deleted", "list_deleted"] as const)(
+    "removes the entry without a message when the add is rejected as %s (rule 13)",
+    async (reason) => {
+      await ownedBy();
+      const listId = await createList("Groceries");
+      const taskId = await createTask(listId, "Milk");
+      await addToMyDay(taskId);
+      const seen = messages();
+      fakeServer({
+        answer: (change) =>
+          change.type === "myDay.add" ? { outcome: "rejected", reason } : { outcome: "applied" },
+      });
+      startSync();
+      await idle();
+      expect(await db.myDay.get(taskId)).toBeUndefined();
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it("says so with the task's title for another rejection", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    await addToMyDay(taskId);
+    const seen = messages();
+    fakeServer({
+      answer: (change) =>
+        change.type === "myDay.add"
+          ? { outcome: "rejected", reason: "not_found" }
+          : { outcome: "applied" },
+    });
+    startSync();
+    await idle();
+    expect(seen).toEqual([{ kind: "rejected", reason: "not_found", name: "Milk" }]);
   });
 });

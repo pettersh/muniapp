@@ -301,3 +301,33 @@ export const allowedEmail = sqliteTable(
       .where(sql`deleted_at IS NULL`),
   ],
 );
+
+// Feature 5: My Day (specs/006-my-day/data-model.md).
+
+/**
+ * One task in one user's My Day, reused across days (research R1). `date` is the device's local
+ * date the task was added for; an entry whose date is not today is "cleared" (MD-05). Synced only
+ * to its owner (MD-06).
+ */
+export const myDayItem = sqliteTable(
+  "my_day_item",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id),
+    date: text("date").notNull(),
+    addedAt: integer("added_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    version: integer("version").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.taskId] }),
+    index("my_day_item_user_version_idx").on(table.userId, table.version),
+  ],
+);
+
+export type MyDayItemRecord = typeof myDayItem.$inferSelect;

@@ -36,6 +36,8 @@ const userTable: Record<(typeof userActions)[number], [user: Expected, admin: Ex
   "admin.view": ["forbidden", "allow"],
   "invitation.use": ["allow", "allow"],
   "account.delete": ["allow", "allow"],
+  // Feature 5: only ever the user's own My Day rows (contracts/access-layer.md).
+  "myDay.update": ["allow", "allow"],
 };
 
 const listId = "list-1";
@@ -107,7 +109,10 @@ describe("a removed member counts as a non-member (feature 4 contracts/access-la
     },
   );
 
-  it.each(["invitation.use", "account.delete"])("%s for the removed member: allow", (action) => {
-    expect(decide(actor, action as Action)).toEqual({ allow: true });
-  });
+  it.each(["invitation.use", "account.delete", "myDay.update"])(
+    "%s for the removed member: allow",
+    (action) => {
+      expect(decide(actor, action as Action)).toEqual({ allow: true });
+    },
+  );
 });

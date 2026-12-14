@@ -94,6 +94,8 @@ describe("sync schemas (contracts/sync-api.md)", () => {
     { id: id(), type: "task.delete", taskId },
     { id: id(), type: "task.restore", taskId },
     { id: id(), type: "settings.update", confirmDelete: false },
+    { id: id(), type: "myDay.add", taskId, date: "2026-12-14" },
+    { id: id(), type: "myDay.remove", taskId },
   ];
 
   it("accepts every change type", () => {
@@ -207,7 +209,12 @@ describe("feature 4 schemas", () => {
   it("takes a token of 43 base64url characters, and nothing else", () => {
     expect(invitationTokenBody.safeParse({ token }).success).toBe(true);
     expect(invitationTokenBody.safeParse({ token: "a-b_".repeat(10) + "xyz" }).success).toBe(true);
-    for (const bad of ["A".repeat(42), "A".repeat(44), "A".repeat(42) + "=", "A".repeat(42) + "+"]) {
+    for (const bad of [
+      "A".repeat(42),
+      "A".repeat(44),
+      "A".repeat(42) + "=",
+      "A".repeat(42) + "+",
+    ]) {
       expect(invitationTokenBody.safeParse({ token: bad }).success).toBe(false);
     }
     expect(invitationTokenBody.safeParse({ token, extra: 1 }).success).toBe(false);
@@ -285,5 +292,48 @@ describe("feature 4 schemas", () => {
     expect(sessionStatusResponse.safeParse({ signIn: "available", account: "x" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("My Day schemas (feature 5 contracts/sync-api.md)", () => {
+  const id = () => crypto.randomUUID();
+  const taskId = id();
+
+  it("accepts myDay.add with a calendar date, and myDay.remove", () => {
+    expect(
+      syncChange.safeParse({ id: id(), type: "myDay.add", taskId, date: "2028-02-29" }).success,
+    ).toBe(true);
+    expect(syncChange.safeParse({ id: id(), type: "myDay.remove", taskId }).success).toBe(true);
+  });
+
+  it.each([
+    ["a month that does not exist", { id: id(), type: "myDay.add", taskId, date: "2026-13-01" }],
+    ["a date in another format", { id: id(), type: "myDay.add", taskId, date: "14.12.2026" }],
+    ["no date", { id: id(), type: "myDay.add", taskId }],
+    ["a user ID", { id: id(), type: "myDay.add", taskId, date: "2026-12-14", userId: id() }],
+    ["a user ID on remove", { id: id(), type: "myDay.remove", taskId, userId: id() }],
+    ["a task ID that is not a UUID", { id: id(), type: "myDay.remove", taskId: "x" }],
+  ])("refuses %s", (_, change) => {
+    expect(syncChange.safeParse(change).success).toBe(false);
+  });
+
+  const page = {
+    lists: [],
+    memberships: [],
+    tasks: [],
+    completedCounts: {},
+    settings: { confirmDelete: true },
+    people: [],
+    version: 3,
+    hasMore: false,
+  };
+
+  it("reads a pull answer without myDay as an empty array", () => {
+    expect(pullResponse.parse(page).myDay).toEqual([]);
+  });
+
+  it("reads the user's My Day rows from a pull answer", () => {
+    const row = { taskId, date: "2026-12-14", addedAt: 5, updatedAt: 5, deletedAt: null };
+    expect(pullResponse.parse({ ...page, myDay: [row] }).myDay).toEqual([row]);
   });
 });

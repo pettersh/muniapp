@@ -18,7 +18,8 @@
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
     "dev:fake-microsoft": "tsx scripts/fake-microsoft.ts",
-    "seed:completed": "tsx scripts/seed-completed.ts"
+    "seed:completed": "tsx scripts/seed-completed.ts",
+    "seed:open-tasks": "tsx scripts/seed-open-tasks.ts"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { listColors } from "@muni/shared";
 import { describe, expect, it } from "vitest";
+import { smartListColors } from "../src/lists/smart-colors";
 
 // jsdom does no layout, so axe cannot check colour contrast. This test checks the colour tokens in
 // styles.css against WCAG 2.1 AA (4.5:1 for normal text) in light and dark mode (NF-17).
@@ -86,4 +87,18 @@ describe.each(Object.entries(modes))("list colors in %s mode", (_mode, colors) =
   it.each(listColors)("%s has 4.5:1 for text on a button in that color", (name) => {
     expect(contrast(colors["on-list"]!, colors[`list-${name}`]!)).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+// My Day, Important and Planned use list colors for their titles and controls (feature 5 FR-012,
+// FR-039): the title needs 4.5:1 on the background, icons 3:1 on the task cards.
+describe.each(Object.entries(modes))("smart list colors in %s mode", (_mode, colors) => {
+  it.each(Object.entries(smartListColors))(
+    "%s (%s) meets the title and icon contrast",
+    (_, name) => {
+      const color = colors[`list-${name}`];
+      expect(color, name).toBeDefined();
+      expect(contrast(color!, colors.background!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(color!, colors.surface!)).toBeGreaterThanOrEqual(3);
+    },
+  );
 });

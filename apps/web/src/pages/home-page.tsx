@@ -4,13 +4,16 @@ import { ListRow } from "../components/list-row";
 import { NewListDialog } from "../components/new-list-dialog";
 import { Page } from "../components/page";
 import { ProfileMenu } from "../components/profile-menu";
+import { SmartListRow } from "../components/smart-list-row";
+import { useToday } from "../lists/today";
 import { useSession } from "../session";
-import { useLists, useMemberCounts } from "../store/queries";
+import { useLists, useMemberCounts, useSmartListCounts } from "../store/queries";
 import { useFirstPullDone } from "../store/sync-status";
 
 /**
  * The home page, as in Microsoft To Do (L-03, UX-16, UX-19, feature 3b US1): the profile header,
- * which opens the menu with settings, then one line per list, oldest first, and "New list" at the
+ * which opens the menu with settings, then My Day, Important and Planned (feature 5 FR-006,
+ * FR-031), then one line per list, oldest first, and "New list" at the
  * bottom. The `h1` is there for screen readers only. It reads only the device's copy, so it shows at
  * once, offline too (FR-040).
  */
@@ -19,6 +22,7 @@ export function HomePage() {
   const { me } = useSession();
   const lists = useLists();
   const memberCounts = useMemberCounts();
+  const counts = useSmartListCounts(useToday());
   const firstPullDone = useFirstPullDone();
   const offline = useOffline();
   const fetching = firstPullDone === false && !offline && (lists?.length ?? 0) === 0;
@@ -26,6 +30,17 @@ export function HomePage() {
   return (
     <Page title={t("home.title")} heading={t("app.name")} hideHeading>
       {me ? <ProfileMenu me={me} /> : null}
+      <ul className="list-rows smart-list-rows" aria-label={t("smart.lists")}>
+        <li>
+          <SmartListRow kind="myDay" open={counts?.myDay ?? 0} />
+        </li>
+        <li>
+          <SmartListRow kind="important" open={counts?.important ?? 0} />
+        </li>
+        <li>
+          <SmartListRow kind="planned" open={counts?.planned ?? 0} />
+        </li>
+      </ul>
       {fetching ? (
         <p role="status" className="muted">
           {t("home.fetching")}

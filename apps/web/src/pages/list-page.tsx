@@ -9,9 +9,10 @@ import { Page } from "../components/page";
 import { TaskList } from "../components/sortable-tasks";
 import { TaskInput } from "../components/task-input";
 import { listColorStyle } from "../lists/color-style";
+import { useToday } from "../lists/today";
 import { useSession } from "../session";
 import { listLeft, storeMessages } from "../store/events";
-import { useIncompleteTasks, useList, useMembership } from "../store/queries";
+import { useIncompleteTasks, useList, useMembership, useMyDayTaskIds } from "../store/queries";
 import { sortTasks } from "../store/sort";
 
 /** "Not found", with the arrow home, for a list that is not on the device. */
@@ -58,6 +59,7 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
   const { me } = useSession();
   const membership = useMembership(list.id, me?.id);
   const tasks = useIncompleteTasks(list.id);
+  const myDay = useMyDayTaskIds(useToday());
   const taskSort = membership?.taskSort ?? "manual";
   const sorted = useMemo(
     () => sortTasks(tasks ?? [], taskSort, i18n.language),
@@ -99,8 +101,8 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
     >
       {!manual ? <p className="muted hint">{t("list.sort.hint")}</p> : null}
       {tasks && sorted.length === 0 ? <p className="muted">{t("list.empty")}</p> : null}
-      {sorted.length > 0 ? <TaskList tasks={sorted} manual={manual} /> : null}
-      <CompletedSection key={list.id} listId={list.id} />
+      {sorted.length > 0 ? <TaskList tasks={sorted} manual={manual} myDay={myDay} /> : null}
+      <CompletedSection key={list.id} listId={list.id} myDay={myDay} />
       <TaskInput listId={list.id} onAdded={setAdded} />
     </Page>
   );

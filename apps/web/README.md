@@ -2,12 +2,15 @@
 
 Muni's PWA, built in React with Vite. See [ADR-010](../../docs/adr/0010-web-app-in-react-with-vite.md) and [ADR-011](../../docs/adr/0011-offline-first-with-local-database-and-change-queue.md).
 
-Today it has the pages of feature 2 ([spec](../../specs/002-sign-in-and-access/spec.md)) and feature 3 ([spec](../../specs/003-lists-and-tasks-offline/spec.md)), laid out like Microsoft To Do since feature 3b ([spec](../../specs/005-ux-update/spec.md)), in Bokmål or English:
+Today it has the pages of feature 2 ([spec](../../specs/002-sign-in-and-access/spec.md)), feature 3 ([spec](../../specs/003-lists-and-tasks-offline/spec.md)) and feature 5 ([spec](../../specs/006-my-day/spec.md)), laid out like Microsoft To Do since feature 3b ([spec](../../specs/005-ux-update/spec.md)), in Bokmål or English:
 
 - `/sign-in`: sign in with a personal Microsoft account. In an installed iPhone app, sign-in finishes in Safari, and a six-digit code carries it back to the app.
-- `/`: the home page: the profile header with picture or initials, name and email address, which opens the profile menu with Settings and, for the administrator, Admin; then one line per list with its number of open tasks, and "New list".
+- `/`: the home page: the profile header with picture or initials, name and email address, which opens the profile menu with Settings and, for the administrator, Admin; then the smart lists My Day, Important and Planned, one line per list with its number of open tasks, and "New list".
+- `/my-day`: the tasks the user has chosen for today from any list, with the date, the "Completed" section and the suggestions sheet. My Day is the user's own, also in shared lists, and empties at midnight on the device.
+- `/important`: every open starred task, with the name of its list.
+- `/planned`: every open task with a due date, under Earlier, Today, Tomorrow, This week and Later.
 - `/lists/:listId`: a list: its tasks in the chosen order, new ones at the top, the "Completed" section, the list menu, and the field for new tasks at the bottom.
-- `/lists/:listId/tasks/:taskId`: a task: title, which saves by itself, due date, star and delete.
+- `/lists/:listId/tasks/:taskId`: a task: title, which saves by itself, "Add to My Day", due date, star and delete. Opened from a smart list (`?from=my-day`, `important` or `planned`), its back arrow returns there.
 - `/settings`: the name, the language, "Confirm before deleting", the sync status, and signing out on this or all devices.
 - `/admin`: only for the administrator.
 
@@ -38,8 +41,8 @@ Every other page sends a user who is not signed in to `/sign-in`, and back after
 | [src/pwa.ts](src/pwa.ts) | Registers the service worker, and asks to keep the device's data |
 | [src/store/](src/store/) | The device's copy: the database, changes and the outbox, the sync engine, pulls, sorting and the live queries |
 | [src/lists/](src/lists/) | Dates, list colors, saving with a "not saved" message, and sharing as text |
-| [src/pages/](src/pages/) | The sign-in, home, list, task, settings and admin pages |
-| [src/components/](src/components/) | The page frame with the back arrow, the icons, the profile header and menu, the list row, the task row and input, the date picker, drag and drop, the completed section, the list menu, deleting a task, the sync banner and messages, and the screen reader announcer |
+| [src/pages/](src/pages/) | The sign-in, home, list, task, My Day, Important, Planned, settings and admin pages |
+| [src/components/](src/components/) | The page frame with the back arrow, the icons, the profile header and menu, the list row, the task row with the swipe to My Day and input, the smart lists and the suggestions sheet, the date picker, drag and drop, the completed section, the list menu, deleting a task, the sync banner and messages, and the screen reader announcer |
 | [scripts/icons.ts](scripts/icons.ts) | Generates the icon module from `@fluentui/svg-icons` |
 | [src/styles.css](src/styles.css) | Light and dark mode with the 8 list colors, the text tokens, sizes in rem |
 | [tests/](tests/) | The pages and the store with a mocked API and an in-memory IndexedDB, in both languages with axe, keyboard navigation, and the contrast of the colours |

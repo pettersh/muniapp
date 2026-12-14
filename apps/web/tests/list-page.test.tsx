@@ -1,10 +1,11 @@
 import { translations } from "@muni/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addDays, todayIso } from "../src/lists/dates";
 import { db } from "../src/store/db";
 import { listsApi, seed } from "./lists-support";
+import { inMyDay } from "./my-day-support";
 import { expectNoAxeViolations, renderApp } from "./support";
 
 const en = translations.en;
@@ -172,5 +173,102 @@ describe("the list page (US1)", () => {
     await renderApp(`/lists/${list.id}`, [language]);
     await screen.findByText("Milk");
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("My Day in a list (feature 5 FR-001, FR-004)", () => {
+  it("adds and removes with the task's menu, with the sun mark and an announcement", async () => {
+    const api = listsApi();
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp(`/lists/${list.id}`);
+    const menu = await screen.findByRole("button", { name: "Options for “Milk”" });
+    expect(screen.queryByRole("img", { name: en["task.inMyDay"] })).toBeNull();
+    await userEvent.click(menu);
+    await userEvent.click(await screen.findByRole("menuitem", { name: en["task.addToMyDay"] }));
+    expect(await screen.findByRole("img", { name: en["task.inMyDay"] })).toBeTruthy();
+    expect(screen.getByTestId("announcer").textContent).toBe("“Milk” added to My Day");
+    await userEvent.click(screen.getByRole("button", { name: "Options for “Milk”" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: en["task.removeFromMyDay"] }),
+    );
+    await waitFor(() => expect(screen.queryByRole("img", { name: en["task.inMyDay"] })).toBeNull());
+    expect(screen.getByTestId("announcer").textContent).toBe("“Milk” removed from My Day");
+    // The task itself never changes (FR-014).
+    expect(await db.tasks.get(tasks[0]!.id)).toMatchObject({ updatedAt: tasks[0]!.updatedAt });
+    await waitFor(() =>
+      expect(api.pushed().map((change) => change.type)).toEqual(["myDay.add", "myDay.remove"]),
+    );
+  });
+
+  it("adds with a swipe to the right, and removes with another (FR-001)", async () => {
+    const api = listsApi();
+    const [{ list }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp(`/lists/${list.id}`);
+    await screen.findByRole("button", { name: "Options for “Milk”" });
+    const row = () => screen.getByText("Milk").closest(".task") as HTMLElement;
+    const vibrate = (navigator.vibrate = vi.fn(() => true));
+    const swipeRow = (to: number, y = 20) => {
+      fireEvent.pointerDown(row(), {
+        pointerType: "touch",
+        pointerId: 1,
+        clientX: 50,
+        clientY: 20,
+      });
+      fireEvent.pointerMove(row(), { pointerType: "touch", pointerId: 1, clientX: to, clientY: y });
+      fireEvent.pointerUp(row(), { pointerType: "touch", pointerId: 1, clientX: to, clientY: y });
+    };
+
+    // A short swipe springs back, and a vertical move is a scroll.
+    swipeRow(90);
+    swipeRow(52, 200);
+    expect(screen.queryByRole("img", { name: en["task.inMyDay"] })).toBeNull();
+
+    swipeRow(250);
+    expect(await screen.findByRole("img", { name: en["task.inMyDay"] })).toBeTruthy();
+    expect(screen.getByTestId("announcer").textContent).toBe("“Milk” added to My Day");
+    expect(vibrate).toHaveBeenCalled();
+    swipeRow(250);
+    await waitFor(() => expect(screen.queryByRole("img", { name: en["task.inMyDay"] })).toBeNull());
+    await waitFor(() =>
+      expect(api.pushed().map((change) => change.type)).toEqual(["myDay.add", "myDay.remove"]),
+    );
+    delete (navigator as { vibrate?: unknown }).vibrate;
+  });
+
+  it("ignores a swipe with the mouse, and on a completed task", async () => {
+    listsApi();
+    const [{ list }] = await seed([
+      {
+        name: "Groceries",
+        tasks: [{ title: "Milk" }, { title: "Eggs", completedAt: Date.now(), completedBy: "x" }],
+      },
+    ]);
+    await renderApp(`/lists/${list.id}`);
+    await screen.findByRole("button", { name: "Options for “Milk”" });
+    const milk = screen.getByText("Milk").closest(".task") as HTMLElement;
+    fireEvent.pointerDown(milk, { pointerType: "mouse", clientX: 50, clientY: 20 });
+    fireEvent.pointerMove(milk, { pointerType: "mouse", clientX: 250, clientY: 20 });
+    fireEvent.pointerUp(milk, { pointerType: "mouse", clientX: 250, clientY: 20 });
+    expect(milk.closest(".task-swipe")).not.toBeNull();
+    expect(screen.queryByRole("img", { name: en["task.inMyDay"] })).toBeNull();
+    // Completed rows have no swipe (feature 5 contracts/screens.md).
+    await userEvent.click(screen.getByRole("button", { name: /Completed/ }));
+    const eggs = (await screen.findByText("Eggs")).closest(".task") as HTMLElement;
+    expect(eggs.closest(".task-swipe")).toBeNull();
+  });
+
+  it("shows the sun mark for a task in today's My Day only", async () => {
+    listsApi();
+    const [{ list, tasks }] = await seed([
+      { name: "Groceries", tasks: [{ title: "Milk" }, { title: "Eggs" }] },
+    ]);
+    await inMyDay([
+      { taskId: tasks[0]!.id },
+      { taskId: tasks[1]!.id, date: addDays(todayIso(), -1) },
+    ]);
+    await renderApp(`/lists/${list.id}`);
+    const mark = await screen.findByRole("img", { name: en["task.inMyDay"] });
+    expect(mark.closest("[data-task-id]")?.getAttribute("data-task-id")).toBe(tasks[0]!.id);
+    expect(screen.getAllByRole("img", { name: en["task.inMyDay"] })).toHaveLength(1);
   });
 });

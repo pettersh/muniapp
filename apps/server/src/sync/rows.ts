@@ -1,6 +1,6 @@
-import type { ListRow, MembershipRow, TaskRow } from "@muni/shared";
+import type { ListRow, MembershipRow, MyDayRow, TaskRow } from "@muni/shared";
 import type { Db } from "../db/client.js";
-import type { ListRecord, MembershipRecord, TaskRecord } from "../db/schema.js";
+import type { ListRecord, MembershipRecord, MyDayItemRecord, TaskRecord } from "../db/schema.js";
 
 /** The database or a transaction on it: both can read and write. */
 export type Tx = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -43,6 +43,17 @@ export function toTaskRow(record: TaskRecord): TaskRow {
     completedBy: record.completedBy,
     createdBy: record.createdBy,
     createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    deletedAt: record.deletedAt,
+  };
+}
+
+/** A My Day entry, without the user ID: it is only ever sent to its owner (feature 5). */
+export function toMyDayRow(record: MyDayItemRecord): MyDayRow {
+  return {
+    taskId: record.taskId,
+    date: record.date,
+    addedAt: record.addedAt,
     updatedAt: record.updatedAt,
     deletedAt: record.deletedAt,
   };

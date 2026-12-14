@@ -1,5 +1,12 @@
-import { and, eq, sql } from "drizzle-orm";
-import { list, membership, syncCounter, type MembershipRecord } from "../db/schema.js";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  list,
+  membership,
+  myDayItem,
+  syncCounter,
+  task,
+  type MembershipRecord,
+} from "../db/schema.js";
 import type { Tx } from "../sync/rows.js";
 
 /** Raises the sync counter by one and returns the new value (feature 3 research R2). */
@@ -90,6 +97,31 @@ export class VersionedWrites {
       .update(list)
       .set({ ...fields, updatedAt: this.now, version: this.version() })
       .where(eq(list.id, listId))
+      .run();
+  }
+
+  /**
+   * Marks the user's My Day entries for the list's tasks deleted, when their membership ends
+   * (feature 5 research R5, FR-021). Takes a version only when there is an entry to end.
+   */
+  endMyDay(userId: string, listId: string): void {
+    const tasks = this.tx.select({ id: task.id }).from(task).where(eq(task.listId, listId));
+    this.endMyDayWhere(and(eq(myDayItem.userId, userId), inArray(myDayItem.taskId, tasks)));
+  }
+
+  /** Marks every remaining My Day entry of the user deleted, when the account is deleted (FR-027). */
+  endAllMyDay(userId: string): void {
+    this.endMyDayWhere(eq(myDayItem.userId, userId));
+  }
+
+  private endMyDayWhere(where: ReturnType<typeof and>): void {
+    const active = and(where, isNull(myDayItem.deletedAt));
+    const any = this.tx.select({ taskId: myDayItem.taskId }).from(myDayItem).where(active).get();
+    if (!any) return;
+    this.tx
+      .update(myDayItem)
+      .set({ deletedAt: this.now, updatedAt: this.now, version: this.version() })
+      .where(active)
       .run();
   }
 }

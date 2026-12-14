@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyListChange,
   applyMembershipChange,
+  applyMyDayChange,
   applySettingsChange,
   applyTaskChange,
   rowKeyOf,
@@ -144,5 +145,50 @@ describe("applying changes (data-model.md Rules for changes)", () => {
     );
     expect(rowKeyOf(c({ type: "task.delete", taskId }))).toBe(`task:${taskId}`);
     expect(rowKeyOf(c({ type: "settings.update", confirmDelete: true }))).toBe("settings");
+    expect(rowKeyOf(c({ type: "myDay.add", taskId, date: "2026-12-14" }))).toBe(`myDay:${taskId}`);
+    expect(rowKeyOf(c({ type: "myDay.remove", taskId }))).toBe(`myDay:${taskId}`);
+  });
+});
+
+describe("applying My Day changes (feature 5 data-model.md my_day_item)", () => {
+  const add = (date: string) => c({ type: "myDay.add", taskId, date });
+  const remove = c({ type: "myDay.remove", taskId });
+
+  it("adds a task", () => {
+    expect(applyMyDayChange(undefined, add("2026-12-14"), ctx)).toEqual({
+      taskId,
+      date: "2026-12-14",
+      addedAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+    });
+  });
+
+  it("revives a removed entry with the new date and time", () => {
+    const old = { taskId, date: "2026-12-10", addedAt: 1, updatedAt: 2, deletedAt: 2 };
+    expect(applyMyDayChange(old, add("2026-12-14"), ctx)).toEqual({
+      taskId,
+      date: "2026-12-14",
+      addedAt: 1000,
+      updatedAt: 1000,
+      deletedAt: null,
+    });
+  });
+
+  it("removes a task, and leaves nothing to remove alone", () => {
+    const row = { taskId, date: "2026-12-14", addedAt: 1, updatedAt: 1, deletedAt: null };
+    expect(applyMyDayChange(row, remove, ctx)).toEqual({
+      ...row,
+      updatedAt: 1000,
+      deletedAt: 1000,
+    });
+    expect(applyMyDayChange(undefined, remove, ctx)).toBeUndefined();
+  });
+
+  it("ignores other changes and other tasks", () => {
+    const row = { taskId, date: "2026-12-14", addedAt: 1, updatedAt: 1, deletedAt: null };
+    expect(applyMyDayChange(row, c({ type: "task.delete", taskId }), ctx)).toBe(row);
+    const other = c({ type: "myDay.remove", taskId: listId });
+    expect(applyMyDayChange(row, other, ctx)).toBe(row);
   });
 });

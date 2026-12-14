@@ -24,7 +24,14 @@ const completedOf = (listId: string) =>
  * completed tasks 50 at a time, newest first; when they run out, older ones come from the server in
  * pages while online, and are not stored. Offline, it says older tasks need a connection.
  */
-export function CompletedSection({ listId }: { listId: string }) {
+export function CompletedSection({
+  listId,
+  myDay,
+}: {
+  listId: string;
+  /** The tasks in today's My Day, read once by the page (feature 5 research R6). */
+  myDay?: ReadonlySet<string>;
+}) {
   const { t } = useTranslation();
   const offline = useOffline();
   const shared = (useMembers(listId)?.length ?? 0) > 1;
@@ -146,7 +153,11 @@ export function CompletedSection({ listId }: { listId: string }) {
             <ul className="tasks" aria-label={t("completed.heading")}>
               {localShown.map((task) => (
                 <li key={task.id}>
-                  <TaskItem task={task} showCompletedBy={shared} />
+                  <TaskItem
+                    task={task}
+                    showCompletedBy={shared}
+                    inMyDay={myDay?.has(task.id) ?? false}
+                  />
                 </li>
               ))}
               {deviceDone

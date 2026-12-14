@@ -2,6 +2,7 @@ import type {
   ListRow,
   MeResponse,
   MembershipRow,
+  MyDayRow,
   Person,
   SyncChange,
   TaskRow,
@@ -19,7 +20,7 @@ export interface OutboxEntry {
   /** The order in which changes were made, and are sent. */
   seq?: number;
   change: SyncChange;
-  /** `list:<id>`, `task:<id>` or `settings`: which row the change belongs to. */
+  /** `list:<id>`, `task:<id>`, `myDay:<taskId>` or `settings`: which row the change belongs to. */
   rowKey: string;
   createdAt: number;
   /** Set when the change has been sent at least once; it may have been applied. */
@@ -57,6 +58,8 @@ export class MuniDatabase extends Dexie {
   meta!: Table<MetaEntry, MetaKey>;
   /** The people in the user's lists, replaced in full on each pull (feature 4 rule 9). */
   people!: EntityTable<Person, "id">;
+  /** The user's own My Day entries, keyed by task (feature 5 data-model.md). */
+  myDay!: EntityTable<MyDayRow, "taskId">;
 
   constructor() {
     super("muni");
@@ -77,6 +80,16 @@ export class MuniDatabase extends Dexie {
       meta: "key",
       people: "id",
     });
+    // Feature 5 (data-model.md "Device: Dexie version 3"): adds `myDay`; the next pull fills it.
+    this.version(3).stores({
+      lists: "id, createdAt",
+      memberships: "[listId+userId], listId",
+      tasks: "id, listId, [listId+completedAt], [listId+deletedAt]",
+      outbox: "++seq, rowKey",
+      meta: "key",
+      people: "id",
+      myDay: "taskId, date",
+    });
   }
 }
 
@@ -84,7 +97,15 @@ export class MuniDatabase extends Dexie {
 export const db = new MuniDatabase();
 
 /** Every table, for transactions that write a row and its outbox entry together (rule 1). */
-export const allTables = () => [db.lists, db.memberships, db.tasks, db.outbox, db.meta, db.people];
+export const allTables = () => [
+  db.lists,
+  db.memberships,
+  db.tasks,
+  db.outbox,
+  db.meta,
+  db.people,
+  db.myDay,
+];
 
 export async function getMeta<K extends MetaKey>(key: K): Promise<MetaValues[K] | undefined> {
   const entry = await db.meta.get(key);

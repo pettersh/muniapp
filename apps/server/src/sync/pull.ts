@@ -3,6 +3,7 @@ import {
   pullQuery,
   type ListRow,
   type MembershipRow,
+  type MyDayRow,
   type PullResponse,
   type TaskRow,
 } from "@muni/shared";
@@ -24,8 +25,8 @@ import type { AppEnv } from "../app.js";
 import { ownEndedMemberships, peopleFor, visibleListIds } from "../access/membership.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
-import { list, membership, syncCounter, task, user } from "../db/schema.js";
-import { toListRow, toMembershipRow, toTaskRow, type Tx } from "./rows.js";
+import { list, membership, myDayItem, syncCounter, task, user } from "../db/schema.js";
+import { toListRow, toMembershipRow, toMyDayRow, toTaskRow, type Tx } from "./rows.js";
 
 /** Tasks completed longer ago than this are not sent to a new device (research R8, FR-026). */
 export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
@@ -33,7 +34,18 @@ export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
 type Entry =
   | { kind: "list"; version: number; row: ListRow }
   | { kind: "membership"; version: number; row: MembershipRow }
-  | { kind: "task"; version: number; row: TaskRow };
+  | { kind: "task"; version: number; row: TaskRow }
+  | { kind: "myDay"; version: number; row: MyDayRow };
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+/**
+ * The oldest My Day date a first pull sends: the server's UTC date minus two days, so the device's
+ * yesterday is included in every time zone (feature 5 data-model.md "The pull: myDay").
+ */
+export function firstPullMyDayFrom(now: number): string {
+  return new Date(now - 2 * dayMs).toISOString().slice(0, 10);
+}
 
 /**
  * Reads the rows changed after `since` in the user's lists (contracts/sync-api.md "GET
@@ -55,11 +67,28 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
     // The user's own memberships that ended after `since`: the device learns of a removal from
     // them, and of nothing else about those lists (feature 4 research R6). A new device needs none.
     const ownEnded = first ? [] : ownEndedMemberships(tx, userId, since);
-    if (listIds.length === 0 && ownEnded.length === 0) {
+    // The user's own My Day rows, and never another user's (feature 5 research R3). A new device
+    // needs only the entries that are not deleted and recent enough to be today or yesterday.
+    const myDayWhere = (extra?: SQL): SQL | undefined =>
+      and(
+        eq(myDayItem.userId, userId),
+        first ? isNull(myDayItem.deletedAt) : undefined,
+        first ? gte(myDayItem.date, firstPullMyDayFrom(now)) : undefined,
+        extra,
+      );
+    const hasMyDay =
+      tx
+        .select({ taskId: myDayItem.taskId })
+        .from(myDayItem)
+        .where(myDayWhere(gt(myDayItem.version, since)))
+        .limit(1)
+        .get() !== undefined;
+    if (listIds.length === 0 && ownEnded.length === 0 && !hasMyDay) {
       return {
         lists: [],
         memberships: [],
         tasks: [],
+        myDay: [],
         completedCounts: {},
         settings,
         people,
@@ -103,7 +132,15 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
       const ended = ownEnded
         .filter((r) => keep(r.version))
         .map((r): Entry => ({ kind: "membership", version: r.version, row: toMembershipRow(r) }));
-      if (listIds.length === 0) return ended;
+      const myDay = tx
+        .select()
+        .from(myDayItem)
+        .where(myDayWhere(extra(myDayItem.version)))
+        .orderBy(myDayItem.version)
+        .limit(limit ?? -1)
+        .all()
+        .map((r): Entry => ({ kind: "myDay", version: r.version, row: toMyDayRow(r) }));
+      if (listIds.length === 0) return [...ended, ...myDay].sort((a, b) => a.version - b.version);
       const lists = tx
         .select()
         .from(list)
@@ -138,7 +175,9 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
               .limit(limit ?? -1)
               .all()
               .map((r): Entry => ({ kind: "task", version: r.version, row: toTaskRow(r) }));
-      return [...lists, ...memberships, ...ended, ...tasks].sort((a, b) => a.version - b.version);
+      return [...lists, ...memberships, ...ended, ...tasks, ...myDay].sort(
+        (a, b) => a.version - b.version,
+      );
     };
 
     let entries = read(
@@ -182,6 +221,7 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
       lists: entries.flatMap((e) => (e.kind === "list" ? [e.row] : [])),
       memberships: entries.flatMap((e) => (e.kind === "membership" ? [e.row] : [])),
       tasks: entries.flatMap((e) => (e.kind === "task" ? [e.row] : [])),
+      myDay: entries.flatMap((e) => (e.kind === "myDay" ? [e.row] : [])),
       completedCounts,
       settings,
       people,
@@ -197,7 +237,9 @@ const entryKey = (entry: Entry): string =>
     ? `list:${entry.row.id}`
     : entry.kind === "task"
       ? `task:${entry.row.id}`
-      : `membership:${entry.row.listId}:${entry.row.userId}`;
+      : entry.kind === "myDay"
+        ? `myDay:${entry.row.taskId}`
+        : `membership:${entry.row.listId}:${entry.row.userId}`;
 
 /**
  * Adds the whole of each list the user joined after `since`, or joined again: the list, its active
@@ -278,6 +320,7 @@ export function registerPull(app: Hono<AppEnv>, deps: { db?: Db }): void {
           lists: page.lists.length,
           memberships: page.memberships.length,
           tasks: page.tasks.length,
+          myDay: page.myDay.length,
           hasMore: page.hasMore,
         },
         "sync pull",

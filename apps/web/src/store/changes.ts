@@ -1,6 +1,7 @@
 import {
   applyListChange,
   applyMembershipChange,
+  applyMyDayChange,
   applySettingsChange,
   applyTaskChange,
   dueDate as dueDateSchema,
@@ -16,6 +17,7 @@ import {
   type TaskSort,
 } from "@muni/shared";
 import { generateKeyBetween } from "fractional-indexing";
+import { todayIso } from "../lists/dates";
 import { allTables, db, defaultSettings, getMeta, setMeta } from "./db";
 import { localChanges } from "./events";
 
@@ -205,6 +207,32 @@ export async function setCompleted(
  */
 export async function deleteTask(taskId: string): Promise<void> {
   await commit({ type: "task.delete", taskId }, (full, ctx) => writeTask(taskId, full, ctx));
+}
+
+// My Day (feature 5 contracts/local-store.md "Store functions")
+
+async function writeMyDay(
+  taskId: string,
+  change: SyncChange,
+  ctx: { userId: string; now: number },
+) {
+  const row = applyMyDayChange(await db.myDay.get(taskId), change, ctx);
+  if (row) await db.myDay.put(row);
+}
+
+/**
+ * Adds a task to the user's My Day for the device's local date at this moment, so an add just
+ * after midnight belongs to the new day (research R6). Never changes the task (FR-014).
+ */
+export async function addToMyDay(taskId: string): Promise<void> {
+  await commit({ type: "myDay.add", taskId, date: todayIso() }, (full, ctx) =>
+    writeMyDay(taskId, full, ctx),
+  );
+}
+
+/** Removes a task from the user's My Day. The task stays as it is (FR-003). */
+export async function removeFromMyDay(taskId: string): Promise<void> {
+  await commit({ type: "myDay.remove", taskId }, (full, ctx) => writeMyDay(taskId, full, ctx));
 }
 
 // Settings

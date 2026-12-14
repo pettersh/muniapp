@@ -14,11 +14,12 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { dueState, formatDueDate } from "../lists/dates";
 import { save } from "../lists/save";
-import { setCompleted, updateTask } from "../store/changes";
+import { addToMyDay, removeFromMyDay, setCompleted, updateTask } from "../store/changes";
 import { announce } from "./announcer";
 import { Icon } from "./icon";
 import { useDeleteTask } from "./delete-task";
 import { usePersonName } from "./person-name";
+import { useSwipe } from "./swipe";
 
 /** A due date in words: "Due 3 Jan", "Due today" or "Overdue: 1 Jan"; empty without a date. */
 export function useDueText(date: string | null): string {
@@ -56,6 +57,38 @@ function CompletedBy({ id }: { id: string | null }) {
   return name ? <span className="completed-by">{t("completed.by", { name })}</span> : null;
 }
 
+/** The smart list a task row is shown on, for `?from=` and the task page's back arrow. */
+export type SmartFrom = "my-day" | "important" | "planned";
+
+/**
+ * Adds a task to My Day or removes it, and says so (feature 5 FR-005). Used by the menu, the
+ * task page, the swipe and the suggestions.
+ */
+export function useToggleMyDay() {
+  const { t } = useTranslation();
+  return async (task: TaskRow, add: boolean): Promise<boolean> => {
+    const result = await save(add ? addToMyDay(task.id) : removeFromMyDay(task.id));
+    if (!result.saved) return false;
+    announce(
+      t(add ? "task.announce.addedToMyDay" : "task.announce.removedFromMyDay", {
+        title: task.title,
+      }),
+    );
+    return true;
+  };
+}
+
+/** The list's name under a task's title, in grey, cut with an ellipsis (feature 5 FR-008). */
+function ListName({ name }: { name: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="task-list-name">
+      <span className="visually-hidden">{t("task.inList", { name })}</span>
+      <span aria-hidden="true">{name}</span>
+    </span>
+  );
+}
+
 export interface TaskMoves {
   /** 1-based place among the incomplete tasks. */
   place: number;
@@ -74,6 +107,10 @@ export function TaskItem({
   dragHandle,
   fromServer = false,
   showCompletedBy = false,
+  listName,
+  from,
+  inMyDay,
+  onSuggest,
 }: {
   task: TaskRow;
   /** Given for incomplete tasks in a manually sorted list. */
@@ -83,12 +120,32 @@ export function TaskItem({
   fromServer?: boolean;
   /** Says who completed the task: in a shared list's "Completed" section (FR-030). */
   showCompletedBy?: boolean;
+  /** The list's name, shown below the title on the smart list pages (feature 5 FR-008). */
+  listName?: string;
+  /** The smart list the row is on: the task link carries it, so back returns there (FR-010). */
+  from?: SmartFrom;
+  /**
+   * Whether the task is in today's My Day, read once by the page (research R6). Given, the menu
+   * offers to add or remove it, and the sun mark shows unless the row is on My Day (FR-004).
+   */
+  inMyDay?: boolean;
+  /**
+   * Suggestion mode (feature 5 contracts/screens.md "TaskItem"): a plus button that calls this,
+   * in place of the star and the menu.
+   */
+  onSuggest?: (task: TaskRow) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const completed = task.completedAt !== null;
   const remove = useDeleteTask();
-  const href = `/lists/${task.listId}/tasks/${task.id}`;
+  const href = `/lists/${task.listId}/tasks/${task.id}${from ? `?from=${from}` : ""}`;
+  const toggleMyDay = useToggleMyDay();
+  const suggestion = onSuggest !== undefined;
+  const showMark = inMyDay === true && from !== "my-day" && !suggestion;
+  // The swipe to the right toggles My Day on incomplete rows (feature 5 FR-001, research R9).
+  const swipeEnabled = inMyDay !== undefined && !completed && !suggestion && !fromServer;
+  const swipe = useSwipe(swipeEnabled, () => void toggleMyDay(task, !inMyDay));
 
   const toggleCompleted = async (value: boolean) => {
     const result = await save(setCompleted(task.id, value, fromServer ? task : undefined));
@@ -106,8 +163,15 @@ export function TaskItem({
     );
   };
 
-  return (
-    <div className="task" data-completed={completed || undefined} data-task-id={task.id}>
+  const row = (
+    <div
+      className="task"
+      data-completed={completed || undefined}
+      data-task-id={task.id}
+      data-swipe={swipeEnabled || undefined}
+      style={swipe.offset > 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}
+      {...swipe.handlers}
+    >
       {dragHandle}
       <Checkbox
         isSelected={completed}
@@ -121,10 +185,30 @@ export function TaskItem({
         <Link href={href} className="task-title">
           {task.title}
         </Link>
-        {task.dueDate ? <DueLabel date={task.dueDate} /> : null}
+        {listName !== undefined || showMark ? (
+          <div className="task-meta">
+            {listName !== undefined ? <ListName name={listName} /> : null}
+            {task.dueDate ? <DueLabel date={task.dueDate} /> : null}
+            {showMark ? (
+              <span className="my-day-mark" role="img" aria-label={t("task.inMyDay")}>
+                <Icon name="weatherSunny" size="1.1em" />
+              </span>
+            ) : null}
+          </div>
+        ) : task.dueDate ? (
+          <DueLabel date={task.dueDate} />
+        ) : null}
         {showCompletedBy && completed ? <CompletedBy id={task.completedBy} /> : null}
       </div>
-      {!fromServer ? (
+      {suggestion ? (
+        <Button
+          className="icon-button suggestion-add"
+          aria-label={t("suggestions.add", { title: task.title })}
+          onPress={() => onSuggest(task)}
+        >
+          <Icon name="add" />
+        </Button>
+      ) : !fromServer ? (
         <ToggleButton
           isSelected={task.important}
           onChange={(value) => void toggleImportant(value)}
@@ -138,7 +222,7 @@ export function TaskItem({
           <Icon name="starFilled" />
         </span>
       ) : null}
-      {!fromServer ? (
+      {!fromServer && !suggestion ? (
         <MenuTrigger>
           <Button className="icon-button" aria-label={t("task.menu", { title: task.title })}>
             <Icon name="moreHorizontal" />
@@ -149,6 +233,7 @@ export function TaskItem({
               onAction={(key) => {
                 if (key === "up") moves?.move("up");
                 if (key === "down") moves?.move("down");
+                if (key === "myDay") void toggleMyDay(task, !inMyDay);
                 if (key === "edit") void navigate(href);
                 if (key === "delete") remove.request(task);
               }}
@@ -167,6 +252,11 @@ export function TaskItem({
                   </MenuItem>
                 </>
               ) : null}
+              {inMyDay !== undefined ? (
+                <MenuItem id="myDay" className="menu-item">
+                  {t(inMyDay ? "task.removeFromMyDay" : "task.addToMyDay")}
+                </MenuItem>
+              ) : null}
               <MenuItem id="edit" className="menu-item">
                 {t("task.open")}
               </MenuItem>
@@ -177,7 +267,22 @@ export function TaskItem({
           </Popover>
         </MenuTrigger>
       ) : null}
-      {remove.dialog}
+      {/* A modal inside the suggestions sheet would take over the sheet's own state. */}
+      {suggestion ? null : remove.dialog}
+    </div>
+  );
+
+  if (!swipeEnabled) return row;
+  return (
+    <div
+      className="task-swipe"
+      data-active={swipe.offset > 0 || undefined}
+      data-ready={swipe.ready || undefined}
+    >
+      <span className="task-swipe-behind" aria-hidden="true">
+        <Icon name="weatherSunny" size="1.5em" />
+      </span>
+      {row}
     </div>
   );
 }

@@ -114,6 +114,7 @@ export function registerMembers(app: Hono<AppEnv>, deps: MemberDeps): void {
         if (role === null) return "not_found" as const;
         if (role === "owner") return "invalid" as const;
         writes.membership(listId, target, { deletedAt: writes.now, removedBy: actor.userId });
+        writes.endMyDay(target, listId);
         return "removed" as const;
       });
       if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
@@ -134,6 +135,7 @@ export function registerMembers(app: Hono<AppEnv>, deps: MemberDeps): void {
       const actor = c.get("actor")!;
       change(listId, (writes) => {
         writes.membership(listId, actor.userId, { deletedAt: writes.now, removedBy: null });
+        writes.endMyDay(actor.userId, listId);
       });
       c.get("log").info({ outcome: "left" }, "member");
       return c.body(null, 204);

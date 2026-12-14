@@ -1,4 +1,11 @@
-import type { ListRow, MembershipRow, SyncChange, TaskRow, UserSettings } from "../api/sync.js";
+import type {
+  ListRow,
+  MembershipRow,
+  MyDayRow,
+  SyncChange,
+  TaskRow,
+  UserSettings,
+} from "../api/sync.js";
 
 /**
  * Applying a change to a row (data-model.md "Rules for changes"). A change sets only the fields it
@@ -35,6 +42,9 @@ export function rowKeyOf(change: SyncChange): string {
       return `task:${change.taskId}`;
     case "settings.update":
       return "settings";
+    case "myDay.add":
+    case "myDay.remove":
+      return `myDay:${change.taskId}`;
   }
 }
 
@@ -133,6 +143,32 @@ export function applyTaskChange(
       return { ...row, deletedAt: now, updatedAt: now };
     case "task.restore":
       return { ...row, deletedAt: null, updatedAt: now };
+    default:
+      return row;
+  }
+}
+
+/**
+ * A change to the user's My Day entry for a task (feature 5 data-model.md `my_day_item`). Adding
+ * makes the row, or revives it with the new date; removing marks it deleted.
+ */
+export function applyMyDayChange(
+  row: MyDayRow | undefined,
+  change: SyncChange,
+  { now }: MergeContext,
+): MyDayRow | undefined {
+  switch (change.type) {
+    case "myDay.add":
+      if (row && row.taskId !== change.taskId) return row;
+      return {
+        taskId: change.taskId,
+        date: change.date,
+        addedAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+    case "myDay.remove":
+      return row && row.taskId === change.taskId ? { ...row, deletedAt: now, updatedAt: now } : row;
     default:
       return row;
   }

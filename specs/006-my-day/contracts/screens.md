@@ -65,7 +65,7 @@ Above the lists, a group of three rows in the one-line style of `ListRow` (UX-19
 
 ## Task page
 
-Below the due date: a toggle button with the `weatherSunny` icon and its label, "Add to My Day", or "Added to My Day" when the task is in today's My Day (FR-002). Tapping it again removes the task. It has the pressed state for screen readers, and announces the change.
+Above the due date, as in Microsoft To Do: a toggle button with the `weatherSunny` icon and its label, "Add to My Day", or "Added to My Day" when the task is in today's My Day (FR-002). Tapping it again removes the task. It has the pressed state for screen readers, and announces the change.
 
 ## Colors
 

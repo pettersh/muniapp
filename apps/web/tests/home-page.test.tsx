@@ -2,8 +2,10 @@ import { translations, type ListRow } from "@muni/shared";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { todayIso } from "../src/lists/dates";
 import { db } from "../src/store/db";
 import { addMember, listsApi, ola, seed } from "./lists-support";
+import { inMyDay } from "./my-day-support";
 import { current, expectNoAxeViolations, kari, renderApp } from "./support";
 
 const en = translations.en;
@@ -41,7 +43,9 @@ describe("the home page (US1, L-03, feature 3b US1)", () => {
     // A completed task is not counted, and no number is shown at 0 (FR-005).
     const work = screen.getByRole("link", { name: "Work, no open tasks" });
     const pharmacy = screen.getByRole("link", { name: "Pharmacy, 1 open task" });
-    const rows = Array.from(document.querySelectorAll(".list-rows .list-row"));
+    const rows = Array.from(
+      document.querySelectorAll(".list-rows:not(.smart-list-rows) .list-row"),
+    );
     expect(rows).toEqual([groceries, work, pharmacy]);
     expect(groceries.querySelector(".list-row-count")?.textContent).toBe("2");
     expect(work.querySelector(".list-row-count")).toBeNull();
@@ -236,5 +240,55 @@ describe("shared lists on the home page (L-04, feature 4 FR-021)", () => {
       screen.getByRole("link", { name: en["home.listRowNone"].replace("{{name}}", "Work") }),
     ).toBeTruthy();
     expect(document.querySelectorAll(".list-row-shared")).toHaveLength(1);
+  });
+});
+
+describe("My Day, Important and Planned on the home page (feature 5 FR-006, FR-031)", () => {
+  it("shows the three rows above the lists, with their counts, none at 0", async () => {
+    listsApi();
+    const today = todayIso();
+    const [{ tasks }] = await seed([
+      {
+        name: "Groceries",
+        tasks: [
+          { title: "Coffee", important: true, dueDate: today },
+          { title: "Milk" },
+          { title: "Done", important: true, completedAt: Date.now(), completedBy: "x" },
+        ],
+      },
+    ]);
+    await inMyDay([{ taskId: tasks[0]!.id }, { taskId: tasks[1]!.id }]);
+    await renderApp("/");
+    const myDay = await screen.findByRole("link", { name: "My Day, 2 open tasks" });
+    const important = await screen.findByRole("link", { name: "Important, 1 open task" });
+    const planned = await screen.findByRole("link", { name: "Planned, 1 open task" });
+    const groceries = screen.getByRole("link", { name: "Groceries, 2 open tasks" });
+    expect(myDay.getAttribute("href")).toBe("/my-day");
+    expect(important.getAttribute("href")).toBe("/important");
+    expect(planned.getAttribute("href")).toBe("/planned");
+    const order = Array.from(document.querySelectorAll(".list-row"));
+    expect(order.indexOf(myDay)).toBeLessThan(order.indexOf(important));
+    expect(order.indexOf(important)).toBeLessThan(order.indexOf(planned));
+    expect(order.indexOf(planned)).toBeLessThan(order.indexOf(groceries));
+    expect(within(myDay).getByText("2")).toBeTruthy();
+  });
+
+  it("shows no number at 0", async () => {
+    listsApi();
+    await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    await renderApp("/");
+    const myDay = await screen.findByRole("link", { name: "My Day, no open tasks" });
+    expect(myDay.querySelector(".list-row-count")).toBeNull();
+    expect(screen.getByRole("link", { name: "Important, no open tasks" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Planned, no open tasks" })).toBeTruthy();
+  });
+
+  it("reads the rows in Norwegian", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/", ["nb"]);
+    expect(await screen.findByRole("link", { name: "Min dag, ingen åpne oppgaver" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Viktig, ingen åpne oppgaver" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Planlagt, ingen åpne oppgaver" })).toBeTruthy();
   });
 });

@@ -15,7 +15,7 @@ import { task } from "../db/schema.js";
 import type { LiveHub } from "../live/hub.js";
 import { currentVersion } from "../sharing/versions.js";
 import { findOutcome, recordOutcome } from "./applied-changes.js";
-import { applyChange, currentRowFor } from "./apply.js";
+import { applyChange, currentRowFor, isMyDayChange } from "./apply.js";
 
 /**
  * `POST /api/sync/push` (signedIn, contracts/sync-api.md): applies the device's waiting changes in
@@ -61,6 +61,8 @@ export function registerPush(
       let repeated = 0;
       // The lists the applied changes touched, for the live hub (contracts/live-updates.md).
       const touched = new Set<string>();
+      // A My Day change goes to the user's own streams only, never to a list (feature 5 MD-06).
+      let ownChanged = false;
       for (const change of parsed.data.changes) {
         let outcome: ChangeOutcome;
         const stored = findOutcome(db, actor.userId, change.id);
@@ -75,7 +77,9 @@ export function registerPush(
             db.transaction((tx) => {
               const result = applyChange(tx, actor, change, now);
               recordOutcome(tx, actor.userId, change.id, result, now);
-              if (result.outcome === "applied") {
+              if (result.outcome === "applied" && isMyDayChange(change)) {
+                ownChanged = true;
+              } else if (result.outcome === "applied") {
                 const listId =
                   "listId" in change
                     ? change.listId
@@ -100,8 +104,10 @@ export function registerPush(
         counts[key] = (counts[key] ?? 0) + 1;
       }
 
-      if (touched.size > 0) {
-        deps.hub?.notify({ version: currentVersion(db), listIds: [...touched] });
+      if (touched.size > 0 || ownChanged) {
+        const version = currentVersion(db);
+        if (touched.size > 0) deps.hub?.notify({ version, listIds: [...touched] });
+        if (ownChanged) deps.hub?.notifyUser(actor.userId, version);
       }
 
       // Change types, outcomes and counts only: never names, titles or IDs of content (FR-041).

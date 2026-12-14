@@ -1,11 +1,13 @@
 import { listColors, sortKey } from "@muni/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
+  addToMyDay,
   createList,
   createTask,
   deleteList,
   deleteTask,
   NotSavedError,
+  removeFromMyDay,
   renameList,
   setCompleted,
   setTaskSort,
@@ -158,6 +160,48 @@ describe("changes on the device (contracts/local-store.md rule 1)", () => {
     await createList("L");
     unsubscribe();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("My Day on the device (feature 5 contracts/local-store.md)", () => {
+  it("writes the entry and its outbox entry together, with today's local date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 14, 23, 59));
+    try {
+      await ownedBy();
+      const listId = await createList("Groceries");
+      const taskId = await createTask(listId, "Milk");
+      const before = await db.tasks.get(taskId);
+      await addToMyDay(taskId);
+      expect(await db.myDay.get(taskId)).toMatchObject({ date: "2026-12-14", deletedAt: null });
+      const entry = (await db.outbox.toArray()).at(-1)!;
+      expect(entry.change).toMatchObject({ type: "myDay.add", taskId, date: "2026-12-14" });
+      expect(entry.rowKey).toBe(`myDay:${taskId}`);
+      // An add just after midnight belongs to the new day (research R6).
+      vi.setSystemTime(new Date(2026, 11, 15, 0, 0, 30));
+      await addToMyDay(taskId);
+      expect(await db.myDay.get(taskId)).toMatchObject({ date: "2026-12-15" });
+      // The task never changes (FR-014).
+      expect(await db.tasks.get(taskId)).toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("removes with an outbox entry, and leaves the task alone", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    await addToMyDay(taskId);
+    await removeFromMyDay(taskId);
+    expect((await db.myDay.get(taskId))?.deletedAt).not.toBeNull();
+    expect((await outbox()).map((c) => c.type)).toEqual([
+      "list.create",
+      "task.create",
+      "myDay.add",
+      "myDay.remove",
+    ]);
+    expect(await db.tasks.get(taskId)).toMatchObject({ title: "Milk", deletedAt: null });
   });
 });
 

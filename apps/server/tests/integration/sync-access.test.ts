@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { SyncChangeType } from "@muni/shared";
+import { pushResponse, type SyncChangeType } from "@muni/shared";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import * as schema from "../../src/db/schema.js";
 import { createTestApp, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { actorNames, sharingActors, sharingAllowlist, type ActorName } from "../support/sharing.js";
 import { addMember } from "../unit/fixtures.js";
 import {
   admin,
@@ -37,6 +40,9 @@ const table: Record<SyncChangeType, [Expected, Expected, Expected]> = {
   "task.delete": ["applied", "applied", "forbidden"],
   "task.restore": ["applied", "applied", "forbidden"],
   "settings.update": ["applied", "applied", "applied"],
+  // Feature 5: adding needs membership; removing touches only the actor's own row.
+  "myDay.add": ["applied", "applied", "forbidden"],
+  "myDay.remove": ["applied", "applied", "applied"],
 };
 
 function changeOf(type: SyncChangeType, listId: string, taskId: string): NewChange {
@@ -60,6 +66,10 @@ function changeOf(type: SyncChangeType, listId: string, taskId: string): NewChan
       return { type, taskId };
     case "settings.update":
       return { type, confirmDelete: false };
+    case "myDay.add":
+      return { type, taskId, date: "2026-12-14" };
+    case "myDay.remove":
+      return { type, taskId };
   }
 }
 
@@ -94,14 +104,15 @@ describe("every change type follows the role table (FR-039, SC-011)", () => {
       } else {
         expect(result).toMatchObject({ outcome: "rejected", reason: "forbidden" });
         // A member may see the list as it is; a non-member gets nothing (contracts/sync-api.md).
-        if (who === "non-member") expect(result).not.toHaveProperty("current");
-        else expect(result).toHaveProperty("current.kind", "list");
+        if (who === "non-member" || type === "myDay.add") {
+          expect(result).not.toHaveProperty("current");
+        } else expect(result).toHaveProperty("current.kind", "list");
       }
     });
   });
 
   it("covers every change type", () => {
-    expect(Object.keys(table)).toHaveLength(10);
+    expect(Object.keys(table)).toHaveLength(12);
   });
 });
 
@@ -150,5 +161,78 @@ describe("pull isolation (contracts/access-layer.md)", () => {
     });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "invalid_origin" });
+  });
+});
+
+describe("My Day for every actor (feature 5 contracts/access-layer.md Tests)", () => {
+  const expected: Record<ActorName, { add: string; remove: string }> = {
+    owner: { add: "applied", remove: "applied" },
+    editor: { add: "applied", remove: "applied" },
+    nonMember: { add: "forbidden", remove: "applied" },
+    removed: { add: "forbidden", remove: "applied" },
+    administrator: { add: "forbidden", remove: "applied" },
+    anonymous: { add: "401", remove: "401" },
+  };
+
+  it.each(actorNames)("%s", async (name) => {
+    const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
+    const actors = await sharingActors(t);
+    const task = newTask(actors.listId, "Milk");
+    await push(actors.owner, [task]);
+    const browser = actors[name];
+    const add = withIds([{ type: "myDay.add", taskId: task.taskId, date: "2026-12-14" }]);
+    const remove = withIds([{ type: "myDay.remove", taskId: task.taskId }]);
+    for (const [kind, changes] of [
+      ["add", add],
+      ["remove", remove],
+    ] as const) {
+      const res = await pushRaw(browser, changes);
+      if (expected[name][kind] === "401") {
+        expect(res.status).toBe(401);
+        continue;
+      }
+      expect(res.status).toBe(200);
+      const [result] = pushResponse.parse(await res.json()).results;
+      if (expected[name][kind] === "applied") {
+        expect(result).toEqual({ id: changes[0]!.id, outcome: "applied" });
+      } else {
+        expect(result).toEqual({ id: changes[0]!.id, outcome: "rejected", reason: "forbidden" });
+      }
+    }
+    // Only ever the actor's own rows; another user's are never touched or sent.
+    if (name !== "anonymous") {
+      const own = t.db
+        .select()
+        .from(schema.myDayItem)
+        .where(eq(schema.myDayItem.userId, actors.ids[name]))
+        .all();
+      expect(own.length).toBeLessThanOrEqual(1);
+      const page = await pull(browser);
+      expect(page.myDay).toEqual([]);
+    } else {
+      expect((await browser.request("/api/sync/pull?since=0")).status).toBe(401);
+    }
+    expect(
+      t.db
+        .select()
+        .from(schema.myDayItem)
+        .all()
+        .every((row) => name !== "anonymous" && row.userId === actors.ids[name]),
+    ).toBe(true);
+  });
+
+  it("refuses a user ID in a My Day change", async () => {
+    const t = createTestApp(fake(), { allowedEmails });
+    const browser = await signedIn(t, kari);
+    const res = await pushRaw(browser, [
+      {
+        id: randomUUID(),
+        type: "myDay.add",
+        taskId: randomUUID(),
+        date: "2026-12-14",
+        userId: "x",
+      },
+    ] as never);
+    expect(res.status).toBe(400);
   });
 });

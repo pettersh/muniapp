@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ChangeOutcome, SyncChange } from "@muni/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Db } from "../../../src/db/client.js";
 import * as schema from "../../../src/db/schema.js";
@@ -230,7 +230,97 @@ describe("applying changes (data-model.md Rules for changes)", () => {
   });
 
   it("maps every change type to an action", () => {
-    expect(Object.keys(actionFor)).toHaveLength(10);
+    expect(Object.keys(actionFor)).toHaveLength(12);
+  });
+});
+
+describe("My Day changes (feature 5 contracts/sync-api.md Answers)", () => {
+  const myDayOf = (db: Db, userId: string, taskId: string) =>
+    db
+      .select()
+      .from(schema.myDayItem)
+      .where(and(eq(schema.myDayItem.userId, userId), eq(schema.myDayItem.taskId, taskId)))
+      .get();
+
+  it("maps myDay.add to list.view and myDay.remove to myDay.update", () => {
+    expect(actionFor["myDay.add"]).toBe("list.view");
+    expect(actionFor["myDay.remove"]).toBe("myDay.update");
+  });
+
+  it("myDay.add inserts the actor's row with a new version, and never writes the task", () => {
+    const { db, editor, taskId, apply } = setup();
+    const before = taskOf(db, taskId);
+    expect(apply(editor, { type: "myDay.add", taskId, date: "2026-12-14" })).toEqual({
+      outcome: "applied",
+    });
+    expect(myDayOf(db, editor, taskId)).toMatchObject({
+      date: "2026-12-14",
+      addedAt: 5000,
+      updatedAt: 5000,
+      deletedAt: null,
+      version: counter(db),
+    });
+    expect(taskOf(db, taskId)).toEqual(before);
+  });
+
+  it("myDay.add again updates the one row, and revives a removed one", () => {
+    const { db, owner, taskId, apply } = setup();
+    apply(owner, { type: "myDay.add", taskId, date: "2026-12-13" }, 1_000);
+    apply(owner, { type: "myDay.remove", taskId }, 2_000);
+    expect(myDayOf(db, owner, taskId)).toMatchObject({ deletedAt: 2000 });
+    apply(owner, { type: "myDay.add", taskId, date: "2026-12-14" }, 3_000);
+    expect(myDayOf(db, owner, taskId)).toMatchObject({
+      date: "2026-12-14",
+      addedAt: 3000,
+      deletedAt: null,
+    });
+    expect(db.select().from(schema.myDayItem).all()).toHaveLength(1);
+  });
+
+  it("myDay.add of a completed task is applied", () => {
+    const { db, owner, listId, apply } = setup();
+    const done = addTask(db, { listId, createdBy: owner, completedAt: 10 });
+    expect(apply(owner, { type: "myDay.add", taskId: done, date: "2026-12-14" }).outcome).toBe(
+      "applied",
+    );
+  });
+
+  it("myDay.add rejections never carry the current row", () => {
+    const { db, owner, stranger, listId, taskId, apply } = setup();
+    const add = (id: string) => ({ type: "myDay.add" as const, taskId: id, date: "2026-12-14" });
+    expect(apply(owner, add(randomUUID()))).toEqual({ outcome: "rejected", reason: "not_found" });
+    expect(apply(stranger, add(taskId))).toEqual({ outcome: "rejected", reason: "forbidden" });
+    const gone = addTask(db, { listId, createdBy: owner, deletedAt: 9 });
+    expect(apply(owner, add(gone))).toEqual({ outcome: "rejected", reason: "task_deleted" });
+    apply(owner, { type: "list.delete", listId });
+    expect(apply(owner, add(taskId))).toEqual({ outcome: "rejected", reason: "list_deleted" });
+    expect(db.select().from(schema.myDayItem).all()).toEqual([]);
+  });
+
+  it("myDay.remove touches only the actor's row, and takes no version when there is none", () => {
+    const { db, owner, editor, stranger, taskId, apply } = setup();
+    apply(owner, { type: "myDay.add", taskId, date: "2026-12-14" });
+    apply(editor, { type: "myDay.add", taskId, date: "2026-12-14" });
+    const before = counter(db);
+    expect(apply(stranger, { type: "myDay.remove", taskId })).toEqual({ outcome: "applied" });
+    expect(counter(db)).toBe(before);
+    expect(apply(owner, { type: "myDay.remove", taskId }, 7_000)).toEqual({ outcome: "applied" });
+    expect(myDayOf(db, owner, taskId)).toMatchObject({ deletedAt: 7000, version: before + 1 });
+    expect(myDayOf(db, editor, taskId)).toMatchObject({ deletedAt: null });
+    // Removing again changes nothing.
+    expect(apply(owner, { type: "myDay.remove", taskId }).outcome).toBe("applied");
+    expect(counter(db)).toBe(before + 1);
+  });
+
+  it("myDay.remove works after the user left the list", () => {
+    const { db, editor, listId, taskId, apply } = setup();
+    apply(editor, { type: "myDay.add", taskId, date: "2026-12-14" });
+    db.update(schema.membership)
+      .set({ deletedAt: 6 })
+      .where(and(eq(schema.membership.listId, listId), eq(schema.membership.userId, editor)))
+      .run();
+    expect(apply(editor, { type: "myDay.remove", taskId }, 8_000)).toEqual({ outcome: "applied" });
+    expect(myDayOf(db, editor, taskId)).toMatchObject({ deletedAt: 8000 });
   });
 });
 

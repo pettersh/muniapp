@@ -17,6 +17,9 @@ import { SyncBanner } from "./components/sync-banner";
 import { SyncMessages } from "./components/sync-messages";
 import { AdminPage } from "./pages/admin-page";
 import { HomePage } from "./pages/home-page";
+import { ImportantPage } from "./pages/important-page";
+import { MyDayPage } from "./pages/my-day-page";
+import { PlannedPage } from "./pages/planned-page";
 import { DeleteAccountPage } from "./pages/delete-account-page";
 import { InvitePage, InviteRoute } from "./pages/invite-page";
 import { MembersPage } from "./pages/members-page";
@@ -25,6 +28,7 @@ import { TaskPage } from "./pages/task-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SignInPage } from "./pages/sign-in-page";
 import { SessionProvider, useSession } from "./session";
+import { TodayProvider } from "./lists/today";
 import { startLive } from "./store/live";
 import { startSync } from "./store/sync";
 
@@ -122,81 +126,107 @@ export function App() {
     <I18nProvider locale={locale}>
       <RouterProvider navigate={(to, options) => void navigate(to, options)} useHref={useHref}>
         <SessionProvider>
-          <UnauthorizedRedirect />
-          <SyncRunner />
-          <SyncBanner />
-          <Routes>
-            <Route path="/sign-in" element={<SignInPage />} />
-            <Route
-              path="/"
-              element={
-                <RequireSession>
-                  <HomePage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/lists/:listId"
-              element={
-                <RequireSession>
-                  <ListPage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/lists/:listId/members"
-              element={
-                <RequireSession>
-                  <MembersPage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/invite"
-              element={
-                <InviteRoute>
+          <TodayProvider>
+            <UnauthorizedRedirect />
+            <SyncRunner />
+            <SyncBanner />
+            <Routes>
+              <Route path="/sign-in" element={<SignInPage />} />
+              <Route
+                path="/"
+                element={
                   <RequireSession>
-                    <InvitePage />
+                    <HomePage />
                   </RequireSession>
-                </InviteRoute>
-              }
-            />
-            <Route
-              path="/lists/:listId/tasks/:taskId"
-              element={
-                <RequireSession>
-                  <TaskPage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <RequireSession>
-                  <SettingsPage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/settings/delete-account"
-              element={
-                <RequireSession>
-                  <DeleteAccountPage />
-                </RequireSession>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <RequireSession>
-                  <AdminPage />
-                </RequireSession>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          <SyncMessages />
-          <Announcer />
+                }
+              />
+              <Route
+                path="/my-day"
+                element={
+                  <RequireSession>
+                    <MyDayPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/important"
+                element={
+                  <RequireSession>
+                    <ImportantPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/planned"
+                element={
+                  <RequireSession>
+                    <PlannedPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/lists/:listId"
+                element={
+                  <RequireSession>
+                    <ListPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/lists/:listId/members"
+                element={
+                  <RequireSession>
+                    <MembersPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/invite"
+                element={
+                  <InviteRoute>
+                    <RequireSession>
+                      <InvitePage />
+                    </RequireSession>
+                  </InviteRoute>
+                }
+              />
+              <Route
+                path="/lists/:listId/tasks/:taskId"
+                element={
+                  <RequireSession>
+                    <TaskPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequireSession>
+                    <SettingsPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/settings/delete-account"
+                element={
+                  <RequireSession>
+                    <DeleteAccountPage />
+                  </RequireSession>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <RequireSession>
+                    <AdminPage />
+                  </RequireSession>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+            <SyncMessages />
+            <Announcer />
+          </TodayProvider>
         </SessionProvider>
       </RouterProvider>
     </I18nProvider>

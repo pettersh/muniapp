@@ -23,6 +23,7 @@ const icons: Array<[string, "regular" | "filled"]> = [
   ["circle", "regular"],
   ["delete", "regular"],
   ["dismiss", "regular"],
+  ["lightbulb", "regular"],
   ["local_language", "regular"],
   ["more_horizontal", "regular"],
   ["more_vertical", "regular"],
@@ -39,6 +40,7 @@ const icons: Array<[string, "regular" | "filled"]> = [
   ["star", "filled"],
   ["star", "regular"],
   ["text_bullet_list_ltr", "regular"],
+  ["weather_sunny", "regular"],
 ];
 
 const require = createRequire(import.meta.url);

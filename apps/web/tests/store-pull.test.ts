@@ -1,7 +1,21 @@
+import type { MyDayRow } from "@muni/shared";
 import { describe, expect, it } from "vitest";
-import { createList, createTask, deleteTask, updateTask } from "../src/store/changes";
+import {
+  addToMyDay,
+  createList,
+  createTask,
+  deleteTask,
+  removeFromMyDay,
+  updateTask,
+} from "../src/store/changes";
 import { db, getMeta } from "../src/store/db";
-import { deviceCompletedWindowMs, dropOldCompleted, storePullPage } from "../src/store/pull";
+import {
+  deviceCompletedWindowMs,
+  dropOldCompleted,
+  dropOldMyDay,
+  storePullPage,
+  storeRejected,
+} from "../src/store/pull";
 import { emptyPage, ownedBy, serverTask } from "./store-support";
 import { kari } from "./support";
 
@@ -201,5 +215,100 @@ describe("losing access to a list (feature 4 local-store rule 10)", () => {
     );
     expect(lost).toEqual([]);
     expect(await db.lists.get(listId)).toBeDefined();
+  });
+});
+
+describe("My Day (feature 5 contracts/local-store.md rules 12 to 15)", () => {
+  const entry = (overrides: Partial<MyDayRow> = {}): MyDayRow => ({
+    taskId,
+    date: "2026-12-14",
+    addedAt: 10,
+    updatedAt: 10,
+    deletedAt: null,
+    ...overrides,
+  });
+
+  async function withTask() {
+    await ownedBy();
+    await storePullPage(
+      emptyPage({
+        lists: [list],
+        memberships: [membership],
+        tasks: [serverTask({ id: taskId, listId })],
+      }),
+    );
+  }
+
+  it("stores the user's entries from a pull (rule 12)", async () => {
+    await withTask();
+    await storePullPage(emptyPage({ myDay: [entry()], version: 2 }));
+    expect(await db.myDay.get(taskId)).toEqual(entry());
+    await storePullPage(emptyPage({ myDay: [entry({ deletedAt: 20 })], version: 3 }));
+    // A deleted entry stays until it is trimmed.
+    expect(await db.myDay.get(taskId)).toEqual(entry({ deletedAt: 20 }));
+  });
+
+  it("keeps a waiting removal on top of a pulled add (rule 12)", async () => {
+    await withTask();
+    await addToMyDay(taskId);
+    await removeFromMyDay(taskId);
+    await storePullPage(emptyPage({ myDay: [entry()], version: 2 }));
+    expect((await db.myDay.get(taskId))?.deletedAt).not.toBeNull();
+  });
+
+  it("removes the entry when the server rejects the add (rule 13)", async () => {
+    await withTask();
+    await addToMyDay(taskId);
+    const [waiting] = await db.outbox.where("rowKey").equals(`myDay:${taskId}`).toArray();
+    await storeRejected(waiting!, undefined);
+    expect(await db.myDay.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`myDay:${taskId}`).count()).toBe(0);
+    expect(await db.tasks.get(taskId)).toBeDefined();
+  });
+
+  it("drops a lost list's entries and their waiting changes (rule 14)", async () => {
+    await withTask();
+    await storePullPage(emptyPage({ myDay: [entry()], version: 2 }));
+    await removeFromMyDay(taskId);
+    const otherList = await createList("Mine");
+    const otherTask = await createTask(otherList, "Paint");
+    await addToMyDay(otherTask);
+    await storePullPage(
+      emptyPage({
+        memberships: [{ ...membership, role: "editor", deletedAt: 5, removedBy: null }],
+        version: 3,
+      }),
+    );
+    expect(await db.myDay.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`myDay:${taskId}`).count()).toBe(0);
+    expect(await db.myDay.get(otherTask)).toBeDefined();
+  });
+
+  it("drops a deleted list's entries too (rule 14)", async () => {
+    await withTask();
+    await addToMyDay(taskId);
+    await storePullPage(emptyPage({ lists: [{ ...list, deletedAt: 9 }], version: 2 }));
+    expect(await db.myDay.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`myDay:${taskId}`).count()).toBe(0);
+  });
+
+  it("trims entries before yesterday without a waiting change, and keeps the rest (rule 15)", async () => {
+    await ownedBy();
+    const ids = ["a", "b", "c", "d"].map((c) => `${c}${taskId.slice(1)}`);
+    await db.myDay.bulkPut([
+      entry({ taskId: ids[0], date: "2026-12-12" }),
+      entry({ taskId: ids[1], date: "2026-12-13" }),
+      entry({ taskId: ids[2], date: "2026-12-14" }),
+      entry({ taskId: ids[3], date: "2026-12-01" }),
+    ]);
+    await db.outbox.add({
+      change: { id: crypto.randomUUID(), type: "myDay.remove", taskId: ids[3]! },
+      rowKey: `myDay:${ids[3]}`,
+      createdAt: 1,
+    });
+    expect(await dropOldMyDay("2026-12-14")).toBe(1);
+    expect((await db.myDay.toArray()).map((r) => r.taskId).sort()).toEqual(
+      [ids[1], ids[2], ids[3]].sort(),
+    );
   });
 });

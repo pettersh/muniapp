@@ -232,4 +232,36 @@ describe("no personal data in the logs", () => {
     expect(log).toContain('"msg":"invitation"');
     expect(log).toContain('"msg":"account"');
   });
+
+  /**
+   * Feature 5 FR-030: adding a task to My Day, removing it and pulling log no task ID, task title,
+   * list name or date. Only the lines written from the first My Day push on are read, since earlier
+   * features log the IDs of what is created.
+   */
+  it("logs no task, title, list name or date through My Day", async () => {
+    const t = createTestApp(fake(), { allowedEmails });
+    const phone = await signedIn(t, kari);
+    const listId = randomUUID();
+    const task = newTask(listId, "Private My Day task", "a0");
+    await push(phone, [
+      { type: "list.create", listId, name: "Private My Day list", color: "blue" },
+      task,
+    ]);
+
+    const from = t.logLines.length;
+    // Not today, so the timestamps on the log lines do not contain it.
+    const date = "2031-07-19";
+    await push(phone, [{ type: "myDay.add", taskId: task.taskId, date }]);
+    await pull(phone);
+    await push(phone, [{ type: "myDay.remove", taskId: task.taskId }]);
+    await pull(phone);
+    const rejected = await push(phone, [{ type: "myDay.add", taskId: randomUUID(), date }]);
+    expect(rejected.map((r) => r.outcome)).toEqual(["rejected"]);
+
+    const log = t.logLines.slice(from).join("");
+    expect(t.logLines.length).toBeGreaterThan(from);
+    for (const secret of [task.taskId, "Private My Day task", "Private My Day list", date]) {
+      expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+  });
 });

@@ -17,6 +17,10 @@ export const users = {
   siri: { email: "siri@example.com", name: "Siri Berg" },
   tor: { email: "tor@example.com", name: "Tor Lie" },
   una: { email: "una@example.com", name: "Una Dahl" },
+  liv: { email: "liv@example.com", name: "Liv Moe" },
+  mons: { email: "mons@example.com", name: "Mons Vik" },
+  vera: { email: "vera@example.com", name: "Vera Lund" },
+  bo: { email: "bo@example.com", name: "Bo Strand" },
 } satisfies Record<string, TestUser>;
 
 /**

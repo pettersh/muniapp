@@ -8,7 +8,15 @@ import type {
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { membershipLookup } from "../access/membership.js";
 import { decide, type Action, type Actor, type ListAction } from "../access/policy.js";
-import { list, membership, task, user, type ListRecord, type TaskRecord } from "../db/schema.js";
+import {
+  list,
+  membership,
+  myDayItem,
+  task,
+  user,
+  type ListRecord,
+  type TaskRecord,
+} from "../db/schema.js";
 import { nextVersion } from "../sharing/versions.js";
 import { toListRow, toMembershipRow, toTaskRow, type Tx } from "./rows.js";
 
@@ -49,7 +57,16 @@ export const actionFor: Record<SyncChange["type"], Action> = {
   "task.delete": "task.delete",
   "task.restore": "task.delete",
   "settings.update": "profile.update",
+  // Feature 5 (contracts/access-layer.md): adding needs membership of the task's list; removing
+  // needs only the session, and touches only the user's own row.
+  "myDay.add": "list.view",
+  "myDay.remove": "myDay.update",
 };
+
+/** The change types that write only the user's own My Day, never a list or a task. */
+export function isMyDayChange(change: SyncChange): boolean {
+  return change.type === "myDay.add" || change.type === "myDay.remove";
+}
 
 /** Applies one change. The caller runs it in a transaction and records the outcome. */
 export function applyChange(
@@ -136,7 +153,59 @@ export function applyChange(
         .run();
       return applied;
     }
+    case "myDay.add":
+      return addToMyDay(ctx, change);
+    case "myDay.remove":
+      return removeFromMyDay(ctx, change);
   }
+}
+
+/**
+ * Adds a task to the actor's My Day (feature 5 contracts/sync-api.md "Answers"). Checked against
+ * the task's list in the database, as `list.setTaskSort` is. The task row is never written
+ * (FR-014). A rejection never carries the current row: a non-member must learn nothing about the
+ * task, and a member's device gets the task from the pull.
+ */
+function addToMyDay(ctx: ApplyContext, change: ChangeOf<"myDay.add">): ChangeOutcome {
+  const outcome = withTask(ctx, change.taskId, "list.view", () => {
+    const fields = {
+      date: change.date,
+      addedAt: ctx.now,
+      updatedAt: ctx.now,
+      deletedAt: null,
+      version: ctx.version(),
+    };
+    ctx.tx
+      .insert(myDayItem)
+      .values({ userId: ctx.actor.userId, taskId: change.taskId, ...fields })
+      .onConflictDoUpdate({ target: [myDayItem.userId, myDayItem.taskId], set: fields })
+      .run();
+    return applied;
+  });
+  return outcome.outcome === "rejected" ? rejected(outcome.reason) : outcome;
+}
+
+/**
+ * Removes a task from the actor's My Day. Works after the user lost access to the list, so a
+ * waiting removal never gets stuck; it touches only the actor's own row, and takes no version when
+ * there is nothing to remove.
+ */
+function removeFromMyDay(ctx: ApplyContext, change: ChangeOf<"myDay.remove">): ChangeOutcome {
+  if (!decide(ctx.actor, "myDay.update").allow) return rejected("forbidden");
+  const own = and(
+    eq(myDayItem.userId, ctx.actor.userId),
+    eq(myDayItem.taskId, change.taskId),
+    isNull(myDayItem.deletedAt),
+  );
+  const existing = ctx.tx.select({ taskId: myDayItem.taskId }).from(myDayItem).where(own).get();
+  if (existing) {
+    ctx.tx
+      .update(myDayItem)
+      .set({ deletedAt: ctx.now, updatedAt: ctx.now, version: ctx.version() })
+      .where(own)
+      .run();
+  }
+  return applied;
 }
 
 type SyncedTable = typeof list | typeof membership | typeof task;
@@ -303,7 +372,7 @@ export function currentRowFor(
   actor: SignedInActor,
   change: SyncChange,
 ): CurrentRow | undefined {
-  if (change.type === "settings.update") return undefined;
+  if (change.type === "settings.update" || isMyDayChange(change)) return undefined;
   if ("taskId" in change) {
     const record = readTask(tx, change.taskId);
     if (!record || !isMember(tx, actor.userId, record.listId)) return undefined;

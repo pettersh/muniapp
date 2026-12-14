@@ -42,9 +42,10 @@ describe("styles (T063)", () => {
   });
 
   // Only names and email addresses may end with an ellipsis; their controls carry the whole text
-  // for screen readers (feature 3b FR-006, SC-006).
+  // for screen readers (feature 3b FR-006, SC-006). A task's list name on the smart lists is one
+  // (feature 5 FR-008).
   it("cuts no text off, apart from names and email addresses with an ellipsis", () => {
-    const ellipsis = ".profile-name, .profile-email, .list-row-name";
+    const ellipsis = ".profile-name, .profile-email, .list-row-name, .task-list-name";
     const oneLine = (selector: string) => selector.replace(/\s+/g, " ");
     for (const [selector, value] of declarations("white-space")) {
       if (value === "nowrap") expect([".visually-hidden", ellipsis]).toContain(oneLine(selector));

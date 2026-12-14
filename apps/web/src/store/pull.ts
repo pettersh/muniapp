@@ -1,14 +1,17 @@
 import {
   applyListChange,
   applyMembershipChange,
+  applyMyDayChange,
   applySettingsChange,
   applyTaskChange,
   type CurrentRow,
   type ListRow,
   type MembershipRow,
+  type MyDayRow,
   type PullResponse,
   type TaskRow,
 } from "@muni/shared";
+import { addDays, todayIso } from "../lists/dates";
 import { allTables, db, defaultSettings, getMeta, setMeta, type OutboxEntry } from "./db";
 import { markListLeft } from "./events";
 
@@ -26,8 +29,17 @@ async function waitingByRow(): Promise<Map<string, OutboxEntry[]>> {
   return byRow;
 }
 
-/** Removes a list with its tasks and memberships from the device. */
+/**
+ * Removes a list with its tasks and memberships from the device, and the user's My Day entries for
+ * its tasks with their waiting changes (feature 5 rule 14).
+ */
 async function removeList(listId: string): Promise<void> {
+  const taskIds = await db.tasks.where("listId").equals(listId).primaryKeys();
+  await db.myDay.bulkDelete(taskIds);
+  await db.outbox
+    .where("rowKey")
+    .anyOf(taskIds.map((id) => `myDay:${id}`))
+    .delete();
   await db.lists.delete(listId);
   await db.tasks.where("listId").equals(listId).delete();
   await db.memberships.where("listId").equals(listId).delete();
@@ -71,7 +83,7 @@ async function loseList(row: MembershipRow): Promise<LostList> {
  * is still waiting stays, hidden, until the server has it.
  */
 async function storeRows(
-  rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[] },
+  rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[]; myDay?: MyDayRow[] },
   waiting: Map<string, OutboxEntry[]>,
   userId: string,
 ): Promise<LostList[]> {
@@ -124,6 +136,16 @@ async function storeRows(
     if (!merged) continue;
     if (merged.deletedAt !== null && entries.length === 0) await db.tasks.delete(row.id);
     else await db.tasks.put(merged);
+  }
+
+  // The user's own My Day entries, with waiting changes on top (feature 5 rule 12). A deleted
+  // entry stays until rule 15 trims it.
+  for (const row of rows.myDay ?? []) {
+    let merged: MyDayRow | undefined = row;
+    for (const entry of waiting.get(`myDay:${row.taskId}`) ?? []) {
+      merged = applyMyDayChange(merged, entry.change, ctx);
+    }
+    if (merged) await db.myDay.put(merged);
   }
   return lost;
 }
@@ -184,6 +206,8 @@ export async function storeRejected(
     if (!id) return;
     if (kind === "list") await removeList(id);
     if (kind === "task") await db.tasks.delete(id);
+    // A rejected myDay.add: the task is not in My Day after all (feature 5 rule 13).
+    if (kind === "myDay" && entry.change.type === "myDay.add") await db.myDay.delete(id);
   });
 }
 
@@ -198,6 +222,23 @@ export async function dropOldCompleted(now = Date.now()): Promise<number> {
     for (const id of old) {
       if ((await db.outbox.where("rowKey").equals(`task:${id}`).count()) > 0) continue;
       await db.tasks.delete(id);
+      removed++;
+    }
+    return removed;
+  });
+}
+
+/**
+ * Removes My Day entries dated before yesterday that have no waiting change (feature 5 rule 15).
+ * Yesterday's stay, for the suggestions and for a device that has not yet passed midnight.
+ */
+export async function dropOldMyDay(today = todayIso()): Promise<number> {
+  return db.transaction("rw", [db.myDay, db.outbox], async () => {
+    const old = await db.myDay.where("date").below(addDays(today, -1)).primaryKeys();
+    let removed = 0;
+    for (const taskId of old) {
+      if ((await db.outbox.where("rowKey").equals(`myDay:${taskId}`).count()) > 0) continue;
+      await db.myDay.delete(taskId);
       removed++;
     }
     return removed;

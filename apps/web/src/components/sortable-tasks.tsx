@@ -48,7 +48,17 @@ async function moveTask(
   if (result.saved) announce(say(to + 1, tasks.length));
 }
 
-function SortableTask({ task, index, tasks }: { task: TaskRow; index: number; tasks: TaskRow[] }) {
+function SortableTask({
+  task,
+  index,
+  tasks,
+  inMyDay,
+}: {
+  task: TaskRow;
+  index: number;
+  tasks: TaskRow[];
+  inMyDay: boolean;
+}) {
   const { t } = useTranslation();
   const {
     attributes,
@@ -68,6 +78,7 @@ function SortableTask({ task, index, tasks }: { task: TaskRow; index: number; ta
     <li ref={setNodeRef} style={style} data-dragging={isDragging || undefined}>
       <TaskItem
         task={task}
+        inMyDay={inMyDay}
         moves={{
           place: index + 1,
           total: tasks.length,
@@ -99,7 +110,16 @@ function SortableTask({ task, index, tasks }: { task: TaskRow; index: number; ta
  * While a drag lasts, the order from its start is kept, so a change from another member does not
  * move rows under the user's finger; the newest order applies on drop (feature 4 FR-028, R10).
  */
-export function TaskList({ tasks: latest, manual }: { tasks: TaskRow[]; manual: boolean }) {
+export function TaskList({
+  tasks: latest,
+  manual,
+  myDay,
+}: {
+  tasks: TaskRow[];
+  manual: boolean;
+  /** The tasks in today's My Day, read once by the page (feature 5 research R6). */
+  myDay?: ReadonlySet<string>;
+}) {
   const { t } = useTranslation();
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const byId = new Map(latest.map((task) => [task.id, task]));
@@ -120,7 +140,7 @@ export function TaskList({ tasks: latest, manual }: { tasks: TaskRow[]; manual: 
       <ul className="tasks" aria-label={t("list.tasks")}>
         {tasks.map((task) => (
           <li key={task.id}>
-            <TaskItem task={task} />
+            <TaskItem task={task} inMyDay={myDay?.has(task.id) ?? false} />
           </li>
         ))}
       </ul>
@@ -172,7 +192,13 @@ export function TaskList({ tasks: latest, manual }: { tasks: TaskRow[]; manual: 
       <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
         <ul className="tasks" aria-label={t("list.tasks")}>
           {tasks.map((task, index) => (
-            <SortableTask key={task.id} task={task} index={index} tasks={tasks} />
+            <SortableTask
+              key={task.id}
+              task={task}
+              index={index}
+              tasks={tasks}
+              inMyDay={myDay?.has(task.id) ?? false}
+            />
           ))}
         </ul>
       </SortableContext>

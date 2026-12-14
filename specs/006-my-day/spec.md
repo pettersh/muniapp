@@ -1,4 +1,4 @@
-# Feature Specification: My Day and smart lists
+# Feature Specification: My Day, suggestions and smart lists
 
 **Feature Branch**: None. Work happens on `main` (ADR-017).
 
@@ -6,9 +6,9 @@
 
 **Status**: Draft
 
-**Input**: User description: "My Day" MD-01 to MD-06, and MD-09. Roadmap feature 5. Extended on 2026-12-14 with the smart lists Important and Planned (UX-10), moved from Should to Must.
+**Input**: User description: "My Day" MD-01 to MD-06, and MD-09. Roadmap feature 5. Extended on 2026-12-14 with the smart lists Important and Planned (UX-10), and with suggestions in My Day (MD-07), both moved from Should to Must, after comparing with screenshots of My Day in Microsoft To Do.
 
-**Covers**: MD-01, MD-02, MD-03, MD-04, MD-05, MD-06, MD-09, UX-10 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md)). Also "Add to My Day" on the task page (section 7.1 of the requirements).
+**Covers**: MD-01, MD-02, MD-03, MD-04, MD-05, MD-06, MD-07 (without tasks assigned to the user), MD-09, UX-10 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md)). Also "Add to My Day" on the task page (section 7.1 of the requirements).
 
 **Relies on**: ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014
 
@@ -22,7 +22,9 @@ My Day is personal. Other members of a shared list never see that a task is in s
 
 Next to My Day, the home page gets the two smart lists from Microsoft To Do: **Important**, with every open task marked with a star, and **Planned**, with every open task that has a due date, grouped by when it is due (UX-10). Like My Day, they gather tasks from all the user's lists and show which list each task comes from, and a task done there is done in its list. Unlike My Day, they need no choice by the user: they follow the star and the due date, which the task already has.
 
-Suggestions (MD-07), reordering My Day (MD-08) and "Assigned to me" (CO-05) are Should requirements and are not in this feature.
+On the My Day page, a "Suggestions" button opens a sheet of tasks the user may want today: those due today or earlier, those left over from yesterday's My Day, and those added in the last week. One tap on the plus next to a task puts it in My Day, so the day can be planned from My Day itself, as in Microsoft To Do (MD-07).
+
+Reordering My Day (MD-08), suggesting tasks assigned to the user (part of MD-07), and "Assigned to me" (CO-05) wait until assigning tasks exists, and are not in this feature.
 
 ## Clarifications
 
@@ -31,6 +33,8 @@ Suggestions (MD-07), reordering My Day (MD-08) and "Assigned to me" (CO-05) are 
 - Q: When the user's devices are in different time zones, whose midnight clears My Day? → A: Each device uses its own local date. An entry belongs to the local date of the device that added it, and each device shows the entries for its own today. While devices disagree about the date, they may show different My Days for a few hours (FR-018). This answers the roadmap's open question for feature 5, and Planned groups tasks by the same local date.
 - Q: Can the user type new tasks on the My Day page, and which list do they go into? → A: No. The My Day, Important and Planned pages have no input field; tasks are added in their lists and then added to My Day, starred or given a due date. Muni has no default list (FR-040).
 - Q: Should the smart lists Important and Planned (UX-10) be part of the MVP? → A: Yes. UX-10 moved from Should to Must and is in this feature (User Stories 5 and 6, FR-031 to FR-039).
+- Q: Microsoft To Do's My Day has a "Suggestions" button that opens a sheet of tasks to add with one tap. Should Muni have it (MD-07)? → A: Yes, a simple version: tasks due today or earlier, tasks from yesterday's My Day that were not completed, and tasks added in the last 7 days. Tasks assigned to the user come with assignment (User Story 7, FR-042 to FR-049).
+- Q: After the same comparison, what else changes? → A: The list name under a task is shown in grey secondary text, as in To Do, not in the list's color (FR-008). The My Day, Important and Planned pages show their title large below the bar with the back arrow, with the date below it on My Day, not in the bar as a list page does (FR-007, FR-039). The photo background and the plus button for new tasks are left out (section 7.2 of the requirements, FR-040).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -49,7 +53,7 @@ Over breakfast, Kari opens "Groceries" and swipes "Buy coffee", and a sun mark s
 3. **Given** a task page, **When** the user taps "Add to My Day", **Then** the task is added to My Day, and the control changes to "Added to My Day" with a way to remove it (section 7.1).
 4. **Given** the home page, **When** it is shown, **Then** a My Day line sits at the top, above the lists, with a sun icon, "My Day" and the number of incomplete tasks in My Day right-aligned. No number is shown when there are none (MD-02, UX-19).
 5. **Given** the My Day line, **When** the user taps it, **Then** the My Day page opens, with the title "My Day", today's date in the user's language, and the tasks in My Day (MD-02).
-6. **Given** a task in My Day, **When** the My Day page shows it, **Then** its row shows the task's title, and below it the name of its list, with the list's color. Tapping the row opens the task page, as from the list (MD-03).
+6. **Given** a task in My Day, **When** the My Day page shows it, **Then** its row shows the task's title, and below it the name of its list in grey secondary text. Tapping the row opens the task page, as from the list (MD-03).
 7. **Given** a task in My Day, **When** its list is opened, **Then** the task is still in the list, in its usual place, with the My Day mark (MD-03).
 8. **Given** a task in My Day, **When** the user swipes it again, chooses "Remove from My Day" in its menu, or taps the control on the task page, **Then** it leaves My Day and stays in its list unchanged. "Remove from My Day" never deletes the task.
 9. **Given** several tasks added to My Day, **When** the My Day page shows them, **Then** the most recently added is at the top.
@@ -125,7 +129,7 @@ Ola stars "Renew passport" in "Home" and "Buy a birthday gift" in the shared lis
 **Acceptance Scenarios**:
 
 1. **Given** the home page, **When** it is shown, **Then** an Important line sits below My Day and above Planned, with a star icon, "Important" and the number of incomplete important tasks right-aligned, and no number when there are none (UX-10, UX-19).
-2. **Given** the Important line, **When** the user taps it, **Then** the Important page opens, with the title "Important" and every incomplete task marked important in every list the user is a member of, each with the name of its list in the list's color (UX-10, TA-08).
+2. **Given** the Important line, **When** the user taps it, **Then** the Important page opens, with the title "Important" and every incomplete task marked important in every list the user is a member of, each with the name of its list below the title (UX-10, TA-08).
 3. **Given** the Important page, **When** the user completes a task there, **Then** it is completed in its list and leaves the page.
 4. **Given** the Important page, **When** the user removes a task's star, **Then** the task is no longer important in its list, and leaves the page.
 5. **Given** a shared list, **When** another member marks a task important or completes it, **Then** the user's Important page shows the change within 2 seconds while online. The star belongs to the task, so every member sees it (TA-08).
@@ -155,6 +159,31 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 
 ---
 
+### User Story 7 - Plan the day from suggestions (Priority: P2)
+
+Monday morning, Kari opens My Day. It is empty, so she taps "Suggestions" at the bottom. A sheet slides up. Under "From yesterday" is "Call the plumber", which she did not get to. Under "Due today or earlier" is "Pay the electricity bill", and under "Recently added" are "Rye flour" and "Wheat flour" from "Groceries", each with its list's name. She taps the plus next to three of them. Each leaves the sheet and is in My Day. She closes the sheet, and her day is planned without opening a single list.
+
+**Why this priority**: The My Day page has no input field (FR-040). Without suggestions, the user must open each list to fill My Day. With them, as in Microsoft To Do, the day is planned from My Day itself (MD-07).
+
+**Independent Test**: Give a user a task left incomplete in yesterday's My Day, a task due yesterday, a task due today, a task added two days ago, a task added ten days ago, and a task already in today's My Day. Open the suggestions and check the sections, which tasks are in each, and that the last two are not shown. Add one with the plus and see it leave the sheet and appear in My Day. Do the same offline.
+
+**Acceptance Scenarios**:
+
+1. **Given** the My Day page, **When** it is shown, **Then** a "Suggestions" button with a light bulb icon is at the bottom, whether My Day is empty or not (MD-07).
+2. **Given** the user taps "Suggestions", **When** the sheet opens, **Then** it shows, in this order, the sections "From yesterday", "Due today or earlier" and "Recently added", each only when it has tasks.
+3. **Given** a task that was in yesterday's My Day and is still incomplete, **When** the suggestions open, **Then** it is under "From yesterday".
+4. **Given** an incomplete task due today or earlier, **When** the suggestions open, **Then** it is under "Due today or earlier", with its due date shown as in the list, overdue in text (MD-07).
+5. **Given** an incomplete task added in the last 7 days, **When** the suggestions open, **Then** it is under "Recently added", newest first.
+6. **Given** a task that fits more than one section, **When** the suggestions open, **Then** it is shown once, in the first section it fits.
+7. **Given** a task already in today's My Day, completed, or deleted, **When** the suggestions open, **Then** it is not shown.
+8. **Given** a suggested task, **When** the user taps the plus next to it, **Then** it is added to My Day, leaves the sheet, and the screen reader says it was added (MD-01). The sheet stays open, so more can be added.
+9. **Given** the sheet, **When** the user taps the circle of a suggested task, **Then** the task is completed in its list and leaves the sheet, as in the list.
+10. **Given** there is nothing to suggest, **When** the suggestions open, **Then** the sheet says there are no suggestions right now.
+11. **Given** the sheet is open, **When** the user taps the close icon, presses the device's back button or Escape, **Then** the sheet closes and the focus returns to the "Suggestions" button.
+12. **Given** the device is offline, **When** the user opens the suggestions and adds tasks, **Then** it works as online (MD-09).
+
+---
+
 ### Edge Cases
 
 - **The task is deleted**, by the user or another member: it disappears from My Day at once, and is not listed anywhere as a My Day task.
@@ -177,6 +206,10 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 - **Smart lists are never personal to one member**: a star or due date set by another member of a shared list shows in every member's Important and Planned. Only My Day is personal.
 - **Many important or planned tasks**: the pages scroll; there is no limit.
 - **Completed tasks in the smart lists**: not shown. A task completed by mistake is brought back from its list's "Completed" section (TA-03).
+- **Suggestions from shared lists**: a task added by another member in the last 7 days is suggested under "Recently added", as the user's own are. The suggestions are worked out on the device, and nobody else sees them.
+- **Many suggestions**: "Recently added" shows at most the 20 newest; the other sections show all their tasks, and the sheet scrolls.
+- **Yesterday on a device that was offline yesterday**: "From yesterday" shows the entries the device knows of. Entries made yesterday on another device arrive with the next sync.
+- **The suggestions are open at midnight**: they are worked out again for the new day within a minute, as My Day is.
 - **Devices on the old and new version at once**: a device without My Day keeps working with lists and tasks. It does not show My Day, and nothing it does removes tasks from My Day.
 
 ## Requirements *(mandatory)*
@@ -194,11 +227,11 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 **The home page and the My Day page**
 
 - **FR-006**: The home page MUST show a My Day line at the top, above the lists, in the same one-line style as a list: a sun icon, "My Day", and the number of incomplete tasks in today's My Day, right-aligned. When there are none, no number MUST be shown (MD-02, UX-19).
-- **FR-007**: Tapping the My Day line MUST open the My Day page. Its header MUST show the back arrow (UX-17), the title "My Day", and today's date written out in the user's language, such as "Monday 14 December".
-- **FR-008**: The My Day page MUST show the incomplete tasks in today's My Day, the most recently added first, as cards in the same style as a list's tasks (feature 3b): a circle to complete, the title, a star, and below the title the name of the task's list with the list's color (MD-03). The task's due date MUST show as in the list.
+- **FR-007**: Tapping the My Day line MUST open the My Day page. Its header MUST show the back arrow in the bar at the top (UX-17), then, below the bar, the title "My Day" as a large heading, and below it today's date written out in the user's language, such as "Monday 14 December" or "mandag 14. desember".
+- **FR-008**: The My Day page MUST show the incomplete tasks in today's My Day, the most recently added first, as cards in the same style as a list's tasks (feature 3b): a circle to complete, the title, a star, and below the title the name of the task's list in secondary text, as Microsoft To Do shows it (MD-03). The task's due date MUST show as in the list.
 - **FR-009**: The My Day page MUST show the completed tasks in today's My Day in a "Completed" section at the bottom, collapsed by default, newest completed first, as in a list (TA-03, UX-09).
 - **FR-010**: Tapping a task on the My Day page MUST open its task page. Going back MUST return to My Day.
-- **FR-011**: An empty My Day MUST show a short text saying how to add tasks, such as "Add tasks from your lists to plan your day".
+- **FR-011**: An empty My Day MUST show a short text saying how to add tasks, such as "Add tasks from your lists, or tap Suggestions, to plan your day".
 - **FR-012**: The My Day page MUST use one fixed color for its title and controls, as a list uses its own color (UX-03). The color MUST meet the contrast of NF-16 in light and dark mode.
 
 **Same task in both places**
@@ -230,7 +263,7 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 
 **Accessibility, language and logging**
 
-- **FR-028**: The My Day, Important and Planned pages, their lines on the home page, the mark and the controls MUST meet WCAG 2.1 AA (NF-15, NF-16), work in light and dark mode (NF-17), and be usable with VoiceOver, TalkBack and a keyboard. Each icon control MUST have a name and a touch target of at least 44 by 44 pixels (UX-14).
+- **FR-028**: The My Day, Important and Planned pages, the suggestions sheet, their lines on the home page, the mark and the controls MUST meet WCAG 2.1 AA (NF-15, NF-16), work in light and dark mode (NF-17), and be usable with VoiceOver, TalkBack and a keyboard. Each icon control MUST have a name and a touch target of at least 44 by 44 pixels (UX-14).
 - **FR-029**: Every text the user sees in this feature, including the date, the empty text and the names read by the screen reader, MUST exist in Norwegian (Bokmål) and English (NF-18).
 - **FR-030**: Logs, traces and metrics MUST NOT contain task titles, list names, or which tasks a user has in My Day (ADR-014, OB-02).
 
@@ -239,21 +272,38 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 - **FR-031**: The home page MUST show, below My Day and above the lists, an Important line (a star icon) and a Planned line (a calendar icon), in the same one-line style as a list, each with the number of incomplete tasks it holds, right-aligned, and no number when there are none (UX-10, UX-19).
 - **FR-032**: The Important page MUST show every incomplete task marked important in every list the user is a member of (UX-10, TA-08).
 - **FR-033**: The Planned page MUST show every incomplete task with a due date in every list the user is a member of, in the groups "Earlier", "Today", "Tomorrow", "This week" and "Later", by the device's local date. Groups with no tasks MUST NOT be shown. Within a group, tasks MUST be ordered by due date, then by title. Overdue dates MUST be marked by text as well as color (UX-10, NF-16).
-- **FR-034**: On both pages, tasks MUST be shown as cards in the same style as on the My Day page, with the name of each task's list in the list's color (FR-008). Tapping a task MUST open its task page, and going back MUST return to the smart list.
+- **FR-034**: On both pages, tasks MUST be shown as cards in the same style as on the My Day page, with the name of each task's list below the title (FR-008). Tapping a task MUST open its task page, and going back MUST return to the smart list.
 - **FR-035**: A task MUST leave a smart list as soon as it no longer belongs there: when it is completed, loses its star (Important), or loses its due date (Planned). A task MUST move to a new group when its due date changes, and when local midnight passes.
 - **FR-036**: The smart lists MUST be views of the tasks themselves: completing, starring, editing or deleting a task there MUST give the same result as in its list, for every member (TA-08, CO-01). The smart lists MUST hold no data of their own.
 - **FR-037**: The smart lists MUST work offline from the device's copy, and MUST show changes from other members and the user's other devices within 2 seconds while online (MD-09 by analogy, CO-01).
 - **FR-038**: An empty smart list MUST show a short text saying what shows there.
-- **FR-039**: Each smart list MUST use one fixed color for its title and controls, as a list does (UX-03), meeting the contrast of NF-16 in light and dark mode.
-- **FR-040**: The My Day, Important and Planned pages MUST NOT have an input field for new tasks. Tasks are added in their lists (TA-01). The empty texts (FR-011, FR-038) MUST say how tasks get there.
+- **FR-039**: Each smart list MUST use one fixed color for its title and controls, as a list does (UX-03), meeting the contrast of NF-16 in light and dark mode. Like My Day, its title MUST be a large heading below the bar with the back arrow (FR-007).
+- **FR-040**: The My Day, Important and Planned pages MUST NOT have an input field for new tasks. Tasks are added in their lists (TA-01), and reach My Day from the lists or from the suggestions (FR-042). The empty texts (FR-011, FR-038) MUST say how tasks get there.
 
 **Unchanged**
 
 - **FR-041**: Every function from features 2, 3, 3b and 4 MUST keep working as before. Sorting lists (UX-05) is unchanged; the smart lists have no sort choice.
 
+**Suggestions (added 2026-12-14)**
+
+- **FR-042**: The My Day page MUST have a "Suggestions" button with a light bulb icon at the bottom, which opens a sheet of suggested tasks (MD-07).
+- **FR-043**: The sheet MUST show the user's incomplete tasks that are not deleted and not in today's My Day, in these sections, in this order, each shown only when it has tasks:
+  1. **"From yesterday"**: tasks in yesterday's My Day, by the device's local date, most recently added first;
+  2. **"Due today or earlier"**: tasks with a due date of today or earlier, by due date, then by title (MD-07);
+  3. **"Recently added"**: tasks created in the last 7 days, newest first, at most 20.
+
+  A task MUST be shown once, in the first section it fits.
+- **FR-044**: Each suggested task MUST show the circle to complete it, its title, the name of its list in secondary text, its due date when it has one, and a plus button whose screen reader name says "Add «title» to My Day".
+- **FR-045**: Tapping the plus MUST add the task to My Day as FR-001 does, remove it from the sheet, and announce it. The sheet MUST stay open. Completing a task in the sheet MUST complete it in its list and remove it from the sheet.
+- **FR-046**: When there is nothing to suggest, the sheet MUST say so.
+- **FR-047**: The sheet MUST be a dialog that closes with a close icon, the device's back button or Escape, and returns the focus to the "Suggestions" button. While it is open, the focus MUST stay inside it. It MUST meet FR-028 and FR-029 like the pages.
+- **FR-048**: The suggestions MUST be worked out on the device from its copy, so they work offline (MD-09), and MUST NOT be stored or sent anywhere. They follow the device's local date (FR-018), and are worked out again when the date changes (FR-016).
+- **FR-049**: Tasks assigned to the user (part of MD-07) MUST NOT be suggested until assigning tasks exists (CO-04, version 1.1).
+
 ### Key Entities
 
 - **My Day entry**: one task in one user's My Day for one day. Belongs to the user, points to a task, and holds the local date it was added for, and when it was added, which gives the order on the My Day page. Personal (MD-06). Removing a task from My Day marks the entry as removed, so the user's other devices learn of it (ADR-011). Matches MyDayItem in section 10 of the requirements; its `sort_order` is not used until MD-08.
+- **Suggestion**: not stored. A task the device offers for today's My Day, worked out from yesterday's My Day entries, due dates and when tasks were created (FR-043).
 - **Task**: from feature 3. Unchanged. A task can be in the My Day of several users at once, each without the others knowing. Its star (important) and due date decide whether it shows in Important and Planned.
 - **Smart list**: Important or Planned. Not stored: a view of the tasks in the user's lists, worked out on the device from the star and the due date.
 - **List and Membership**: from features 3 and 4. Decide which tasks a user may add to My Day, and whose My Day a task leaves when a member leaves.
@@ -274,13 +324,15 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 - **SC-010**: 100% of the texts the user sees in this feature exist in both Norwegian (Bokmål) and English.
 - **SC-011**: 100% of incomplete important tasks, and 100% of incomplete tasks with a due date, in the user's lists show in Important and Planned respectively, in the right group, also offline; and no others.
 - **SC-012**: From the home page, Important and Planned each open with one tap, in under 1 second on a mid-range phone, also with 1,000 open tasks across the user's lists.
+- **SC-013**: From an empty My Day, the user can add five suggested tasks without leaving the My Day page, in under 30 seconds.
+- **SC-014**: 100% of suggested tasks fit FR-043, also offline, and 0 tasks already in today's My Day, completed or deleted are suggested.
 
 ## Assumptions
 
 - **The swipe**: a swipe to the right on a task's row adds the task to My Day, or removes it when it is in My Day. A swipe to the left is left free for later. The direction is a guess; the plan may change it after trying it on a phone, as long as one swipe does one thing.
 - **My Day is a line on the home page that opens its own page**, as in Microsoft To Do and section 7.1 of the requirements ("Then My Day, and the user's lists"). The tasks are not shown on the home page itself.
 - **Completed tasks stay in My Day until midnight**, in their own section, as in Microsoft To Do, so the user sees what they have done today.
-- **Order**: newest first, matching new tasks at the top of a list (TA-01, feature 3b). Reordering My Day (MD-08) and suggestions (MD-07) are Should requirements and come later. The data model's `sort_order` is kept for MD-08.
+- **Order**: newest first, matching new tasks at the top of a list (TA-01, feature 3b). Reordering My Day (MD-08) is a Should requirement and comes later. The data model's `sort_order` is kept for MD-08.
 - **No sort choice, no "share as text", no rename and no delete for My Day**: it is not a list. The task page's "Delete" still deletes the task from its list, as it always does; the My Day page offers "Remove from My Day" in the task's menu so this is not confused.
 - **The date of an entry** is the device's local date when the task was added. The entry is shown only on that date. This is how section 10 of the requirements clears My Day without a job on the server. Each device uses its own local date (FR-018); a user travelling between time zones may see their devices disagree about My Day for a few hours, which is accepted to keep a time zone setting out of the app.
 - **Old entries** on the server are kept with the date they were added, as ADR-011 keeps deleted rows. Whether old entries are deleted after some time, to keep data to a minimum, is decided in the plan; they are never shown again either way, and are deleted with the account.
@@ -290,6 +342,9 @@ Kari opens Planned from the home page. Under "Earlier" she sees "Pay the electri
 - **Planned's groups** follow To Do: "Earlier", "Today", "Tomorrow", "This week" (the 7 days from today) and "Later". Weeks are not tied to Monday or Sunday, so no week-start setting is needed.
 - **Completed tasks** are not shown in Important and Planned, unlike My Day, which keeps today's completed tasks. A smart list is about what is left to do, and its completed tasks could be many and older than the 30 days kept on the device.
 - **The smart lists are not personal**: they show the star and the due date, which belong to the task and are shared by all members (TA-08). This needs no change to the data model.
+- **Suggestions follow To Do, simplified.** To Do's sheet also has sections for upcoming tasks and tasks assigned to the user. Muni starts with the three in FR-043, which need no new data: due dates, yesterday's My Day entries and the time a task was created are already on the device. "Recently added" covers 7 days and at most 20 tasks, so the sheet stays short in a big shopping list.
+- **The list name in grey**: To Do shows the list's name under a task in grey secondary text. Muni does the same, which also keeps the text's contrast the same for every list color.
+- **No photo background, no plus button, no page menu**: To Do's My Day has a photo background, a plus button for new tasks and a menu with sorting and themes. They are not in this feature, and are recorded for a later version as Could requirements: MD-10 (a new task on the My Day page, in a list the user picks), MD-11 (a menu with a sort choice) and UX-20 (a photo background).
 - **No input field on My Day, Important or Planned** (FR-040). In To Do, a task typed there goes into the default "Tasks" list. Muni has none, and a list picker next to the field would add a control that no Must requirement asks for.
 - **"Assigned to me"** (CO-05) and a default "Tasks" list, as in To Do, are not part of this feature. Assigning tasks does not exist yet, and Muni has no default list.
 - **The app icon badge** with My Day's count (PWA-08) and the "My Day" shortcut on the app icon (UX-13) are Could requirements and not part of this feature.

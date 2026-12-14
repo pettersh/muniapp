@@ -106,9 +106,11 @@ My Day is a personal daily list where the user gathers tasks from all lists for 
 | MD-04 | A task completed in My Day is also completed in its original list, and vice versa. | Must |
 | MD-05 | My Day is cleared automatically at midnight (local time). Incomplete tasks stay in their list. | Must |
 | MD-06 | My Day is personal. Other members of a shared list cannot see what the user has put in their My Day. | Must |
-| MD-07 | My Day suggests tasks due today or earlier, and tasks assigned to the user. | Should |
+| MD-07 | My Day suggests tasks due today or earlier, tasks from yesterday's My Day that were not completed, tasks added in the last 7 days, and tasks assigned to the user. Moved to the MVP without tasks assigned to the user, which come with assignment (changed 2026-12-14). | Must |
 | MD-08 | The user can reorder the tasks in My Day. | Should |
 | MD-09 | My Day works offline in the same way as the lists. | Must |
+| MD-10 | The user can add a new task directly on the My Day page, as in Microsoft To Do. Muni has no default list, so the user picks the list the task goes into, and the app remembers the last one chosen (added 2026-12-14). | Could |
+| MD-11 | My Day has a menu, as a list has, with a sort choice: manually (MD-08), alphabetically, by due date, or with important tasks first (UX-05) (added 2026-12-14). | Could |
 
 ## 5. Functional requirements – sharing and collaboration
 
@@ -227,8 +229,9 @@ The user experience is inspired by Microsoft To Do, but simpler. It is designed 
 | UX-17 | Going back is a left-pointing arrow icon at the top left of the screen, without text. | Must |
 | UX-18 | Text sizes on phones are compact, close to Microsoft To Do, and still follow the system text size (NF-15). | Must |
 | UX-19 | Each list on the home page takes one line: icon, name, sharing icon, and the number of incomplete tasks right-aligned on the same line. No number is shown when there are none. | Must |
+| UX-20 | My Day can have a photo background, as in Microsoft To Do, chosen in My Day's menu (MD-11). The photos ship with the app under an open license, and the text on them meets NF-16 (added 2026-12-14). | Could |
 
-Deliberately left out: multiple accounts in the same app, image backgrounds and themes beyond color, printing, sound effects, list groups (folders), connected apps and links to social media.
+Deliberately left out: multiple accounts in the same app, image backgrounds and themes beyond color (except a photo background for My Day, UX-20), printing, sound effects, list groups (folders), connected apps and links to social media.
 
 ## 8. Non-functional requirements
 
@@ -389,7 +392,7 @@ The data model has nine entities. The core is User, List and Task, and Membershi
 | Membership | list\_id, user\_id, role (owner, editor), sort\_order, task\_sort, notify\_changes, added\_at | Links users to lists. Exactly one row per list has the role owner. sort\_order is the user's own order on the home page (L-05), task\_sort is the user's sort choice for the list (UX-05), and notify\_changes controls NO-04. |
 | Invitation | id, list\_id, token\_hash, created\_by, email (optional), expires\_at, revoked\_at | Invitation links (SH-01 to SH-03). Only a hash of the token is stored. |
 | Task | id, list\_id, title, note, due\_date, important, completed\_at, completed\_by, created\_by, assigned\_to, sort\_order, created\_at, updated\_at, deleted\_at | completed\_at is empty when the task is not completed. sort\_order is a text key that makes it possible to move one task without changing the others. |
-| MyDayItem | user\_id, task\_id, date, sort\_order | Personal (MD-06). Only items with today's date are shown, so My Day is "cleared" at midnight without a job on the server (MD-05). |
+| MyDayItem | user\_id, task\_id, date, added\_at, updated\_at, deleted\_at | Personal (MD-06). One row per user and task, reused when the task is added again. Only items with today's date on the device are shown, so My Day is "cleared" at midnight without a job on the server (MD-05). sort\_order comes with MD-08 (changed 2026-12-14, [feature 5 research R1](../specs/006-my-day/research.md#r1-a-my-day-entry-one-row-per-user-and-task-reused-across-days)). |
 | Reminder | id, task\_id, user\_id, remind\_at, sent\_at | Personal. The server finds reminders that are due and sends web push (NO-01). |
 | PushSubscription | id, user\_id, endpoint, keys (p256dh, auth), created\_at | One row per device that has accepted push (PWA-06). |
 
@@ -405,7 +408,7 @@ User, List and Task are the core. My Day items, reminders and push subscriptions
 
 The first version (MVP) contains all Must requirements. Should and Could requirements come in later versions, guided by feedback from users.
 
-1. **Version 1.0 (MVP):** Lists, tasks with due dates, My Day, the smart lists Important and Planned, sharing by link, real-time sync, offline use, reminders and sign-in.
+1. **Version 1.0 (MVP):** Lists, tasks with due dates, My Day with suggestions, the smart lists Important and Planned, sharing by link, real-time sync, offline use, reminders and sign-in.
 2. **Version 1.1:** Notes, stars, task assignment, "Assigned to me", invitation by email, trash, search and notification settings per list.
 3. **Version 2.0:** Viewer role, Sign in with Apple, activity log, templates, QR invitations and voice.
 

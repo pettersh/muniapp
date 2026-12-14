@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../../src/db/schema.js";
 import {
   createTestApp,
+  graph,
   oidFor,
   personalAccountTenant,
   useFakeMicrosoft,
@@ -78,7 +79,7 @@ describe("sign in with a Microsoft account (US1)", () => {
     expect(result.location).toMatch(/^\/sign-in\?error=access_denied/);
   });
 
-  it("stores no picture, no Microsoft tokens, no IP address or user agent (AC-01, R7, NF-13)", async () => {
+  it("stores no picture without one at Microsoft, no tokens, no IP address or user agent (AC-01, R7, NF-13)", async () => {
     const t = createTestApp(fake());
     await t.browser().signIn(kari);
     const user = t.db.select().from(schema.user).get()!;
@@ -313,5 +314,101 @@ describe("without sign-in configured (research R11)", () => {
       signIn: "not_configured",
     });
     expect((await browser.request("/api/me")).status).toBe(401);
+  });
+});
+
+/** Image bytes as Microsoft Graph sends them. */
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600, 7)]);
+const png = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.alloc(300, 3),
+]);
+const photo = (bytes: Buffer) => () =>
+  new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "image/jpeg" } });
+
+describe("the user's picture at sign-in (feature 3b US5, ADR-025)", () => {
+  async function signInAndGetMe(t = createTestApp(fake())) {
+    const browser = t.browser();
+    await browser.signIn(kari);
+    const me = (await (await browser.request("/api/me")).json()) as { picture: string | null };
+    return { t, me, image: t.db.select().from(schema.user).get()!.image };
+  }
+
+  it("asks Microsoft for User.Read and nothing more (FR-018, contracts/me-api.md)", async () => {
+    const { microsoftUrl } = await createTestApp(fake()).browser().startSignIn();
+    expect(microsoftUrl.searchParams.get("scope")?.split(" ").sort()).toEqual([
+      "User.Read",
+      "email",
+      "openid",
+      "profile",
+    ]);
+  });
+
+  it("fetches the 96 px picture once per sign-in", async () => {
+    let asked = "";
+    graph.answer = (url) => {
+      asked = url;
+      return photo(jpeg)();
+    };
+    await signInAndGetMe();
+    expect(decodeURIComponent(asked)).toBe(
+      "https://graph.microsoft.com/v1.0/me/photos/96x96/$value",
+    );
+    expect(graph.requests).toBe(1);
+  });
+
+  it("keeps a JPEG as a data URL, and returns it from GET /api/me", async () => {
+    graph.answer = photo(jpeg);
+    const { me, image } = await signInAndGetMe();
+    const expected = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+    expect(image).toBe(expected);
+    expect(me.picture).toBe(expected);
+  });
+
+  it("labels a PNG by its bytes, not by what Better Auth says", async () => {
+    graph.answer = photo(png);
+    const { image } = await signInAndGetMe();
+    expect(image).toBe(`data:image/png;base64,${png.toString("base64")}`);
+  });
+
+  it("keeps null when Microsoft has no picture (404)", async () => {
+    graph.answer = () => new Response(null, { status: 404 });
+    const { me, image } = await signInAndGetMe();
+    expect(image).toBeNull();
+    expect(me.picture).toBeNull();
+  });
+
+  it("still signs in, without a picture, when Graph cannot be reached (FR-019)", async () => {
+    graph.answer = () => {
+      throw new TypeError("fetch failed");
+    };
+    const { t, me, image } = await signInAndGetMe();
+    expect(rows(t)).toMatchObject({ users: 1, sessions: 1 });
+    expect(image).toBeNull();
+    expect(me.picture).toBeNull();
+  });
+
+  it.each([
+    ["over 64 KB", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(50_000, 1)])],
+    ["of another type", Buffer.from("GIF89a and more bytes of a gif")],
+  ])("keeps null for a picture %s", async (_label, bytes) => {
+    graph.answer = photo(bytes);
+    const { image } = await signInAndGetMe();
+    expect(image).toBeNull();
+  });
+
+  it("follows Microsoft at the next sign-in: a removed picture is cleared (FR-019)", async () => {
+    graph.answer = photo(jpeg);
+    const t = createTestApp(fake());
+    await t.browser().signIn(kari);
+    expect(t.db.select().from(schema.user).get()!.image).toMatch(/^data:image\/jpeg/);
+
+    graph.answer = photo(png);
+    await t.browser().signIn(kari);
+    expect(t.db.select().from(schema.user).get()!.image).toMatch(/^data:image\/png/);
+
+    graph.answer = () => new Response(null, { status: 404 });
+    await t.browser().signIn(kari);
+    expect(t.db.select().from(schema.user).get()!.image).toBeNull();
   });
 });

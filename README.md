@@ -4,7 +4,7 @@ Muni is a simple app for shared lists, built as a progressive web app (PWA) for 
 
 The name comes from Munin ("memory"), one of Odin's two ravens.
 
-> Status: Lists and tasks (feature 3) are built on top of sign-in and access (feature 2): lists with colors, tasks with due dates and stars, completing, sorting, moving, deleting with undo, and sharing a list as text. Everything works offline: changes are kept on the device and synced when there is a connection ([how sync works](specs/003-lists-and-tasks-offline/contracts/sync-api.md)). Checks on real phones are still pending. Sharing lists with other people comes next.
+> Status: Lists and tasks (feature 3) are built on top of sign-in and access (feature 2): lists with colors, tasks with due dates and stars, completing, sorting, moving, deleting, and sharing a list as text. Feature 3b gives the screens the look of Microsoft To Do: a profile header with the user's picture, one line per list, icons, and new tasks at the top. Everything works offline: changes are kept on the device and synced when there is a connection ([how sync works](specs/003-lists-and-tasks-offline/contracts/sync-api.md)). Checks on real phones are still pending. Sharing lists with other people comes next.
 
 ## Main features
 

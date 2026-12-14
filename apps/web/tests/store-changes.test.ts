@@ -1,4 +1,4 @@
-import { listColors } from "@muni/shared";
+import { listColors, sortKey } from "@muni/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
   createList,
@@ -7,7 +7,6 @@ import {
   deleteTask,
   NotSavedError,
   renameList,
-  restoreTask,
   setCompleted,
   setTaskSort,
   updateSettings,
@@ -46,26 +45,56 @@ describe("changes on the device (contracts/local-store.md rule 1)", () => {
     expect(await db.outbox.count()).toBe(0);
   });
 
-  it("keeps the order of tasks added at the same time, each after the one before (SC-002)", async () => {
+  const byKey = <T extends { sortKey: string }>(rows: T[]) =>
+    [...rows].sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1));
+
+  it("keeps the order of tasks added at the same time, each before the one before (SC-002)", async () => {
     await ownedBy();
     const listId = await createList("L");
     await Promise.all(["A", "B", "C", "D", "E"].map((title) => createTask(listId, title)));
     const tasks = await db.tasks.toArray();
     expect(new Set(tasks.map((task) => task.sortKey)).size).toBe(5);
-    tasks.sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1));
-    expect(tasks.map((task) => task.title)).toEqual(["A", "B", "C", "D", "E"]);
+    expect(byKey(tasks).map((task) => task.title)).toEqual(["E", "D", "C", "B", "A"]);
   });
 
-  it("adds tasks at the bottom, with keys in order (research R7)", async () => {
+  it("adds each task before the first, and changes no other task (feature 3b FR-014, R4)", async () => {
     await ownedBy();
     const listId = await createList("L");
-    const ids = [];
-    for (const title of ["Milk", "Bread", "Eggs"]) ids.push(await createTask(listId, title));
-    const tasks = await db.tasks.where("listId").equals(listId).toArray();
-    const ordered = [...tasks].sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1));
-    expect(ordered.map((t) => t.title)).toEqual(["Milk", "Bread", "Eggs"]);
-    expect(tasks.every((t) => t.createdBy === kari.id)).toBe(true);
+    for (const title of ["Milk", "Bread", "Eggs"]) await createTask(listId, title);
+    const before = await db.tasks.where("listId").equals(listId).toArray();
+    const smallest = byKey(before)[0]!.sortKey;
+
+    const newest = await createTask(listId, "Butter");
+    const after = await db.tasks.where("listId").equals(listId).toArray();
+    expect(byKey(after).map((t) => t.title)).toEqual(["Butter", "Eggs", "Bread", "Milk"]);
+    expect((await db.tasks.get(newest))!.sortKey < smallest).toBe(true);
+    // The older tasks keep their keys.
+    for (const task of before) expect((await db.tasks.get(task.id))!.sortKey).toBe(task.sortKey);
+    expect(after.every((t) => t.createdBy === kari.id)).toBe(true);
   });
+
+  it("goes before the first task also when it was moved there, or completed", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    const milk = await createTask(listId, "Milk");
+    await updateTask(milk, { sortKey: "Zz" });
+    const done = await createTask(listId, "Done");
+    await setCompleted(done, true);
+    const bread = await createTask(listId, "Bread");
+    const keys = (await db.tasks.where("listId").equals(listId).toArray()).map((t) => t.sortKey);
+    expect((await db.tasks.get(bread))!.sortKey).toBe([...keys].sort()[0]);
+  });
+
+  it("keeps every key valid after 200 tasks in a row (feature 3b R4)", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    for (let i = 0; i < 200; i++) await createTask(listId, `Task ${i}`);
+    const tasks = byKey(await db.tasks.where("listId").equals(listId).toArray());
+    for (const task of tasks)
+      expect(sortKey.safeParse(task.sortKey).success, task.sortKey).toBe(true);
+    expect(tasks[0]!.title).toBe("Task 199");
+    expect(tasks.at(-1)!.title).toBe("Task 0");
+  }, 30_000);
 
   it("turns line breaks into spaces, and sets a due date", async () => {
     await ownedBy();
@@ -129,39 +158,6 @@ describe("changes on the device (contracts/local-store.md rule 1)", () => {
     await createList("L");
     unsubscribe();
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("undo (rule 3, TA-04)", () => {
-  it("removes a delete that has not been sent, and the task is back as it was", async () => {
-    await ownedBy();
-    const listId = await createList("L");
-    const taskId = await createTask(listId, "Milk");
-    const before = await db.tasks.get(taskId);
-    await deleteTask(taskId);
-    expect((await db.tasks.get(taskId))?.deletedAt).not.toBeNull();
-    await restoreTask(taskId);
-    expect((await outbox()).map((c) => c.type)).toEqual(["list.create", "task.create"]);
-    expect(await db.tasks.get(taskId)).toMatchObject({
-      deletedAt: null,
-      sortKey: before?.sortKey,
-    });
-  });
-
-  it("queues task.restore when the delete was already sent", async () => {
-    await ownedBy();
-    const listId = await createList("L");
-    const taskId = await createTask(listId, "Milk");
-    await deleteTask(taskId);
-    await db.outbox.toCollection().modify({ sentAt: Date.now() });
-    await restoreTask(taskId);
-    expect((await outbox()).map((c) => c.type)).toEqual([
-      "list.create",
-      "task.create",
-      "task.delete",
-      "task.restore",
-    ]);
-    expect((await db.tasks.get(taskId))?.deletedAt).toBeNull();
   });
 });
 

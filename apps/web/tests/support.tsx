@@ -1,5 +1,6 @@
-import type { MeResponse } from "@muni/shared";
-import { cleanup, render } from "@testing-library/react";
+import { translations, type MeResponse } from "@muni/shared";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -50,6 +51,7 @@ export const kari: MeResponse = {
   language: null,
   isAdmin: false,
   confirmDelete: true,
+  picture: null,
 };
 
 export const json =
@@ -78,6 +80,17 @@ export async function renderApp(path: string, languages: string[] = ["en"]) {
       </MemoryRouter>
     </I18nextProvider>,
   );
+}
+
+/**
+ * From a list page to settings, as a user does: the back arrow home, then the profile menu
+ * (feature 3b FR-003).
+ */
+export async function goToSettings() {
+  const en = translations.en;
+  await userEvent.click(screen.getByRole("link", { name: en["common.back"] }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Account menu, / }));
+  await userEvent.click(await screen.findByRole("link", { name: en["menu.settings"] }));
 }
 
 export async function expectNoAxeViolations() {

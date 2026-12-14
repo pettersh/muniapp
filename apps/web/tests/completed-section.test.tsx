@@ -183,9 +183,7 @@ describe("the completed section (US2)", () => {
     listsApi();
     await seed([{ name: "Groceries", tasks: [{ title: "Milk" }, ...completed(5)] }]);
     await renderApp("/");
-    expect((await screen.findByRole("link", { name: /Groceries/ })).textContent).toContain(
-      "1 incomplete task",
-    );
+    expect(await screen.findByRole("link", { name: "Groceries, 1 open task" })).toBeTruthy();
   });
 
   it("has no axe violations when open", async () => {

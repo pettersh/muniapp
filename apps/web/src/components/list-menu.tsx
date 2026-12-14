@@ -28,11 +28,12 @@ import { save } from "../lists/save";
 import { shareList } from "../lists/share-text";
 import { deleteList, renameList, setTaskSort } from "../store/changes";
 import { storeMessages } from "../store/events";
-import { MoreIcon } from "./icons";
+import { Icon } from "./icon";
 
 /**
- * The list's menu (US6): the sort order (UX-05), rename (L-02), share as text (UX-06), and, for the
- * owner, delete, which always asks first (FR-003).
+ * The list's menu (US6), opened from a "more" icon (feature 3b FR-009): the sort order (UX-05),
+ * rename (L-02), share as text (UX-06), and, for the owner, delete, which always asks first
+ * (FR-003). Items keep their text next to their icons, as in Microsoft To Do.
  */
 export function ListMenu({
   list,
@@ -85,8 +86,8 @@ export function ListMenu({
   return (
     <>
       <MenuTrigger>
-        <Button className="icon-button icon-button-list" aria-label={t("list.menu")}>
-          <MoreIcon />
+        <Button className="icon-button" aria-label={t("icons.listMenu")}>
+          <Icon name="moreHorizontal" />
         </Button>
         <Popover className="popover" placement="bottom end">
           <Menu
@@ -109,7 +110,10 @@ export function ListMenu({
                 if (key && key !== taskSort) void save(setTaskSort(list.id, key as TaskSort));
               }}
             >
-              <Header className="menu-header">{t("list.sort")}</Header>
+              <Header className="menu-header">
+                <Icon name="arrowSort" />
+                {t("list.sort")}
+              </Header>
               {taskSorts.map((sort) => (
                 <MenuItem key={sort} id={sort} className="menu-item menu-item-check">
                   {t(`list.sort.${sort}`)}
@@ -118,14 +122,21 @@ export function ListMenu({
             </MenuSection>
             <Separator className="menu-separator" />
             <MenuSection>
-              <MenuItem id="rename" className="menu-item">
+              <MenuItem id="rename" className="menu-item" textValue={t("list.rename")}>
+                <Icon name="rename" />
                 {t("list.rename")}
               </MenuItem>
-              <MenuItem id="share" className="menu-item">
+              <MenuItem id="share" className="menu-item" textValue={t("list.share")}>
+                <Icon name="share" />
                 {t("list.share")}
               </MenuItem>
               {isOwner ? (
-                <MenuItem id="delete" className="menu-item menu-item-danger">
+                <MenuItem
+                  id="delete"
+                  className="menu-item menu-item-danger"
+                  textValue={t("list.delete")}
+                >
+                  <Icon name="delete" />
                   {t("list.delete")}
                 </MenuItem>
               ) : null}

@@ -1,36 +1,34 @@
 import { taskTitle, textProblem, type TaskRow } from "@muni/shared";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Form, Input, Label, Link, Switch, TextField } from "react-aria-components";
+import { useEffect, useRef, useState } from "react";
+import { Button, Form, Input, Label, TextField, ToggleButton } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { announce } from "../components/announcer";
+import { useDeleteTask } from "../components/delete-task";
 import { DuePicker } from "../components/due-picker";
-import { BackIcon, CalendarIcon } from "../components/icons";
+import { Icon } from "../components/icon";
 import { Page } from "../components/page";
-import { DueLabel } from "../components/task-item";
-import { useDeleteTask } from "../components/undo-toast";
+import { DueLabel, useDueText } from "../components/task-item";
 import { listColorStyle } from "../lists/color-style";
 import { save } from "../lists/save";
 import { updateTask } from "../store/changes";
 import { storeMessages } from "../store/events";
 import { useList, useTask } from "../store/queries";
 
-/** A task that is not on the device. */
-function TaskNotFound() {
+/** A task that is not on the device, with the arrow back to its list. */
+function TaskNotFound({ listId }: { listId: string | undefined }) {
   const { t } = useTranslation();
   return (
-    <Page title={t("taskPage.notFound.title")}>
+    <Page title={t("taskPage.notFound.title")} back={listId ? `/lists/${listId}` : "/"}>
       <p>{t("taskPage.notFound.body")}</p>
-      <Link href="/" className="link">
-        {t("common.backHome")}
-      </Link>
     </Page>
   );
 }
 
 /**
  * A task (US5): its title, due date, whether it is important, and delete (TA-04, TA-06, FR-011,
- * FR-015). Each change is saved at once, as every change is.
+ * FR-015). Each change is saved at once, as every change is; the title saves by itself (feature 3b
+ * FR-026).
  */
 export function TaskPage() {
   const { listId, taskId } = useParams();
@@ -54,49 +52,85 @@ export function TaskPage() {
 
   if (task === undefined) return null;
   if (task === null || task.listId !== listId) {
-    return deletingHere.current ? null : <TaskNotFound />;
+    return deletingHere.current ? null : <TaskNotFound listId={listId} />;
   }
-  return <TaskView task={task} onDeleting={() => (deletingHere.current = true)} />;
+  return (
+    <TaskView
+      task={task}
+      deleting={() => deletingHere.current}
+      onDeleting={() => (deletingHere.current = true)}
+    />
+  );
 }
 
-function TaskView({ task, onDeleting }: { task: TaskRow; onDeleting: () => void }) {
+/**
+ * The task's title, saved without a "Save" button (feature 3b FR-026, research R9): when the field
+ * loses focus, on Enter, and when the page closes, if it changed. An empty title is not saved; the
+ * field shows the stored title again, and the screen reader says why.
+ */
+function useTitleDraft(task: TaskRow, skip: () => boolean) {
   const { t } = useTranslation();
-  const list = useList(task.listId);
   // The title being edited; null when not editing, so a change from another device shows.
   const [draft, setDraft] = useState<string | null>(null);
-  const title = draft ?? task.title;
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const latest = useRef({ draft, task, skip, t });
+  latest.current = { draft, task, skip, t };
+  // The title being saved now. Going back blurs the field and then closes the page before the
+  // first save is stored; the second must not send the same title again.
+  const saving = useRef<string | null>(null);
+
+  const [commit] = useState(() => async () => {
+    const { draft, task, skip, t } = latest.current;
+    if (draft === null || skip()) return;
+    const parsed = taskTitle.safeParse(draft);
+    if (!parsed.success) {
+      if (textProblem(parsed.error) === "tooLong") {
+        setError(t("validation.taskTitle.tooLong"));
+        return;
+      }
+      setDraft(null);
+      setError(null);
+      announce(t("taskPage.titleEmpty"));
+      return;
+    }
+    setError(null);
+    if (parsed.data === task.title || parsed.data === saving.current) {
+      setDraft(null);
+      return;
+    }
+    saving.current = parsed.data;
+    const result = await save(updateTask(task.id, { title: parsed.data }));
+    saving.current = null;
+    if (result.saved) setDraft(null);
+  });
+
+  // Going back, with the arrow or the device's back button, saves too.
+  useEffect(() => () => void commit(), [commit]);
+
+  return { title: draft ?? task.title, setDraft, error, commit };
+}
+
+function TaskView({
+  task,
+  deleting,
+  onDeleting,
+}: {
+  task: TaskRow;
+  deleting: () => boolean;
+  onDeleting: () => void;
+}) {
+  const { t } = useTranslation();
+  const list = useList(task.listId);
+  const { title, setDraft, error, commit } = useTitleDraft(task, deleting);
+  const dueText = useDueText(task.dueDate);
   const navigate = useNavigate();
   const remove = useDeleteTask(() => {
     onDeleting();
     void navigate(`/lists/${task.listId}`);
   });
 
-  const saveTitle = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setStatus(null);
-    const parsed = taskTitle.safeParse(title);
-    if (!parsed.success) {
-      setError(
-        t(
-          textProblem(parsed.error) === "tooLong"
-            ? "validation.taskTitle.tooLong"
-            : "validation.taskTitle.empty",
-        ),
-      );
-      return;
-    }
-    setError(null);
-    if ((await save(updateTask(task.id, { title: parsed.data }))).saved) {
-      setDraft(null);
-      setStatus(t("taskPage.saved"));
-    }
-  };
-
   const setDueDate = async (dueDate: string | null) => {
-    setStatus(null);
-    if ((await save(updateTask(task.id, { dueDate }))).saved) setStatus(t("taskPage.saved"));
+    await save(updateTask(task.id, { dueDate }));
   };
 
   const setImportant = async (important: boolean) => {
@@ -113,80 +147,72 @@ function TaskView({ task, onDeleting }: { task: TaskRow; onDeleting: () => void 
     <Page
       title={task.title}
       heading={task.title}
+      hideHeading
       className="page-list"
       style={list ? listColorStyle(list.color) : undefined}
-      before={
-        <div className="page-bar">
-          <Link href={`/lists/${task.listId}`} className="link back-link">
-            <BackIcon />
-            {t("taskPage.backToList", { name: list?.name ?? "" })}
-          </Link>
-        </div>
+      back={`/lists/${task.listId}`}
+      actions={
+        <Button
+          className="icon-button"
+          aria-label={t("icons.deleteTask")}
+          onPress={() => remove.request(task)}
+        >
+          <Icon name="delete" />
+        </Button>
       }
     >
-      <p role="status" className="message">
-        {status}
-      </p>
-
-      <Form onSubmit={(event) => void saveTitle(event)} validationBehavior="aria" className="form">
+      <Form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void commit();
+        }}
+        validationBehavior="aria"
+        className="task-detail-title"
+      >
         <TextField
           value={title}
           onChange={setDraft}
+          onBlur={() => void commit()}
           isInvalid={error !== null}
           className="field"
           aria-describedby={error ? "title-error" : undefined}
         >
-          <Label>{t("taskPage.titleLabel")}</Label>
-          <Input className="input" />
+          <Label className="visually-hidden">{t("taskPage.titleLabel")}</Label>
+          <Input className="input input-title" enterKeyHint="done" />
         </TextField>
-        <p role="alert" id="title-error" className="message message-error">
-          {error}
-        </p>
-        <Button type="submit" className="button button-list">
-          {t("taskPage.saveTitle")}
-        </Button>
+        <ToggleButton
+          isSelected={task.important}
+          onChange={(value) => void setImportant(value)}
+          aria-label={t("taskPage.importantLabel")}
+          className="icon-button star"
+        >
+          <Icon name={task.important ? "starFilled" : "star"} />
+        </ToggleButton>
       </Form>
+      <p role="alert" id="title-error" className="message message-error">
+        {error}
+      </p>
 
-      <section className="card" aria-labelledby="due-heading">
-        <h2 id="due-heading">{t("taskPage.dueDate")}</h2>
+      <div className="task-detail-row">
+        <DuePicker
+          value={task.dueDate}
+          onChange={(date) => void setDueDate(date)}
+          label={task.dueDate ? `${t("icons.dueDate")}: ${dueText}` : t("icons.dueDate")}
+          buttonClassName="row-button"
+        >
+          <Icon name="calendarLtr" />
+          {task.dueDate ? <DueLabel date={task.dueDate} /> : t("dueShortcut.pick")}
+        </DuePicker>
         {task.dueDate ? (
-          <DueLabel date={task.dueDate} />
-        ) : (
-          <p className="muted">{t("dueShortcut.none")}</p>
-        )}
-        <div className="actions">
-          <DuePicker
-            value={task.dueDate}
-            onChange={(date) => void setDueDate(date)}
-            label={t("dueShortcut.pick")}
-            buttonClassName="button button-secondary button-list-outline"
+          <Button
+            className="icon-button"
+            aria-label={t("taskPage.removeDate")}
+            onPress={() => void setDueDate(null)}
           >
-            <CalendarIcon />
-            {t("dueShortcut.pick")}
-          </DuePicker>
-          {task.dueDate ? (
-            <Button
-              className="button button-secondary button-list-outline"
-              onPress={() => void setDueDate(null)}
-            >
-              {t("taskPage.removeDate")}
-            </Button>
-          ) : null}
-        </div>
-      </section>
-
-      <Switch
-        isSelected={task.important}
-        onChange={(value) => void setImportant(value)}
-        className="switch"
-      >
-        <span className="switch-track" aria-hidden="true" />
-        {t("taskPage.importantLabel")}
-      </Switch>
-
-      <Button className="button button-danger" onPress={() => remove.request(task)}>
-        {t("taskPage.delete")}
-      </Button>
+            <Icon name="dismiss" />
+          </Button>
+        ) : null}
+      </div>
       {remove.dialog}
     </Page>
   );

@@ -47,6 +47,16 @@ describe.each(Object.entries(modes))("%s mode", (_mode, colors) => {
     expect(contrast(colors.text!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Icons are drawn in these colors, on the background or on the hover and pressed surface
+  // (feature 3b FR-012, WCAG 1.4.11).
+  it.each(["text", "muted", "accent"])(
+    "%s icons have at least 3:1 on background and surface",
+    (name) => {
+      expect(contrast(colors[name]!, colors.background!)).toBeGreaterThanOrEqual(3);
+      expect(contrast(colors[name]!, colors.surface!)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it("has at least 3:1 for borders of fields and cards (WCAG 1.4.11)", () => {
     expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
   });

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { channel } from "../store/events";
 
 /**
- * A polite live region for things that happen without a page change: completing, deleting, undo,
+ * A polite live region for things that happen without a page change: completing, deleting,
  * moving tasks, and changes of sync status (FR-043). Sync status messages are held back to at most
  * one every 5 seconds, so a flaky connection does not keep talking.
  */

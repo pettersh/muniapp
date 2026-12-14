@@ -16,20 +16,26 @@ import { dueState, formatDueDate } from "../lists/dates";
 import { save } from "../lists/save";
 import { setCompleted, updateTask } from "../store/changes";
 import { announce } from "./announcer";
-import { CheckCircleIcon, MoreIcon, StarIcon } from "./icons";
-import { useDeleteTask } from "./undo-toast";
+import { Icon } from "./icon";
+import { useDeleteTask } from "./delete-task";
+
+/** A due date in words: "Due 3 Jan", "Due today" or "Overdue: 1 Jan"; empty without a date. */
+export function useDueText(date: string | null): string {
+  const { t, i18n } = useTranslation();
+  if (date === null) return "";
+  const formatted = formatDueDate(date, i18n.language);
+  const state = dueState(date);
+  return state === "overdue"
+    ? t("task.overdue", { date: formatted })
+    : state === "today"
+      ? t("task.dueToday")
+      : t("task.due", { date: formatted });
+}
 
 /** A task's due date in the language's format; overdue is said in text, not by color (FR-012). */
 export function DueLabel({ date }: { date: string }) {
-  const { t, i18n } = useTranslation();
-  const formatted = formatDueDate(date, i18n.language);
   const state = dueState(date);
-  const text =
-    state === "overdue"
-      ? t("task.overdue", { date: formatted })
-      : state === "today"
-        ? t("task.dueToday")
-        : t("task.due", { date: formatted });
+  const text = useDueText(date);
   return (
     <span className="due" data-state={state}>
       {state === "overdue" ? (
@@ -90,7 +96,7 @@ export function TaskItem({
   };
 
   return (
-    <div className="task" data-completed={completed || undefined}>
+    <div className="task" data-completed={completed || undefined} data-task-id={task.id}>
       {dragHandle}
       <Checkbox
         isSelected={completed}
@@ -98,7 +104,7 @@ export function TaskItem({
         aria-label={t("task.completedCheckbox", { title: task.title })}
         className="check"
       >
-        <CheckCircleIcon checked={completed} />
+        <Icon name={completed ? "checkmarkCircleFilled" : "circle"} size="1.5em" />
       </Checkbox>
       <div className="task-main">
         <Link href={href} className="task-title">
@@ -113,17 +119,17 @@ export function TaskItem({
           aria-label={t("task.important", { title: task.title })}
           className="icon-button star"
         >
-          <StarIcon filled={task.important} />
+          <Icon name={task.important ? "starFilled" : "star"} />
         </ToggleButton>
       ) : task.important ? (
         <span className="star-static" role="img" aria-label={t("task.importantMark")}>
-          <StarIcon filled />
+          <Icon name="starFilled" />
         </span>
       ) : null}
       {!fromServer ? (
         <MenuTrigger>
           <Button className="icon-button" aria-label={t("task.menu", { title: task.title })}>
-            <MoreIcon />
+            <Icon name="moreHorizontal" />
           </Button>
           <Popover className="popover" placement="bottom end">
             <Menu

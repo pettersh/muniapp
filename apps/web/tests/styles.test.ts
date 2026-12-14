@@ -41,19 +41,27 @@ describe("styles (T063)", () => {
     }
   });
 
-  it("cuts no text off: no nowrap or ellipsis outside the visually hidden helper", () => {
+  // Only names and email addresses may end with an ellipsis; their controls carry the whole text
+  // for screen readers (feature 3b FR-006, SC-006).
+  it("cuts no text off, apart from names and email addresses with an ellipsis", () => {
+    const ellipsis = ".profile-name, .profile-email, .list-row-name";
+    const oneLine = (selector: string) => selector.replace(/\s+/g, " ");
     for (const [selector, value] of declarations("white-space")) {
-      if (value === "nowrap") expect(selector).toBe(".visually-hidden");
+      if (value === "nowrap") expect([".visually-hidden", ellipsis]).toContain(oneLine(selector));
     }
-    expect(declarations("text-overflow")).toEqual([]);
+    for (const [selector, value] of declarations("text-overflow")) {
+      expect(value).toBe("ellipsis");
+      expect(oneLine(selector)).toBe(ellipsis);
+    }
   });
 
   it("tells completed tasks, overdue dates, list colors and offline by more than color", () => {
     expect(ruleFor(".task[data-completed] .task-title")).toMatch(/text-decoration:\s*line-through/);
     expect(ruleFor('.due[data-state="overdue"]')).toMatch(/font-weight:\s*600/);
     expect(ruleFor('.sync-banner[data-kind="offline"]::before')).toMatch(/content:/);
-    // Lists show their color as a mark next to the name, and as the thick left border.
-    expect(ruleFor(".list-mark")).toMatch(/border-radius/);
+    // Lists show their color on the list icon next to the name; in grayscale the names tell them
+    // apart.
+    expect(ruleFor(".list-row-icon")).toMatch(/color:\s*var\(--list-color\)/);
     expect(ruleFor(".menu-item-check[data-selected]::before")).toMatch(/content:\s*"✓"/);
   });
 
@@ -62,14 +70,26 @@ describe("styles (T063)", () => {
       ".check[data-focus-visible]",
       ".icon-button[data-focus-visible]",
       ".drag-handle:focus-visible",
-      ".plus-button[data-focus-visible]",
       ".disclosure[data-focus-visible]",
       ".switch[data-focus-visible]",
-      ".list-link[data-focus-visible]",
+      ".profile-header[data-focus-visible]",
+      ".list-row[data-focus-visible]",
+      ".new-list-row[data-focus-visible]",
+      ".menu-link[data-focus-visible]",
+      ".row-button[data-focus-visible]",
       ".task-title[data-focus-visible]",
       ".calendar-cell[data-focus-visible]",
     ]) {
       expect(ruleFor(selector), selector).toMatch(/outline:\s*3px solid/);
     }
+  });
+
+  it("gives icon controls a 44 × 44 px target, and hover and pressed states (FR-012)", () => {
+    const iconButton = ruleFor(".icon-button");
+    expect(iconButton).toMatch(/min-width:\s*2\.75rem/);
+    expect(iconButton).toMatch(/min-height:\s*2\.75rem/);
+    expect(iconButton).toMatch(/background:\s*transparent/);
+    expect(ruleFor(".icon-button[data-hovered]")).toMatch(/background:/);
+    expect(ruleFor(".icon-button[data-pressed]")).toMatch(/background:/);
   });
 });

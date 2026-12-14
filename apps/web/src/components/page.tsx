@@ -1,6 +1,8 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-aria-components";
 import { useLocation } from "react-router";
+import { Icon } from "./icon";
 
 let firstPageShown = false;
 
@@ -11,7 +13,8 @@ export function resetPageFocus(): void {
 
 /**
  * A page: its `h1`, and the document title. On every route change after the first page, focus
- * moves to the `h1`, so screen readers announce the new page (research R15, FR-035).
+ * moves to the `h1`, so screen readers announce the new page (research R15, FR-035). A page below
+ * home has an arrow back to its parent page (feature 3b research R7, FR-011).
  */
 export function Page({
   title,
@@ -19,7 +22,9 @@ export function Page({
   children,
   className,
   style,
-  before,
+  back,
+  actions,
+  hideHeading = false,
 }: {
   /** The document title, before " – Muni". */
   title: string;
@@ -29,8 +34,12 @@ export function Page({
   /** Added to the page's class, such as `page-list`. */
   className?: string;
   style?: CSSProperties;
-  /** Shown above the `h1`, such as a link back. */
-  before?: ReactNode;
+  /** The parent page's route: an icon-only "Back" link to it is shown at the top left. */
+  back?: string;
+  /** Icon controls at the top right, such as a menu. */
+  actions?: ReactNode;
+  /** Keeps the `h1` for screen readers only, as on the home page (FR-024). */
+  hideHeading?: boolean;
 }) {
   const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -47,8 +56,17 @@ export function Page({
 
   return (
     <main className={className ? `page ${className}` : "page"} style={style}>
-      {before}
-      <h1 ref={headingRef} tabIndex={-1}>
+      {back || actions ? (
+        <div className="page-bar">
+          {back ? (
+            <Link href={back} className="icon-button back-button" aria-label={t("common.back")}>
+              <Icon name="arrowLeft" />
+            </Link>
+          ) : null}
+          {actions ? <div className="page-actions">{actions}</div> : null}
+        </div>
+      ) : null}
+      <h1 ref={headingRef} tabIndex={-1} className={hideHeading ? "visually-hidden" : undefined}>
         {heading ?? title}
       </h1>
       {children}

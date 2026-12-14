@@ -28,7 +28,7 @@ async function openList(taskSort: TaskSort = "manual", language = "en") {
 
 /** Opens the list menu and chooses an item; the sort orders are radio items. */
 async function chooseInMenu(item: string, role: "menuitem" | "menuitemradio" = "menuitem") {
-  await userEvent.click(screen.getByRole("button", { name: en["list.menu"] }));
+  await userEvent.click(screen.getByRole("button", { name: en["icons.listMenu"] }));
   await userEvent.click(await screen.findByRole(role, { name: item }));
 }
 
@@ -69,7 +69,7 @@ describe("the list menu (US6)", () => {
 
   it("marks the chosen order in the menu", async () => {
     await openList("due_date");
-    await userEvent.click(screen.getByRole("button", { name: en["list.menu"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.listMenu"] }));
     const item = await screen.findByRole("menuitemradio", { name: en["list.sort.due_date"] });
     expect(item.getAttribute("aria-checked")).toBe("true");
   });
@@ -159,7 +159,7 @@ describe("the list menu (US6)", () => {
 
   it("has no axe violations with the menu open", async () => {
     await openList();
-    await userEvent.click(screen.getByRole("button", { name: en["list.menu"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.listMenu"] }));
     await screen.findByRole("menu");
     expect(await expectNoAxeViolations()).toEqual([]);
   });

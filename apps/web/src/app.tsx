@@ -1,12 +1,19 @@
 import { useEffect, type ReactNode } from "react";
 import { I18nProvider, RouterProvider } from "react-aria-components";
-import { Navigate, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useHref,
+  useLocation,
+  useNavigate,
+  type NavigateOptions,
+} from "react-router";
 import { useTranslation } from "react-i18next";
 import { setUnauthorizedHandler } from "./api";
 import { Announcer } from "./components/announcer";
 import { SyncBanner } from "./components/sync-banner";
 import { SyncMessages } from "./components/sync-messages";
-import { UndoToast } from "./components/undo-toast";
 import { AdminPage } from "./pages/admin-page";
 import { HomePage } from "./pages/home-page";
 import { ListPage } from "./pages/list-page";
@@ -15,6 +22,13 @@ import { SettingsPage } from "./pages/settings-page";
 import { SignInPage } from "./pages/sign-in-page";
 import { SessionProvider, useSession } from "./session";
 import { startSync } from "./store/sync";
+
+// React Aria's links pass `routerOptions`, such as `{ replace: true }`, on to React Router.
+declare module "react-aria-components" {
+  interface RouterConfig {
+    routerOptions: NavigateOptions;
+  }
+}
 
 /**
  * A page that needs a session. Without one, the user goes to `/sign-in?next=<path>`, and no other
@@ -82,7 +96,7 @@ export function App() {
   const locale = i18n.language === "nb" ? "nb-NO" : "en-GB";
   return (
     <I18nProvider locale={locale}>
-      <RouterProvider navigate={(to) => void navigate(to)} useHref={useHref}>
+      <RouterProvider navigate={(to, options) => void navigate(to, options)} useHref={useHref}>
         <SessionProvider>
           <UnauthorizedRedirect />
           <SyncRunner />
@@ -132,7 +146,6 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           <SyncMessages />
-          <UndoToast />
           <Announcer />
         </SessionProvider>
       </RouterProvider>

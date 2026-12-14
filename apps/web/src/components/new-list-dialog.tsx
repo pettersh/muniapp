@@ -15,8 +15,12 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { save } from "../lists/save";
 import { createList } from "../store/changes";
+import { Icon } from "./icon";
 
-/** "New list": a name, then the new list opens (L-01, FR-001, FR-006). */
+/**
+ * "New list": a row with a plus at the bottom of the home page (feature 3b FR-007), then a name,
+ * and the new list opens (L-01, FR-001, FR-006).
+ */
 export function NewListDialog() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -50,7 +54,10 @@ export function NewListDialog() {
         if (!open) setError(null);
       }}
     >
-      <Button className="button">{t("home.newList")}</Button>
+      <Button className="new-list-row">
+        <Icon name="add" />
+        {t("home.newList")}
+      </Button>
       <Modal className="modal" isDismissable>
         <Dialog className="dialog">
           {({ close }) => (

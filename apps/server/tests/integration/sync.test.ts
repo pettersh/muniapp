@@ -118,6 +118,8 @@ describe("push and pull against SQLite (contracts/sync-api.md)", () => {
     expect(row).toMatchObject({ title: "Soy milk", important: true, completedAt: done });
   });
 
+  // The app no longer offers undo, but devices on the previous version may still send
+  // task.restore; it must keep working until every device has updated (feature 3b FR-017).
   it("rejects changes after a list.delete or task.delete, and task.restore works (FR-034)", async () => {
     const t = app();
     const phone = await signedIn(t, kari);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meResponse, updateMeRequest } from "../src/index.js";
+import { meResponse, profilePictureMaxLength, updateMeRequest } from "../src/index.js";
 
 describe("updateMeRequest (data-model.md User.name, User.language)", () => {
   it.each([
@@ -49,5 +49,42 @@ describe("meResponse", () => {
         confirmDelete: true,
       }).language,
     ).toBeNull();
+  });
+});
+
+describe("meResponse.picture (feature 3b, data-model.md user.image)", () => {
+  const base = {
+    id: "1",
+    displayName: "Kari",
+    initials: "K",
+    email: "kari@example.com",
+    language: null,
+    isAdmin: false,
+    confirmDelete: true,
+  };
+  const dataUrl = (type: string, length: number) => {
+    const prefix = `data:image/${type};base64,`;
+    return prefix + "A".repeat(length - prefix.length);
+  };
+  const parse = (picture: unknown) => meResponse.safeParse({ ...base, picture });
+
+  it("accepts null, and is null when missing, as in a `me` stored before 3b", () => {
+    expect(parse(null).data?.picture).toBeNull();
+    expect(meResponse.parse(base).picture).toBeNull();
+  });
+
+  it.each(["jpeg", "png"])("accepts a %s data URL up to 64 KB", (type) => {
+    expect(parse(dataUrl(type, 100)).success).toBe(true);
+    expect(parse(dataUrl(type, profilePictureMaxLength)).success).toBe(true);
+  });
+
+  it.each([
+    ["a longer value", dataUrl("jpeg", profilePictureMaxLength + 1)],
+    ["another type", dataUrl("gif", 100)],
+    ["SVG, which can hold script", dataUrl("svg+xml", 100)],
+    ["an http URL", "https://example.com/picture.jpg"],
+    ["data that is not base64", "data:image/jpeg;base64,<script>"],
+  ])("refuses %s", (_label, picture) => {
+    expect(parse(picture).success).toBe(false);
   });
 });

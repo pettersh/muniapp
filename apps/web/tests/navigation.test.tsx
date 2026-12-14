@@ -8,25 +8,26 @@ import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "
 const en = translations.en;
 
 describe("navigation (research R15, FR-035)", () => {
-  it("greets the user on the home page, with initials hidden from screen readers", async () => {
+  it("names the user in the profile header, with initials hidden from screen readers", async () => {
     mockApi({ "GET /api/me": json(kari) });
     await renderApp("/");
-    const heading = await screen.findByRole("heading", { level: 1 });
-    expect(heading.textContent).toBe("KNHi, Kari Nordmann");
-    expect(heading.querySelector(".initials")?.getAttribute("aria-hidden")).toBe("true");
+    const header = await screen.findByRole("button", { name: "Account menu, Kari Nordmann" });
+    expect(header.querySelector(".initials")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Muni");
     await waitFor(() => expect(document.title).toBe(`${en["home.title"]} – Muni`));
   });
 
   it("moves focus to the h1 and changes the title on each route change", async () => {
     mockApi({ "GET /api/me": json(kari), "GET /api/admin": json({ error: "forbidden" }, 403) });
     await renderApp("/");
-    await screen.findByRole("heading", { level: 1 });
-    await userEvent.click(screen.getByRole("link", { name: en["home.settingsLink"] }));
+    // Settings is reached through the profile menu (feature 3b FR-003).
+    await userEvent.click(await screen.findByRole("button", { name: /^Account menu/ }));
+    await userEvent.click(await screen.findByRole("link", { name: en["menu.settings"] }));
     const settings = await screen.findByRole("heading", { level: 1, name: en["settings.title"] });
     await waitFor(() => expect(document.activeElement).toBe(settings));
     expect(document.title).toBe(`${en["settings.title"]} – Muni`);
-    await userEvent.click(screen.getByRole("link", { name: en["settings.homeLink"] }));
-    const home = await screen.findByRole("heading", { level: 1, name: /Hi, Kari/ });
+    await userEvent.click(screen.getByRole("link", { name: en["common.back"] }));
+    const home = await screen.findByRole("heading", { level: 1, name: "Muni" });
     await waitFor(() => expect(document.activeElement).toBe(home));
     expect(document.title).toBe(`${en["home.title"]} – Muni`);
   });
@@ -59,12 +60,10 @@ describe("navigation (research R15, FR-035)", () => {
     let me = kari;
     mockApi({ "GET /api/me": () => Response.json(me) });
     await renderApp("/");
-    await screen.findByRole("heading", { level: 1, name: /Kari Nordmann/ });
+    await screen.findByRole("button", { name: "Account menu, Kari Nordmann" });
     me = { ...kari, displayName: "Kari Changed", language: "nb" };
     document.dispatchEvent(new Event("visibilitychange"));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /Hei, Kari Changed/ }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Kontomeny, Kari Changed" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("nb");
   });
 
@@ -81,7 +80,7 @@ describe("navigation (research R15, FR-035)", () => {
     await renderApp("/");
     await screen.findByRole("heading", { level: 1 });
 
-    await userEvent.click(await screen.findByRole("link", { name: /Groceries/ }));
+    await userEvent.click(await screen.findByRole("link", { name: /^Groceries/ }));
     const listHeading = await screen.findByRole("heading", { level: 1, name: "Groceries" });
     await waitFor(() => expect(document.activeElement).toBe(listHeading));
     expect(document.title).toBe("Groceries – Muni");
@@ -91,7 +90,7 @@ describe("navigation (research R15, FR-035)", () => {
     await waitFor(() => expect(document.activeElement).toBe(taskHeading));
     expect(document.title).toBe("Milk – Muni");
 
-    await userEvent.click(screen.getByRole("link", { name: "Back to Groceries" }));
+    await userEvent.click(screen.getByRole("link", { name: en["common.back"] }));
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("heading", { level: 1, name: "Groceries" }),

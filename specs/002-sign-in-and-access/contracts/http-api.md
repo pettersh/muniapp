@@ -66,6 +66,8 @@ Tells the sign-in page whether sign-in is available.
 | `language` | `nb`, `en` or `null` (no choice yet) |
 | `isAdmin` | Computed for this request from `ADMIN_EMAIL` (FR-025) |
 
+Feature 3b added the scope `User.Read` at sign-in and the field `picture`, the user's own profile picture, to this answer ([feature 3b contract](../../005-ux-update/contracts/me-api.md), ADR-025).
+
 ### `PATCH /api/me` (signedIn)
 
 Body: any of these fields.

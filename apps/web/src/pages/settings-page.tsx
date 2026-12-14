@@ -8,7 +8,6 @@ import {
   Heading,
   Input,
   Label,
-  Link,
   Modal,
   Radio,
   RadioGroup,
@@ -18,8 +17,9 @@ import {
 } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { Icon } from "../components/icon";
 import { Page } from "../components/page";
-import { UserInitials } from "../components/user-initials";
+import { Avatar } from "../components/profile-header";
 import { save } from "../lists/save";
 import { languageInUse, useSession } from "../session";
 import { updateSettings } from "../store/changes";
@@ -43,7 +43,8 @@ function useSyncStatusText(status: SyncStatus): string {
 
 /**
  * Settings: display name, language, "Confirm before deleting" (UX-08), the sync status (UX-07),
- * sign out, and sign out on all devices. Signing out with changes waiting asks first (FR-035).
+ * sign out, and sign out on all devices. Signing out with changes waiting asks first (FR-035). It is
+ * reached from the profile menu, and each section has an icon (feature 3b research R8).
  */
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -115,7 +116,7 @@ export function SettingsPage() {
   };
 
   return (
-    <Page title={t("settings.title")}>
+    <Page title={t("settings.title")} back="/">
       <p role="status" className="message">
         {message?.kind === "status" ? message.text : null}
       </p>
@@ -124,11 +125,17 @@ export function SettingsPage() {
       </p>
 
       <section className="card" aria-labelledby="profile-heading">
-        <h2 id="profile-heading">{t("settings.profile")}</h2>
-        <p className="profile">
-          <UserInitials name={me.displayName} />
-          <span>{me.displayName}</span>
-        </p>
+        <h2 id="profile-heading" className="section-heading">
+          <Icon name="person" />
+          {t("settings.profile")}
+        </h2>
+        <div className="profile">
+          <Avatar me={me} />
+          <div className="profile-text">
+            <span className="profile-name">{me.displayName}</span>
+            <span className="profile-email">{me.email}</span>
+          </div>
+        </div>
         <Form onSubmit={(event) => void saveName(event)} validationBehavior="aria" className="form">
           <TextField
             value={name}
@@ -152,7 +159,10 @@ export function SettingsPage() {
       </section>
 
       <section className="card" aria-labelledby="language-heading">
-        <h2 id="language-heading">{t("settings.language")}</h2>
+        <h2 id="language-heading" className="section-heading">
+          <Icon name="localLanguage" />
+          {t("settings.language")}
+        </h2>
         <RadioGroup
           value={languageInUse(me)}
           onChange={(value) => void saveLanguage(value)}
@@ -168,7 +178,10 @@ export function SettingsPage() {
       </section>
 
       <section className="card" aria-labelledby="lists-heading">
-        <h2 id="lists-heading">{t("settings.lists")}</h2>
+        <h2 id="lists-heading" className="section-heading">
+          <Icon name="delete" />
+          {t("settings.lists")}
+        </h2>
         <Switch
           isSelected={settings.confirmDelete}
           onChange={(value) => void save(updateSettings(value))}
@@ -184,19 +197,25 @@ export function SettingsPage() {
       </section>
 
       <section className="card" aria-labelledby="sync-heading">
-        <h2 id="sync-heading">{t("settings.sync")}</h2>
+        <h2 id="sync-heading" className="section-heading">
+          <Icon name="arrowSync" />
+          {t("settings.sync")}
+        </h2>
         <p data-testid="sync-status" data-kind={syncStatus.kind}>
           {syncText}
         </p>
       </section>
 
       <section className="card" aria-labelledby="session-heading">
-        <h2 id="session-heading">{t("settings.session")}</h2>
-        <div className="actions">
+        <h2 id="session-heading" className="visually-hidden">
+          {t("settings.session")}
+        </h2>
+        <div className="stack">
           <Button
-            className="button button-secondary"
+            className="row-button"
             onPress={() => (waiting > 0 ? setConfirmSignOut(true) : void signOut(false))}
           >
+            <Icon name="signOut" />
             {t("settings.signOut")}
           </Button>
           <Modal
@@ -228,7 +247,10 @@ export function SettingsPage() {
             </Dialog>
           </Modal>
           <DialogTrigger>
-            <Button className="button button-secondary">{t("settings.signOutEverywhere")}</Button>
+            <Button className="row-button">
+              <Icon name="signOut" />
+              {t("settings.signOutEverywhere")}
+            </Button>
             <Modal className="modal" isDismissable>
               <Dialog role="alertdialog" className="dialog">
                 {({ close }) => (
@@ -262,17 +284,6 @@ export function SettingsPage() {
         </div>
         <p className="muted">{t("settings.signOutEverywhere.description")}</p>
       </section>
-
-      <nav aria-label={t("settings.title")} className="links">
-        {me.isAdmin ? (
-          <Link href="/admin" className="link">
-            {t("settings.adminLink")}
-          </Link>
-        ) : null}
-        <Link href="/" className="link">
-          {t("settings.homeLink")}
-        </Link>
-      </nav>
     </Page>
   );
 }

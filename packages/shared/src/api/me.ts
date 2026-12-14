@@ -25,6 +25,18 @@ export const displayName = z
 
 export const language = z.enum(supportedLanguages);
 
+/** The longest picture kept: 64 KB as a data URL (feature 3b data-model.md `user.image`). */
+export const profilePictureMaxLength = 65_536;
+
+/**
+ * The user's own picture from Microsoft, as a JPEG or PNG data URL of at most 64 KB (ADR-025,
+ * feature 3b research R3). Anything else is not kept.
+ */
+export const profilePicture = z
+  .string()
+  .max(profilePictureMaxLength)
+  .regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/);
+
 /** Response of `GET /api/me` and `PATCH /api/me` (contracts/http-api.md). */
 export const meResponse = z.object({
   id: z.string(),
@@ -35,6 +47,11 @@ export const meResponse = z.object({
   isAdmin: z.boolean(),
   /** "Confirm before deleting" (data-model.md `User.confirm_delete`, FR-014). */
   confirmDelete: z.boolean(),
+  /**
+   * The user's picture, or null: initials are shown then (feature 3b contracts/me-api.md). Only
+   * ever sent to the user themselves. A `me` stored on the device before 3b has none.
+   */
+  picture: profilePicture.nullable().default(null),
 });
 
 export type MeResponse = z.infer<typeof meResponse>;

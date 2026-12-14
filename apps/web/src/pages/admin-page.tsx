@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../api";
 import { Page } from "../components/page";
@@ -18,16 +17,13 @@ export function AdminPage() {
   }, []);
 
   return (
-    <Page title={t("admin.title")}>
+    <Page title={t("admin.title")} back="/">
       <div role="status">
         {state === "loading" ? <p>{t("common.loading")}</p> : null}
         {state === "ok" ? <p>{t("admin.moreToCome")}</p> : null}
         {state === "forbidden" ? <p>{t("admin.notAvailable")}</p> : null}
         {state === "failed" ? <p>{t("signIn.error.unavailable")}</p> : null}
       </div>
-      <Link href="/" className="link">
-        {t("common.backHome")}
-      </Link>
     </Page>
   );
 }

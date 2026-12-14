@@ -1,10 +1,8 @@
 import type { ListRow } from "@muni/shared";
-import { useEffect, useMemo, useRef } from "react";
-import { Link } from "react-aria-components";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { CompletedSection } from "../components/completed-section";
-import { BackIcon } from "../components/icons";
 import { ListMenu } from "../components/list-menu";
 import { Page } from "../components/page";
 import { TaskList } from "../components/sortable-tasks";
@@ -15,32 +13,20 @@ import { storeMessages } from "../store/events";
 import { useIncompleteTasks, useList, useMembership } from "../store/queries";
 import { sortTasks } from "../store/sort";
 
-function BackHome() {
-  const { t } = useTranslation();
-  return (
-    <Link href="/" className="link back-link">
-      <BackIcon />
-      {t("list.allLists")}
-    </Link>
-  );
-}
-
-/** "Not found", with a link home, for a list that is not on the device. */
+/** "Not found", with the arrow home, for a list that is not on the device. */
 export function ListNotFound() {
   const { t } = useTranslation();
   return (
-    <Page title={t("list.notFound.title")}>
+    <Page title={t("list.notFound.title")} back="/">
       <p>{t("list.notFound.body")}</p>
-      <Link href="/" className="link">
-        {t("common.backHome")}
-      </Link>
     </Page>
   );
 }
 
 /**
- * A list (US1): its title and buttons in the list's color (UX-03), the incomplete tasks in the
- * chosen order, the "Completed" section, and the field for new tasks at the bottom.
+ * A list (US1): the arrow home and the list menu (feature 3b US2), its title and icons in the
+ * list's color (UX-03), the incomplete tasks in the chosen order, the "Completed" section, and the
+ * field for new tasks at the bottom.
  */
 export function ListPage() {
   const { listId } = useParams();
@@ -77,6 +63,17 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
     [tasks, taskSort, i18n.language],
   );
   const manual = taskSort === "manual";
+  const [added, setAdded] = useState<string | null>(null);
+
+  // A new task is shown where it landed, at the top in manual sorting, without taking the focus
+  // from the field (feature 3b FR-015).
+  useEffect(() => {
+    if (!added || !sorted.some((task) => task.id === added)) return;
+    const row = document.querySelector(`[data-task-id="${added}"]`);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    row?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    setAdded(null);
+  }, [added, sorted]);
 
   return (
     <Page
@@ -84,24 +81,22 @@ function ListView({ list, onDeleting }: { list: ListRow; onDeleting: () => void 
       heading={list.name}
       className="page-list"
       style={listColorStyle(list.color)}
-      before={
-        <div className="page-bar">
-          <BackHome />
-          <ListMenu
-            list={list}
-            taskSort={taskSort}
-            isOwner={membership?.role === "owner"}
-            shareTitles={() => sorted.map((task) => task.title)}
-            onDeleting={onDeleting}
-          />
-        </div>
+      back="/"
+      actions={
+        <ListMenu
+          list={list}
+          taskSort={taskSort}
+          isOwner={membership?.role === "owner"}
+          shareTitles={() => sorted.map((task) => task.title)}
+          onDeleting={onDeleting}
+        />
       }
     >
       {!manual ? <p className="muted hint">{t("list.sort.hint")}</p> : null}
       {tasks && sorted.length === 0 ? <p className="muted">{t("list.empty")}</p> : null}
       {sorted.length > 0 ? <TaskList tasks={sorted} manual={manual} /> : null}
       <CompletedSection key={list.id} listId={list.id} />
-      <TaskInput listId={list.id} />
+      <TaskInput listId={list.id} onAdded={setAdded} />
     </Page>
   );
 }

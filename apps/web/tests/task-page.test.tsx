@@ -1,5 +1,5 @@
 import { translations } from "@muni/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { addDays, todayIso } from "../src/lists/dates";
@@ -29,47 +29,120 @@ describe("the task page (US5)", () => {
     expect(current.location).toBe(`/lists/${list.id}/tasks/${tasks[0]!.id}`);
     const heading = await screen.findByRole("heading", { level: 1, name: "Milk" });
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    expect(screen.getByRole("link", { name: "Back to Groceries" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: en["common.back"] }).getAttribute("href")).toBe(
+      `/lists/${list.id}`,
+    );
   });
 
-  it("saves a title of 255 code points, and refuses 256 and an empty one", async () => {
-    const { taskId } = await openTask();
-    const save = () =>
-      userEvent.click(screen.getByRole("button", { name: en["taskPage.saveTitle"] }));
+  it("has no Save button: the title saves by itself (feature 3b FR-026)", async () => {
+    await openTask();
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+  });
 
+  it("saves the title when the field loses focus", async () => {
+    const { taskId, api } = await openTask();
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Oat milk");
+    await userEvent.tab();
+    await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("Oat milk"));
+    await waitFor(() =>
+      expect(api.pushed()).toEqual([
+        expect.objectContaining({ type: "task.update", taskId, title: "Oat milk" }),
+      ]),
+    );
+  });
+
+  it("saves the title on Enter, and keeps the focus in the field", async () => {
+    const { taskId } = await openTask();
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Oat milk{Enter}");
+    await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("Oat milk"));
+    expect(document.activeElement).toBe(titleField());
+  });
+
+  it("saves the title when going back with the arrow", async () => {
+    const { taskId, list, api } = await openTask();
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Oat milk");
+    await userEvent.click(screen.getByRole("link", { name: en["common.back"] }));
+    await waitFor(() => expect(current.location).toBe(`/lists/${list.id}`));
+    await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("Oat milk"));
+    expect(await screen.findByRole("link", { name: "Oat milk" })).toBeTruthy();
+    // The field lost focus and the page closed: the title is sent once, not twice.
+    await waitFor(() => expect(api.pushed().length).toBeGreaterThan(0));
+    expect(api.pushed().filter((c) => c.type === "task.update")).toHaveLength(1);
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("saves the title when the page closes another way, such as the device's back button", async () => {
+    const { taskId } = await openTask();
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Oat milk");
+    cleanup();
+    await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("Oat milk"));
+  });
+
+  it("sends nothing when the title did not change", async () => {
+    const { api } = await openTask();
+    await userEvent.click(titleField());
+    await userEvent.type(titleField(), " {Backspace}");
+    await userEvent.tab();
+    await userEvent.click(titleField());
+    await userEvent.keyboard("{Enter}");
+    // Wait for the first pull, then check that nothing was queued.
+    await waitFor(() =>
+      expect(api.calls.some((c) => c.path.startsWith("/api/sync/pull"))).toBe(true),
+    );
+    expect(await db.outbox.count()).toBe(0);
+    expect(api.pushed()).toEqual([]);
+  });
+
+  it("does not save an empty title: the old one comes back, and the reader says why", async () => {
+    const { taskId } = await openTask();
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "   ");
+    await userEvent.tab();
+    await waitFor(() => expect((titleField() as HTMLInputElement).value).toBe("Milk"));
+    expect((await db.tasks.get(taskId))!.title).toBe("Milk");
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["taskPage.titleEmpty"]),
+    );
+  });
+
+  it("refuses a title of 256 code points with a message, and saves one of 255", async () => {
+    const { taskId } = await openTask();
     await userEvent.clear(titleField());
     await userEvent.click(titleField());
     await userEvent.paste("😀".repeat(256));
-    await save();
+    await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("alert").textContent).toBe(en["validation.taskTitle.tooLong"]);
     expect(titleField().getAttribute("aria-invalid")).toBe("true");
-
-    await userEvent.clear(titleField());
-    await save();
-    expect(screen.getByRole("alert").textContent).toBe(en["validation.taskTitle.empty"]);
     expect((await db.tasks.get(taskId))!.title).toBe("Milk");
 
+    await userEvent.clear(titleField());
     await userEvent.click(titleField());
     await userEvent.paste("😀".repeat(255));
     await userEvent.keyboard("{Enter}");
     await waitFor(async () => expect((await db.tasks.get(taskId))!.title).toBe("😀".repeat(255)));
     expect(screen.getByRole("alert").textContent).toBe("");
-    expect(await screen.findByText(en["taskPage.saved"])).toBeTruthy();
   });
 
   it("sets the due date with a shortcut, and removes it", async () => {
     const { taskId, api } = await openTask();
-    expect(screen.getByText(en["dueShortcut.none"])).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: en["dueShortcut.pick"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.dueDate"] }));
     await userEvent.click(await screen.findByRole("button", { name: en["dueShortcut.tomorrow"] }));
     await waitFor(async () =>
       expect((await db.tasks.get(taskId))!.dueDate).toBe(addDays(todayIso(), 1)),
     );
     await waitFor(() => expect(document.querySelector(".due")?.textContent).toMatch(/^Due /));
+    // The control says the date too.
+    expect(screen.getByRole("button", { name: /^Due date: Due / })).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: en["taskPage.removeDate"] }));
     await waitFor(async () => expect((await db.tasks.get(taskId))!.dueDate).toBeNull());
-    expect(screen.queryByRole("button", { name: en["taskPage.removeDate"] })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: en["taskPage.removeDate"] })).toBeNull(),
+    );
     await waitFor(() =>
       expect(
         api
@@ -82,7 +155,7 @@ describe("the task page (US5)", () => {
 
   it("picks a date in the calendar", async () => {
     const { taskId } = await openTask();
-    await userEvent.click(screen.getByRole("button", { name: en["dueShortcut.pick"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.dueDate"] }));
     const grid = await screen.findByRole("grid");
     // The 15th of the month shown.
     const day = within(grid)
@@ -92,16 +165,18 @@ describe("the task page (US5)", () => {
     await waitFor(async () => expect((await db.tasks.get(taskId))!.dueDate).toMatch(/-15$/));
   });
 
-  it("marks the task important with the switch, and announces it", async () => {
+  it("marks the task important with the star, and announces it", async () => {
     const { taskId } = await openTask();
-    const important = screen.getByRole("switch", { name: en["taskPage.importantLabel"] });
+    const important = screen.getByRole("button", { name: en["taskPage.importantLabel"] });
+    expect(important.getAttribute("aria-pressed")).toBe("false");
     await userEvent.click(important);
     await waitFor(async () => expect((await db.tasks.get(taskId))!.important).toBe(true));
     await waitFor(() =>
       expect(
-        (screen.getByRole("switch", { name: en["taskPage.importantLabel"] }) as HTMLInputElement)
-          .checked,
-      ).toBe(true),
+        screen
+          .getByRole("button", { name: en["taskPage.importantLabel"] })
+          .getAttribute("aria-pressed"),
+      ).toBe("true"),
     );
     await waitFor(() =>
       expect(screen.getByTestId("announcer").textContent).toBe("“Milk” marked as important"),
@@ -110,12 +185,15 @@ describe("the task page (US5)", () => {
 
   it("deletes the task after asking, and goes back to the list", async () => {
     const { taskId, list } = await openTask();
-    await userEvent.click(screen.getByRole("button", { name: en["taskPage.delete"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.deleteTask"] }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete “Milk”?" });
     await userEvent.click(within(dialog).getByRole("button", { name: en["task.delete.confirm"] }));
     await waitFor(() => expect(current.location).toBe(`/lists/${list.id}`));
     expect((await db.tasks.get(taskId))!.deletedAt).not.toBeNull();
-    expect(screen.getByTestId("undo-toast").textContent).toContain(en["task.deleted"]);
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["task.deleted"]),
+    );
+    expect(screen.queryByRole("button", { name: /^undo$/i })).toBeNull();
   });
 
   it("shows 'not found' for a task that is not on the device", async () => {

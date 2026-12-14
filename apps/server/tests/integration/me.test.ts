@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { meResponse } from "@muni/shared";
 import * as schema from "../../src/db/schema.js";
-import { createTestApp, useFakeMicrosoft, type TestApp } from "../support/fake-microsoft.js";
+import { createTestApp, graph, useFakeMicrosoft, type TestApp } from "../support/fake-microsoft.js";
 
 const fake = useFakeMicrosoft();
 const kari = { email: "kari@example.com", name: "Kari Nordmann" };
@@ -29,7 +29,26 @@ describe("GET /api/me (contracts/http-api.md)", () => {
       language: null,
       isAdmin: false,
       confirmDelete: true,
+      picture: null,
     });
+  });
+
+  it("returns the user's own picture, and only theirs (feature 3b FR-020)", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6]);
+    graph.answer = () => new Response(new Uint8Array(jpeg));
+    const t = createTestApp(fake(), { allowedEmails: "kari@example.com,ola@example.com" });
+    const kariBrowser = await signedIn(t);
+    graph.answer = () => new Response(null, { status: 404 });
+    const olaBrowser = t.browser();
+    await olaBrowser.signIn({ email: "ola@example.com", name: "Ola Nordmann" });
+
+    const kariMe = meResponse.parse(await (await kariBrowser.request("/api/me")).json());
+    const olaMe = meResponse.parse(await (await olaBrowser.request("/api/me")).json());
+    expect(kariMe.picture).toBe(`data:image/jpeg;base64,${jpeg.toString("base64")}`);
+    // Ola's answers never hold Kari's picture.
+    expect(olaMe.picture).toBeNull();
+    const olaPull = await (await olaBrowser.request("/api/sync/pull")).text();
+    expect(olaPull).not.toContain("data:image");
   });
 
   it("returns confirmDelete as stored (FR-014)", async () => {
@@ -93,6 +112,20 @@ describe("PATCH /api/me (scenarios 4.3, 4.4)", () => {
         .status,
     ).toBe(400);
     expect(stored(t).email).toBe("kari@example.com");
+  });
+
+  it("cannot set the picture (feature 3b contracts/me-api.md)", async () => {
+    const t = createTestApp(fake());
+    const browser = await signedIn(t);
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    const answer = await browser.request("/api/me", { method: "PATCH", json: { picture } });
+    expect(answer.status).toBe(400);
+    const both = await browser.request("/api/me", {
+      method: "PATCH",
+      json: { displayName: "Kari", picture },
+    });
+    expect(both.status).toBe(400);
+    expect(stored(t).image).toBeNull();
   });
 
   it("cannot change the name through Better Auth's /update-user", async () => {

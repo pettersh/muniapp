@@ -35,7 +35,8 @@ async function removeList(listId: string): Promise<void> {
 /**
  * Stores rows from the server with the user's waiting changes on top (rule 4, research R4). A
  * deleted list goes with its tasks and memberships. A deleted task goes, unless a waiting change
- * restores it; a task the user deleted but whose deletion is still waiting stays, for undo.
+ * restores it (from an outbox kept by an earlier version); a task the user deleted but whose deletion
+ * is still waiting stays, hidden, until the server has it.
  */
 async function storeRows(
   rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[] },

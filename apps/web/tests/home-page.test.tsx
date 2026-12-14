@@ -1,10 +1,10 @@
 import { translations, type ListRow } from "@muni/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { db } from "../src/store/db";
 import { listsApi, seed } from "./lists-support";
-import { current, expectNoAxeViolations, renderApp } from "./support";
+import { current, expectNoAxeViolations, kari, renderApp } from "./support";
 
 const en = translations.en;
 
@@ -13,8 +13,10 @@ async function openNewList() {
   return screen.findByRole("dialog");
 }
 
-describe("the home page (US1, L-03)", () => {
-  it("shows the lists oldest first, with color, name and number of incomplete tasks", async () => {
+const picture = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
+
+describe("the home page (US1, L-03, feature 3b US1)", () => {
+  it("shows one line per list, oldest first, with the count only above 0", async () => {
     listsApi();
     await seed([
       {
@@ -29,22 +31,74 @@ describe("the home page (US1, L-03)", () => {
         createdAt: 20,
         tasks: [{ title: "Report", completedAt: Date.now(), completedBy: "x" }],
       },
+      { name: "Pharmacy", createdAt: 25, tasks: [{ title: "Plasters" }] },
       { name: "Hidden", createdAt: 30, tasks: [] },
     ]);
     await db.lists.filter((list) => list.name === "Hidden").modify({ deletedAt: 5 });
     await renderApp("/");
 
-    const section = await screen.findByRole("region", { name: en["home.listsHeading"] });
-    const links = await within(section).findAllByRole("link");
-    expect(links.map((link) => link.querySelector(".list-link-name")?.textContent)).toEqual([
-      "Groceries",
-      "Work",
-    ]);
-    expect(links[0]!.textContent).toContain("2 incomplete tasks");
-    // A completed task is not counted.
-    expect(links[1]!.textContent).toContain("0 incomplete tasks");
-    expect(links[0]!.getAttribute("style")).toContain("--list-color: var(--color-list-green)");
-    expect(links[1]!.getAttribute("style")).toContain("--list-color: var(--color-list-purple)");
+    const groceries = await screen.findByRole("link", { name: "Groceries, 2 open tasks" });
+    // A completed task is not counted, and no number is shown at 0 (FR-005).
+    const work = screen.getByRole("link", { name: "Work, no open tasks" });
+    const pharmacy = screen.getByRole("link", { name: "Pharmacy, 1 open task" });
+    const rows = Array.from(document.querySelectorAll(".list-rows .list-row"));
+    expect(rows).toEqual([groceries, work, pharmacy]);
+    expect(groceries.querySelector(".list-row-count")?.textContent).toBe("2");
+    expect(work.querySelector(".list-row-count")).toBeNull();
+    expect(work.textContent).toBe("Work");
+    expect(groceries.getAttribute("style")).toContain("--list-color: var(--color-list-green)");
+    expect(work.getAttribute("style")).toContain("--list-color: var(--color-list-purple)");
+    // The visible text is hidden, so the screen reader hears the name once, from the link's name.
+    for (const part of groceries.querySelectorAll("span")) {
+      if (part.parentElement === groceries) expect(part.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("shows the profile header with initials, name and email, and no greeting (FR-001, FR-002)", async () => {
+    listsApi();
+    await seed([]);
+    await renderApp("/");
+    const header = await screen.findByRole("button", { name: "Account menu, Kari Nordmann" });
+    expect(header.querySelector(".initials")?.textContent).toBe("KN");
+    expect(header.querySelector("img")).toBeNull();
+    expect(header.querySelector(".profile-name")?.textContent).toBe("Kari Nordmann");
+    expect(header.querySelector(".profile-email")?.textContent).toBe("kari@example.com");
+    expect(screen.queryByText(/Hi, /)).toBeNull();
+    // The h1 is there for screen readers only.
+    const heading = screen.getByRole("heading", { level: 1, name: "Muni" });
+    expect(heading.className).toContain("visually-hidden");
+  });
+
+  it("shows the picture, with an empty alt, when there is one (FR-001)", async () => {
+    listsApi(undefined, { ...kari, picture });
+    await seed([], { ...kari, picture });
+    await renderApp("/");
+    const header = await screen.findByRole("button", { name: "Account menu, Kari Nordmann" });
+    await waitFor(() => expect(header.querySelector("img")?.getAttribute("src")).toBe(picture));
+    expect(header.querySelector("img")?.getAttribute("alt")).toBe("");
+    expect(header.querySelector(".initials")).toBeNull();
+  });
+
+  it("shows initials when the picture cannot be shown (FR-002)", async () => {
+    listsApi(undefined, { ...kari, picture });
+    await seed([], { ...kari, picture });
+    await renderApp("/");
+    const header = await screen.findByRole("button", { name: "Account menu, Kari Nordmann" });
+    const img = await waitFor(() => header.querySelector("img")!);
+    fireEvent.error(img);
+    await waitFor(() => expect(header.querySelector(".initials")?.textContent).toBe("KN"));
+  });
+
+  it("puts 'New list' last, and links settings only from the profile menu (FR-003, FR-007)", async () => {
+    listsApi();
+    await seed([{ name: "Groceries" }]);
+    await renderApp("/");
+    await screen.findByRole("link", { name: /^Groceries/ });
+    const main = screen.getByRole("main");
+    const controls = Array.from(main.querySelectorAll("a, button"));
+    expect(controls.at(-1)?.textContent).toBe(en["home.newList"]);
+    expect(controls.at(0)?.className).toContain("profile-header");
+    expect(within(main).queryByRole("link", { name: en["settings.title"] })).toBeNull();
   });
 
   it("says so when there are no lists", async () => {
@@ -122,7 +176,7 @@ describe("the home page (US1, L-03)", () => {
       listsApi();
       await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
       await renderApp("/", [language]);
-      await screen.findByText("Groceries");
+      await screen.findByRole("link", { name: /^Groceries/ });
       expect(await expectNoAxeViolations()).toEqual([]);
       const t = translations[language as "nb" | "en"];
       await userEvent.click(screen.getByRole("button", { name: t["home.newList"] }));

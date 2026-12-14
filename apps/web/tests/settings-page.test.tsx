@@ -139,8 +139,8 @@ describe("the settings page (US4)", () => {
     await renderApp("/settings");
     const field = await nameField();
 
-    // Tab order: name, save, language, confirm before deleting, sign out, sign out everywhere,
-    // back home.
+    // Tab order: back, name, save, language, confirm before deleting, sign out, sign out
+    // everywhere.
     const order: string[] = [];
     for (let i = 0; i < 7; i++) {
       await user.tab();
@@ -150,20 +150,21 @@ describe("the settings page (US4)", () => {
           ? "radio"
           : el.getAttribute("role") === "switch"
             ? "switch"
-            : (el.textContent ?? el.tagName),
+            : (el.getAttribute("aria-label") ?? el.textContent ?? el.tagName),
       );
     }
     expect(order).toEqual([
+      en["common.back"],
       "",
       en["settings.displayName.save"],
       "radio",
       "switch",
       en["settings.signOut"],
       en["settings.signOutEverywhere"],
-      en["settings.homeLink"],
     ]);
 
     await user.click(document.body);
+    await user.tab();
     await user.tab();
     expect(document.activeElement).toBe(field);
     await user.clear(field);
@@ -194,17 +195,22 @@ describe("the settings page (US4)", () => {
     await waitFor(() => expect(current.location).toBe("/sign-in"));
   });
 
-  it("shows the admin link only to the administrator (scenarios 6.1, 6.2)", async () => {
-    settingsApi();
-    await renderApp("/settings");
-    await nameField();
-    expect(screen.queryByRole("link", { name: en["settings.adminLink"] })).toBeNull();
-  });
-
-  it("shows the admin link to the administrator", async () => {
+  it("links neither admin nor home in the page: the menu and the back arrow do (feature 3b)", async () => {
     settingsApi({ ...kari, isAdmin: true });
     await renderApp("/settings");
-    expect(await screen.findByRole("link", { name: en["settings.adminLink"] })).toBeTruthy();
+    await nameField();
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([en["common.back"]]);
+    expect(links[0]!.getAttribute("href")).toBe("/");
+  });
+
+  it("shows the picture or initials, the name and the email address in the profile section", async () => {
+    settingsApi();
+    await renderApp("/settings");
+    const section = (await screen.findByRole("heading", { name: en["settings.profile"] }))
+      .parentElement as HTMLElement;
+    expect(section.querySelector(".initials")?.textContent).toBe("KN");
+    expect(within(section).getByText("kari@example.com")).toBeTruthy();
   });
 
   it.each([["nb"], ["en"]])(

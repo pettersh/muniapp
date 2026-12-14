@@ -49,7 +49,7 @@ export default defineConfig({
         MICROSOFT_CLIENT_ID: "fake-client",
         MICROSOFT_CLIENT_SECRET: "fake-client-secret",
         MICROSOFT_AUTHORITY: `http://127.0.0.1:${fakePort}`,
-        ALLOWED_EMAILS: "kari@example.com ola@example.com nora@example.com",
+        ALLOWED_EMAILS: "kari@example.com ola@example.com nora@example.com per@example.com",
       },
     },
   ],

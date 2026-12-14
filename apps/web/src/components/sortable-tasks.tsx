@@ -22,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { save } from "../lists/save";
 import { keyBetween, updateTask } from "../store/changes";
 import { announce } from "./announcer";
-import { DragIcon } from "./icons";
+import { Icon } from "./icon";
 import { TaskItem } from "./task-item";
 
 /**
@@ -82,7 +82,7 @@ function SortableTask({ task, index, tasks }: { task: TaskRow; index: number; ta
             {...listeners}
             aria-label={t("task.dragHandle", { title: task.title })}
           >
-            <DragIcon />
+            <Icon name="reOrderDotsVertical" />
           </button>
         }
       />

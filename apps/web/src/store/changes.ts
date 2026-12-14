@@ -106,19 +106,25 @@ export async function setTaskSort(listId: string, taskSort: TaskSort): Promise<v
 
 // Tasks
 
-/** The sort key for a new task: after every task in the list (research R7). */
-async function keyAfterLast(listId: string): Promise<string> {
-  let last: string | null = null;
+/**
+ * The sort key for a new task: before every task in the list (feature 3b research R4). Only the new
+ * task gets a key; no other task changes (feature 3 research R7).
+ */
+async function keyBeforeFirst(listId: string): Promise<string> {
+  let first: string | null = null;
   await db.tasks
     .where("listId")
     .equals(listId)
     .each((task) => {
-      if (last === null || task.sortKey > last) last = task.sortKey;
+      if (first === null || task.sortKey < first) first = task.sortKey;
     });
-  return generateKeyBetween(last, null);
+  return generateKeyBetween(null, first);
 }
 
-/** Adds a task at the bottom of the list (TA-01, FR-018). */
+/**
+ * Adds a task at the top of the list (TA-01, changed 2026-12-14; feature 3b FR-014). In the other
+ * sort orders it takes its place by the sort, and is first again if the list is sorted manually.
+ */
 export async function createTask(
   listId: string,
   title: string,
@@ -130,13 +136,13 @@ export async function createTask(
     dueDate: options.dueDate ? dueDateSchema.parse(options.dueDate) : null,
     important: options.important ?? false,
   };
-  // Tasks added quickly one after another each go after the one before (SC-002).
+  // Tasks added quickly one after another each go before the one before (SC-002, FR-014).
   const change = async () => ({
     type: "task.create" as const,
     taskId,
     listId,
     ...fields,
-    sortKey: await keyAfterLast(listId),
+    sortKey: await keyBeforeFirst(listId),
   });
   await commit(change, (full, ctx) => writeTask(taskId, full, ctx));
   return taskId;
@@ -183,36 +189,13 @@ export async function setCompleted(
   });
 }
 
-/** Deletes a task. The row stays on the device for undo until the server has the deletion. */
+/**
+ * Deletes a task. The device stops showing it at once; the row is removed when the server has the
+ * deletion. There is no undo (TA-04, changed 2026-12-14): the server still accepts `task.restore`
+ * from devices on the previous version (feature 3b FR-017).
+ */
 export async function deleteTask(taskId: string): Promise<void> {
   await commit({ type: "task.delete", taskId }, (full, ctx) => writeTask(taskId, full, ctx));
-}
-
-/**
- * Undo for a deleted task (TA-04, rule 3). A `task.delete` that has not been sent is removed from
- * the outbox; otherwise a `task.restore` is queued. Either way the row comes back as it was.
- */
-export async function restoreTask(taskId: string): Promise<void> {
-  const rowKey = `task:${taskId}`;
-  let removed = false;
-  try {
-    await db.transaction("rw", allTables(), async () => {
-      const entries = await db.outbox.where("rowKey").equals(rowKey).sortBy("seq");
-      const waitingDelete = entries
-        .reverse()
-        .find((entry) => entry.change.type === "task.delete" && entry.sentAt === undefined);
-      if (!waitingDelete) return;
-      await db.outbox.delete(waitingDelete.seq!);
-      const task = await db.tasks.get(taskId);
-      if (task) await db.tasks.put({ ...task, deletedAt: null });
-      removed = true;
-    });
-  } catch (error) {
-    throw new NotSavedError(error);
-  }
-  if (!removed) {
-    await commit({ type: "task.restore", taskId }, (full, ctx) => writeTask(taskId, full, ctx));
-  }
 }
 
 // Settings

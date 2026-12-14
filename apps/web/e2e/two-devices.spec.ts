@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTasks, createList, device, tapCheckCircle, users, waitForSynced } from "./support";
+import {
+  addTasks,
+  createList,
+  device,
+  goBack,
+  tapCheckCircle,
+  users,
+  waitForSynced,
+} from "./support";
 
 /** What the app does when it comes to the foreground: sync. */
 async function toForeground(page: Page) {
@@ -26,8 +34,8 @@ test("a rename offline on one device and a completion on the other both stand", 
   const title = a.page.getByRole("textbox", { name: "Title" });
   await title.fill("Oat milk");
   await title.press("Enter");
-  await expect(a.page.getByText("Saved.")).toBeVisible();
-  await a.page.getByRole("link", { name: "Back to Shared" }).click();
+  await goBack(a.page);
+  await expect(a.page.getByRole("link", { name: "Oat milk" })).toBeVisible();
 
   // B completes it, online.
   await tapCheckCircle(b.page, "Milk");
@@ -60,7 +68,7 @@ test("a list deleted on one device disappears from the other", async ({ browser 
   await b.page.goto(listUrl);
   await expect(b.page.getByRole("heading", { level: 1, name: "Temporary" })).toBeVisible();
 
-  await a.page.getByRole("button", { name: "List options" }).click();
+  await a.page.getByRole("button", { name: "List menu" }).click();
   await a.page.getByRole("menuitem", { name: "Delete list" }).click();
   await a.page.getByRole("alertdialog").getByRole("button", { name: "Delete list" }).click();
   await expect(a.page).toHaveURL(/\/$/);

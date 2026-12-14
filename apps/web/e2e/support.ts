@@ -10,6 +10,7 @@ export const users = {
   kari: { email: "kari@example.com", name: "Kari Nordmann" },
   ola: { email: "ola@example.com", name: "Ola Nordmann" },
   nora: { email: "nora@example.com", name: "Nora Nordmann" },
+  per: { email: "per@example.com", name: "Per Nordmann" },
 } satisfies Record<string, TestUser>;
 
 /**
@@ -33,7 +34,8 @@ export async function signIn(page: Page, user: TestUser): Promise<void> {
   await page.getByLabel("Email").fill(user.email);
   await page.getByLabel("Name").fill(user.name);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(user.name.split(" ")[0]!);
+  // The home page's profile header names the user (feature 3b FR-001).
+  await expect(page.getByRole("button", { name: `Account menu, ${user.name}` })).toBeVisible();
 }
 
 /** A new browser context (another device) signed in as `user`, with English as its language. */
@@ -73,6 +75,21 @@ export async function waitForSynced(page: Page): Promise<void> {
   await expect(page.locator(".sync-banner")).toHaveAttribute("data-kind", "synced", {
     timeout: 10_000,
   });
+}
+
+/** Goes up one page with the back arrow (feature 3b FR-011). */
+export async function goBack(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+}
+
+/**
+ * The titles of a list's incomplete tasks, top to bottom. Waits until the list shows `count`
+ * tasks, so a list still filling up is not read too early.
+ */
+export async function taskTitles(page: Page, count: number): Promise<string[]> {
+  const titles = page.locator("ul.tasks").first().locator(".task-title");
+  await expect(titles).toHaveCount(count);
+  return titles.allTextContents();
 }
 
 /** Taps a task's check circle, as a person does: the visible circle, not the hidden checkbox. */

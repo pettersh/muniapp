@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../src/store/db";
 import { listsApi, seed } from "./lists-support";
-import { current, renderApp } from "./support";
+import { current, goToSettings, renderApp } from "./support";
 
 const en = translations.en;
 
@@ -53,8 +53,7 @@ describe("working offline (US3)", () => {
     await renderApp(`/lists/${list.id}`);
     await screen.findByRole("heading", { level: 1, name: "Groceries" });
     await addTask("Milk");
-    await userEvent.click(screen.getByRole("link", { name: en["list.allLists"] }));
-    await userEvent.click(await screen.findByRole("link", { name: en["home.settingsLink"] }));
+    await goToSettings();
     const status = await screen.findByTestId("sync-status");
 
     // The push is held: one change is waiting.
@@ -72,11 +71,11 @@ describe("working offline (US3)", () => {
     await renderApp(`/lists/${list.id}`);
     await screen.findByRole("heading", { level: 1, name: "Groceries" });
     await addTask("Milk");
-    await userEvent.click(screen.getByRole("link", { name: en["list.allLists"] }));
-    await userEvent.click(await screen.findByRole("link", { name: en["home.settingsLink"] }));
+    await goToSettings();
     const status = await screen.findByTestId("sync-status");
     await waitFor(() => expect(status.dataset.kind).toBe("offline"));
-    expect(status.textContent).toBe(`${en["sync.offline"]}. 1 change waiting`);
+    // The count of waiting changes is read from the device when the page opens.
+    await waitFor(() => expect(status.textContent).toBe(`${en["sync.offline"]}. 1 change waiting`));
   });
 
   it("names the task and the reason when the server refuses a change", async () => {
@@ -126,9 +125,9 @@ describe("working offline (US3)", () => {
     await renderApp(`/lists/${list.id}`);
     await screen.findByRole("heading", { level: 1, name: "Groceries" });
     await addTask("Milk");
-    await userEvent.click(screen.getByRole("link", { name: en["list.allLists"] }));
-    await userEvent.click(await screen.findByRole("link", { name: en["home.settingsLink"] }));
-    await screen.findByTestId("sync-status");
+    await goToSettings();
+    const status = await screen.findByTestId("sync-status");
+    await waitFor(() => expect(status.textContent).toMatch(/1 change waiting/));
     await userEvent.click(screen.getByRole("button", { name: en["settings.signOut"] }));
 
     const dialog = await screen.findByRole("alertdialog");

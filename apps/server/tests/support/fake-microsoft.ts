@@ -1,7 +1,7 @@
 // Drives sign-in against the fake Microsoft (research R12). The app runs in-process; the fake runs
 // as a real HTTP server, because Better Auth calls its token endpoint over the network. Each
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, beforeEach } from "vitest";
 import {
   startFakeMicrosoft,
   type FakeIdentity,
@@ -30,13 +30,38 @@ export function nextAddress(): string {
   return `10.${(addressCounter >> 16) & 255}.${(addressCounter >> 8) & 255}.${addressCounter & 255}`;
 }
 
-/** Starts the fake Microsoft once for the test file. */
+/**
+ * Microsoft Graph, where Better Auth fetches the user's picture during sign-in (feature 3b research
+ * R3). The fake Microsoft's tokens mean nothing to the real Graph, so it is answered here: by default
+ * with 404, no picture. A test sets `answer` to give a picture, an error, or to throw as a network
+ * error does. `requests` counts the calls.
+ */
+export const graph = {
+  answer: (_url: string): Response | Promise<Response> => new Response(null, { status: 404 }),
+  requests: 0,
+};
+
+const graphOrigin = "https://graph.microsoft.com/";
+
+/** Starts the fake Microsoft once for the test file, and answers for Microsoft Graph. */
 export function useFakeMicrosoft(): () => FakeMicrosoft {
   let fake: FakeMicrosoft | undefined;
+  const realFetch = globalThis.fetch;
   beforeAll(async () => {
     fake = await startFakeMicrosoft({ port: 0 });
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith(graphOrigin)) return realFetch(input, init);
+      graph.requests++;
+      return graph.answer(url);
+    };
+  });
+  beforeEach(() => {
+    graph.answer = () => new Response(null, { status: 404 });
+    graph.requests = 0;
   });
   afterAll(async () => {
+    globalThis.fetch = realFetch;
     await fake?.close();
   });
   return () => {

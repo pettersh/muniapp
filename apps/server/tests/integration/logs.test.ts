@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createTestApp, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { createTestApp, graph, useFakeMicrosoft } from "../support/fake-microsoft.js";
 import {
   allowedEmails,
   kari,
@@ -32,10 +32,15 @@ describe("no personal data in the logs", () => {
       "admin@example.com",
     ]);
 
-    // A sign-in in the same browser, and a profile change.
+    // A sign-in with a picture (feature 3b SC-009), the picture read back, and a profile change.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 9)]);
+    secrets.add(jpeg.toString("base64").slice(0, 40));
+    graph.answer = () => new Response(new Uint8Array(jpeg));
     const laptop = t.browser();
     await laptop.signIn({ email: "kari@example.com", name: "Kari Nordmann" });
     secrets.add(laptop.sessionToken()!);
+    expect(await (await laptop.request("/api/me")).text()).toContain("data:image/jpeg");
+    graph.answer = () => new Response(null, { status: 404 });
     await laptop.request("/api/me", { method: "PATCH", json: { displayName: "Kari Changed" } });
 
     // A rejected sign-in.
@@ -71,6 +76,7 @@ describe("no personal data in the logs", () => {
       expect(log, `the log contains ${secret}`).not.toContain(secret);
     }
     expect(log).not.toMatch(/@example\.com/i);
+    expect(log).not.toContain("data:image");
     expect(log).toContain('"reason":"not_invited"');
   });
 

@@ -6,7 +6,7 @@ import { formatDueDate } from "../lists/dates";
 import { save } from "../lists/save";
 import { createTask } from "../store/changes";
 import { DuePicker } from "./due-picker";
-import { CalendarIcon, PlusIcon } from "./icons";
+import { Icon } from "./icon";
 
 /**
  * Keeps the bottom bar above the on-screen keyboard where the browser does not shrink the page for
@@ -31,11 +31,18 @@ function useKeyboardOffset(): number {
 }
 
 /**
- * The field for new tasks, fixed at the bottom of the list (UX-02, FR-007, FR-020). Enter adds the
- * task and keeps the focus, so the next one can be typed at once (TA-01). The calendar button sets
- * a due date on the task being typed.
+ * The field for new tasks, fixed at the bottom of the list (UX-02, FR-007, FR-020). Enter or the
+ * plus icon adds the task and keeps the focus, so the next one can be typed at once (TA-01). The
+ * calendar icon sets a due date on the task being typed, shown as small text beside it.
  */
-export function TaskInput({ listId }: { listId: string }) {
+export function TaskInput({
+  listId,
+  onAdded,
+}: {
+  listId: string;
+  /** Called with the new task's ID once it is stored. */
+  onAdded?: (taskId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState<string | null>(null);
@@ -58,7 +65,10 @@ export function TaskInput({ listId }: { listId: string }) {
     setTitle("");
     setDueDate(null);
     inputRef.current?.focus();
-    if (!(await save(createTask(listId, parsed.data, { dueDate: due }))).saved) {
+    const result = await save(createTask(listId, parsed.data, { dueDate: due }));
+    if (result.saved) {
+      onAdded?.(result.value);
+    } else {
       // Give the text back, unless something new has been typed.
       setTitle((current) => (current === "" ? typed : current));
       setDueDate((current) => current ?? due);
@@ -87,12 +97,12 @@ export function TaskInput({ listId }: { listId: string }) {
           }}
           label={
             dueDate
-              ? `${t("taskInput.dueDate")}: ${formatDueDate(dueDate, i18n.language)}`
-              : t("taskInput.dueDate")
+              ? `${t("icons.dueDate")}: ${formatDueDate(dueDate, i18n.language)}`
+              : t("icons.dueDate")
           }
           buttonClassName="icon-button icon-button-list"
         >
-          <CalendarIcon />
+          <Icon name="calendarLtr" />
           {dueDate ? (
             <span className="due-chip">{formatDueDate(dueDate, i18n.language)}</span>
           ) : null}
@@ -115,8 +125,12 @@ export function TaskInput({ listId }: { listId: string }) {
             enterKeyHint="enter"
           />
         </TextField>
-        <Button type="submit" className="plus-button" aria-label={t("taskInput.add")}>
-          <PlusIcon />
+        <Button
+          type="submit"
+          className="icon-button icon-button-list"
+          aria-label={t("icons.addTask")}
+        >
+          <Icon name="add" />
         </Button>
       </div>
     </form>

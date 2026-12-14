@@ -14,6 +14,8 @@ describe("the admin page (US6)", () => {
     await renderApp("/admin");
     expect(await screen.findByText(en["admin.moreToCome"])).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(en["admin.title"]);
+    // The arrow goes home (feature 3b research R7).
+    expect(screen.getByRole("link", { name: en["common.back"] }).getAttribute("href")).toBe("/");
   });
 
   it("shows not available on 403", async () => {

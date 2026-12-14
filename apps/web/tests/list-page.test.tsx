@@ -30,10 +30,47 @@ describe("the list page (US1)", () => {
     expect((field() as HTMLInputElement).value).toBe("");
     expect(document.activeElement).toBe(field());
 
-    // Ten tasks with nothing but Enter between them (SC-002).
+    // Tasks with nothing but Enter between them (SC-002), each at the top (feature 3b FR-014).
     await userEvent.keyboard("A{Enter}B{Enter}C{Enter}");
-    await waitFor(() => expect(titles()).toEqual(["Milk", "A", "B", "C"]));
+    await waitFor(() => expect(titles()).toEqual(["C", "B", "A", "Milk"]));
     expect(document.activeElement).toBe(field());
+  });
+
+  it("puts a new task at the top, and scrolls it into view (feature 3b FR-014, FR-015)", async () => {
+    listsApi();
+    const [{ list }] = await seed([
+      { name: "Groceries", tasks: [{ title: "Eggs" }, { title: "Jam" }, { title: "Tea" }] },
+    ]);
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? "");
+    };
+    await renderApp(`/lists/${list.id}`);
+    await waitFor(() => expect(titles()).toEqual(["Eggs", "Jam", "Tea"]));
+    await userEvent.click(field());
+    await userEvent.keyboard("Milk{Enter}");
+    await userEvent.keyboard("Bread{Enter}");
+    await waitFor(() => expect(titles()).toEqual(["Bread", "Milk", "Eggs", "Jam", "Tea"]));
+    expect((field() as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(field());
+    await waitFor(() => expect(scrolled.some((text) => text.includes("Bread"))).toBe(true));
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("puts a new task in its place by the sort, when the list is not sorted manually", async () => {
+    listsApi();
+    const [{ list }] = await seed([
+      {
+        name: "Groceries",
+        taskSort: "alphabetical",
+        tasks: [{ title: "Apples" }, { title: "Tea" }],
+      },
+    ]);
+    await renderApp(`/lists/${list.id}`);
+    await waitFor(() => expect(titles()).toEqual(["Apples", "Tea"]));
+    await userEvent.click(field());
+    await userEvent.keyboard("Milk{Enter}");
+    await waitFor(() => expect(titles()).toEqual(["Apples", "Milk", "Tea"]));
   });
 
   it("adds nothing for an empty or spaces-only title, and says nothing", async () => {
@@ -56,12 +93,12 @@ describe("the list page (US1)", () => {
 
   it("sets a due date on the new task with the shortcut", async () => {
     await openList();
-    await userEvent.click(screen.getByRole("button", { name: en["taskInput.dueDate"] }));
+    await userEvent.click(screen.getByRole("button", { name: en["icons.dueDate"] }));
     await userEvent.click(await screen.findByRole("button", { name: en["dueShortcut.tomorrow"] }));
     // The button now says the date, and the focus is back in the field.
     await waitFor(() => expect(document.activeElement).toBe(field()));
     expect(
-      screen.getByRole("button", { name: new RegExp(`^${en["taskInput.dueDate"]}: `) }),
+      screen.getByRole("button", { name: new RegExp(`^${en["icons.dueDate"]}: `) }),
     ).toBeTruthy();
     await userEvent.keyboard("Bread{Enter}");
     await waitFor(async () =>
@@ -70,7 +107,7 @@ describe("the list page (US1)", () => {
       ]),
     );
     // The date is for that one task.
-    expect(screen.getByRole("button", { name: en["taskInput.dueDate"] })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en["icons.dueDate"] })).toBeTruthy();
   });
 
   it("shows due dates in text, and overdue in words and a symbol", async () => {
@@ -92,12 +129,12 @@ describe("the list page (US1)", () => {
     expect(within(now).getByText(en["task.dueToday"])).toBeTruthy();
   });
 
-  it("puts the list's color on the page, for the title, buttons and plus button", async () => {
+  it("puts the list's color on the page, for the title and its icons", async () => {
     await openList("Work", "green");
     const page = screen.getByRole("heading", { level: 1 }).closest(".page-list") as HTMLElement;
     expect(page.getAttribute("style")).toContain("--list-color: var(--color-list-green)");
-    expect(screen.getByRole("button", { name: en["taskInput.add"] }).className).toContain(
-      "plus-button",
+    expect(screen.getByRole("button", { name: en["icons.addTask"] }).className).toContain(
+      "icon-button-list",
     );
   });
 
@@ -108,7 +145,7 @@ describe("the list page (US1)", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: en["list.notFound.title"] }),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: en["common.backHome"] })).toBeTruthy();
+    expect(screen.getByRole("link", { name: en["common.back"] }).getAttribute("href")).toBe("/");
   });
 
   it.each([["nb"], ["en"]])("has no axe violations in %s", async (language) => {

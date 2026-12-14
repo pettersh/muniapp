@@ -20,7 +20,7 @@ The MVP contains all Must requirements. Each one belongs to exactly one feature 
 | 1 | Deployable skeleton | OS-02, OS-04, OS-05, OS-08, HO-01 to HO-03, HO-05 to HO-10, NF-10, NF-12, NF-20, PWA-04, OB-01, OB-04, OB-06, OB-09 | [001-deployable-skeleton](../specs/001-deployable-skeleton/spec.md) | In progress |
 | 2 | Sign-in and access | AC-01, AC-04, AC-07 to AC-11, AD-01, SV-01 to SV-06 | [002-sign-in-and-access](../specs/002-sign-in-and-access/spec.md) | Done, iPhone check pending |
 | 3 | Lists and tasks, working offline | L-01 to L-03, TA-01 to TA-06, UX-02, UX-03, UX-05 to UX-09, NF-04 to NF-07, PWA-02, PWA-03, PWA-07, and TA-08 (Should), which UX-05 needs | [003-lists-and-tasks-offline](../specs/003-lists-and-tasks-offline/spec.md) | Done, iPhone check pending |
-| 3b | UX update, closer to Microsoft To Do | UX-14 to UX-19, and the changes of 2026-12-14 to TA-01 (new tasks at the top), TA-04 (no undo), AC-01 and AC-04 (profile picture, ADR-025) | [005-ux-update](../specs/005-ux-update/spec.md) | Planned |
+| 3b | UX update, closer to Microsoft To Do | UX-14 to UX-19, and the changes of 2026-12-14 to TA-01 (new tasks at the top), TA-04 (no undo), AC-01 and AC-04 (profile picture, ADR-025) | [005-ux-update](../specs/005-ux-update/spec.md) | In progress |
 | 4 | Sharing and real-time updates | SH-01 to SH-07, CO-01 to CO-03, L-04, UX-04, AC-05, AC-12 | [004-sharing-and-real-time](../specs/004-sharing-and-real-time/spec.md) | Planned |
 | 5 | My Day | MD-01 to MD-06, MD-09 | | Not started |
 | 6 | Reminders and push notifications | NO-01, NO-02, PWA-06, HO-04 | | Not started |

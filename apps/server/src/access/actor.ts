@@ -10,7 +10,14 @@ export type SessionState = "none" | "unconfirmed" | "confirmed";
 /** What the actor middleware leaves in the context for the routes and for `me`. */
 export interface SessionInfo {
   state: SessionState;
-  user: { id: string; email: string; name: string; language: string | null } | null;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    language: string | null;
+    /** The user's own picture, for `GET /api/me` only (ADR-025). */
+    image: string | null;
+  } | null;
 }
 
 /**
@@ -46,10 +53,17 @@ export function actorMiddleware(auth: Auth | null, rules: AccessRules): Middlewa
 
     if (data) {
       const user = data.user as typeof data.user & { language?: string | null };
+      const image = typeof user.image === "string" ? user.image : null;
       const stillConfirmed = data.session.confirmedAt != null;
       c.set("session", {
         state: stillConfirmed ? "confirmed" : "unconfirmed",
-        user: { id: user.id, email: user.email, name: user.name, language: user.language ?? null },
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          language: user.language ?? null,
+          image,
+        },
       });
       if (stillConfirmed) {
         const actor: Actor = { userId: user.id, isAdmin: rules.isAdmin(user.email) };

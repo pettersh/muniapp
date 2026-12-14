@@ -1,6 +1,7 @@
 import {
   initials,
   language as languageSchema,
+  profilePicture,
   updateMeRequest,
   type MeResponse,
 } from "@muni/shared";
@@ -14,7 +15,7 @@ import type { WriteGate } from "../db/write-gate.js";
 import { validateJson } from "./validate.js";
 
 function toMe(
-  user: { id: string; name: string; email: string; language: string | null },
+  user: { id: string; name: string; email: string; language: string | null; image?: string | null },
   isAdmin: boolean,
   confirmDelete: boolean,
 ): MeResponse {
@@ -27,6 +28,8 @@ function toMe(
     language: language.success ? language.data : null,
     isAdmin,
     confirmDelete,
+    // The user's own picture (ADR-025). This route only ever answers about the signed-in user.
+    picture: profilePicture.safeParse(user.image).success ? user.image! : null,
   };
 }
 
@@ -41,7 +44,10 @@ function confirmDeleteOf(db: Db | undefined, userId: string): boolean {
   return row?.confirmDelete ?? true;
 }
 
-/** `GET /api/me` and `PATCH /api/me`, both signedIn (contracts/http-api.md). */
+/**
+ * `GET /api/me` and `PATCH /api/me`, both signedIn (contracts/http-api.md). `PATCH` cannot set the
+ * picture: the request schema refuses unknown fields (feature 3b contracts/me-api.md).
+ */
 export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate }): void {
   protectedRoute(app, {
     method: "get",

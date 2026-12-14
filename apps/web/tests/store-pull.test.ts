@@ -77,7 +77,7 @@ describe("storing a pull page (contracts/local-store.md rule 4)", () => {
     expect(await db.memberships.count()).toBe(0);
   });
 
-  it("removes a deleted task, but keeps one whose deletion is still waiting, for undo", async () => {
+  it("removes a deleted task, but keeps one whose deletion is still waiting", async () => {
     await ownedBy();
     const localList = await createList("Mine");
     const mine = await createTask(localList, "Mine");

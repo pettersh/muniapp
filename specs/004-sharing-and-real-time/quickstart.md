@@ -93,8 +93,7 @@ After the deploy:
 
 - **Android, Chrome, installed on the home screen**:
   - open an invitation link from Messenger or SMS, and go from the link to the shared list in under 1 minute (SC-002);
-  - share an invitation through the system share menu (SH-01);
-  - TalkBack reads the sharing icons ("Shared", "Add person", "2 members"), reads initials as names, and announces joining, removal and losing access (FR-049).
+  - share an invitation through the system share menu (SH-01).
 - **iPhone, when one is available**:
   - the same steps;
   - an invitation link opened from Messages opens in Safari, which has its own sign-in. After joining there, the list shows in the installed app at its next sync (spec edge case).

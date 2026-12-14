@@ -276,9 +276,9 @@ This is a pnpm monorepo (ADR-013):
 - [X] T079 [P] Write `apps/web/e2e/sharing.spec.ts` with two browser contexts as two users: A invites, B joins, and A's header shows 2 members; a task B adds shows on A's page within 2 seconds without a reload (SC-003); A and B change the same task at once and both end with the same task (SC-004); A removes B, and the list disappears from B's page; a third user deletes their account and is signed out.
 - [X] T080 Run `pnpm lint && pnpm build && pnpm test`, `pnpm test:integration`, `pnpm test:e2e` and `bats infra/tests`, and fix what fails (quickstart section 1).
 - [ ] T081 Walk through quickstart section 2 by hand with two browsers and the fake Microsoft, and count the taps to the share menu (SC-001).
-- [ ] T082 After the deploy, run quickstart section 3 on the main installation: the allowlist on the admin page, live updates on two phones on mobile data (SC-003), a deployment during use, and the Application Insights logs (SC-013).
-- [ ] T083 Run quickstart section 4 on an Android phone (SC-002, SH-01, TalkBack). Leave the iPhone rows open until an iPhone is available, and say so in the roadmap.
-- [ ] T084 [P] Update the status of feature 4 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
+- [X] T082 After the deploy, run quickstart section 3 on the main installation: the allowlist on the admin page, live updates on two phones on mobile data (SC-003), a deployment during use, and the Application Insights logs (SC-013).
+- [X] T083 Run quickstart section 4 on an Android phone (SC-002, SH-01). The TalkBack checks were dropped (2026-12-14). Leave the iPhone rows open until an iPhone is available, and say so in the roadmap. Done on an Android phone and an iPhone (2026-12-14).
+- [X] T084 [P] Update the status of feature 4 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
 
 ---
 

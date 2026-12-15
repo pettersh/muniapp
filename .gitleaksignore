@@ -1,0 +1,6 @@
+# Test values in old commits, found when the secret scan reads the whole history (a manual run of
+# the workflow). None is a real secret: two invitation tokens made from a repeated pattern, and a
+# made-up Better Auth secret for the fake Microsoft in the tests.
+8c10ab570f1ccbf05cf847f46cfafbf879e3d41c:apps/web/tests/invite-page.test.tsx:generic-api-key:11
+8c10ab570f1ccbf05cf847f46cfafbf879e3d41c:apps/web/tests/sharing-button.test.tsx:generic-api-key:40
+ea73f994192176cda127357c3419f5ff69bcebfe:apps/server/tests/support/fake-microsoft.ts:generic-api-key:68

@@ -133,7 +133,7 @@ Ola is a member of Anna's "Holiday packing" list. Anna removes him. His phone, i
 
 ### Edge Cases
 
-- **The phone is offline at the reminder's time**: the reminder is sent as usual, and the service that delivers notifications holds it for up to 1 hour and delivers it when the phone is online again. If the phone is not online within the hour, it is lost. This is the limit NO-01 accepts.
+- **The phone is offline at the reminder's time**: the reminder is sent as usual, and the service that delivers notifications holds it until 1 hour after the reminder's time, or at least 1 minute after it was sent, and delivers it when the phone is online again. If the phone is not online by then, it is lost. This is the limit NO-01 accepts.
 - **Notifications blocked in the phone's settings after they were turned on**: the device shows nothing, and the settings page shows "blocked" the next time it is opened.
 - **A device that no longer accepts notifications** (the app was uninstalled, the browser's data was cleared, or permission was taken away): the server stops sending to it once the delivering service says so, and the user's other devices are not affected.
 - **Signing out**: the device stops getting the user's notifications. **Another user signs in on the same device**: they get only their own notifications, after turning them on.
@@ -182,7 +182,7 @@ Ola is a member of Anna's "Holiday packing" list. Anna removes him. His phone, i
 - **FR-016**: A reminder MUST NOT be sent when, at its time, the task is completed or deleted, its list is deleted, or the user is no longer a member of the list.
 - **FR-017**: A reminder MUST be sent at most once to each device, also when it was changed on several devices, or when the server restarts or is deployed around its time.
 - **FR-018**: Reminders MUST be sent when nobody uses the app, without anything running on the phone. The always-running server MUST itself check for due reminders, at least once a minute, without a new service, job or Azure resource (HO-04, ADR-023, ADR-026). Only the instance that writes the database MUST send them (ADR-022).
-- **FR-019**: A reminder that reaches the server after its time, or falls due while the server is down, MUST be sent as soon as the server can, if it is at most 1 hour late. A reminder more than 1 hour late MUST NOT be sent, and the task page MUST show it as missed. A notification that the delivering service cannot hand to the phone within 1 hour MUST be dropped by that service, not delivered later.
+- **FR-019**: A reminder that reaches the server after its time, or falls due while the server is down, MUST be sent as soon as the server can, if it is at most 1 hour late. A reminder more than 1 hour late MUST NOT be sent, and the task page MUST show it as missed. A notification MUST carry a lifetime that ends 1 hour after the reminder's time, but at least 1 minute after it is sent, so that the delivering service drops it rather than delivering it later.
 
 **Notifications about lists**
 

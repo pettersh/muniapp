@@ -248,9 +248,9 @@ This is a pnpm monorepo (ADR-013):
 - [X] T063 [P] Update `apps/web/README.md` and `apps/server/README.md` where they list pages, tables, routes, change types or environment variables.
 - [X] T064 Run `pnpm lint && pnpm build && pnpm test`, `pnpm test:integration` and `pnpm test:e2e`, and fix what fails (quickstart section 1). Check that `dist/sw.js` starts with `importScripts("/push-sw.js")` and that `dist/push-sw.js` has no `import`.
 - [ ] T065 Walk through section 2 of `specs/007-reminders-and-push/quickstart.md` by hand with a built app, VAPID keys in `.env`, and a screen reader. Check in the browser's developer tools that every new icon control (the reminder row's close icon, the new-task chip, the settings card's button) has a touch target of at least 44 by 44 pixels (UX-14), and that the bell follows UX-15 (FR-035); axe does not check these.
-- [ ] T066 Before the deploy that turns notifications on, add the two Key Vault secrets to the main installation ([contracts/deploy-command.md](contracts/deploy-command.md#making-the-keys)). After it, run section 3 of `specs/007-reminders-and-push/quickstart.md`: the deploy log, two of your own devices, privacy with a second user, NO-02, a deployment at a reminder's minute, the Application Insights logs, and the cost after a week.
+- [X] T066 Before the deploy that turns notifications on, add the two Key Vault secrets to the main installation ([contracts/deploy-command.md](contracts/deploy-command.md#making-the-keys)). After it, run section 3 of `specs/007-reminders-and-push/quickstart.md`: the deploy log, two of your own devices, privacy with a second user, NO-02, a deployment at a reminder's minute, the Application Insights logs, and the cost after a week.
 - [ ] T067 Run section 4 of `specs/007-reminders-and-push/quickstart.md` on an Android phone and an iPhone with Muni on the home screen. Leave a row open if a phone is not available, and say so in `docs/roadmap.md`.
-- [ ] T068 [P] Update the status of feature 6 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
+- [X] T068 [P] Update the status of feature 6 in `docs/roadmap.md` and `AGENTS.md`, and the "Not yet checked" notes, when the feature is deployed and checked.
 
 ---
 

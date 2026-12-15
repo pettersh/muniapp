@@ -172,8 +172,8 @@ apps/server/src/
 apps/server/drizzle/0005_reminders.sql
 apps/server/tests/
 ├── unit/{access/policy,push/payload,push/send,reminders/sender,config}.test.ts, unit/migration-0005.test.ts
-└── integration/{reminders,push,list-notices,sync-access,members,account-delete,logs}.test.ts
-    └── setup/fake-push-service.ts
+├── integration/{reminders,push,list-notices,sync-access,members,account-delete,logs}.test.ts
+└── support/fake-push-service.ts
 
 apps/web/src/
 ├── push-sw.ts                # the service worker's push script, built to dist/push-sw.js

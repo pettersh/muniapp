@@ -297,7 +297,7 @@ The notifications go through the same pool as reminders (R7), and are sent witho
 
 **Decision**:
 
-- **Server**: a fake push service in the integration tests (`apps/server/tests/integration/setup/fake-push-service.ts`): a local HTTP server that answers like a real one (`201`, `404`, `410`, `429`, slow), and records each request's headers (`TTL`, `Urgency`, `Authorization: vapid …`) and body. The test makes its own device keys with `node:crypto`, and decrypts the body with `http_ece` (a development dependency, the library `web-push` itself uses), to prove the content arrives and is unreadable without the keys (FR-033). The sender's clock is injected, so tests move it.
+- **Server**: a fake push service in the integration tests (`apps/server/tests/support/fake-push-service.ts`): a local HTTP server that answers like a real one (`201`, `404`, `410`, `429`, slow), and records each request's headers (`TTL`, `Urgency`, `Authorization: vapid …`) and body. The test makes its own device keys with `node:crypto`, and decrypts the body with `http_ece` (a development dependency, the library `web-push` itself uses), to prove the content arrives and is unreadable without the keys (FR-033). The sender's clock is injected, so tests move it.
 - **Service worker**: unit tests of `push-sw.ts` with a fake `self`, `registration.showNotification` and `clients`.
 - **Web**: `PushManager`, `Notification` and the service worker registration are faked in the component tests, for every state in R12.
 - **End to end**: Playwright in Chromium for the reminder screens and offline reminders, with the browser's push API faked by an init script: a headless browser cannot reach a real push service.

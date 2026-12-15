@@ -1,6 +1,6 @@
 # ADR-024: Allowlist in the database, managed on the admin page
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-027
 - **Date:** 2026-12-11
 
 ## Context

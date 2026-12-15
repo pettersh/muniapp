@@ -121,7 +121,7 @@ Sharing happens through an invitation link or an email address, and all changes 
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | SH-01 | The owner can share a list by creating an invitation link and sending it through the phone's share menu (SMS, Messenger, email and so on). | Must |
-| SH-02 | Whoever opens the link must sign in or create an account before getting access. When the setting in AC-13 is on, the link cannot be used to create an account: only people who already have an account can use it. | Must |
+| SH-02 | Whoever opens the link must sign in before getting access. A person who already has an account joins the list. A person without an account sends a request to join backed by the owner, and gets an account and joins the list only when the administrator approves it (AD-11) (changed 2026-12-15, ADR-027). | Must |
 | SH-03 | An invitation link can be used once. It stops working when someone has used it to join the list, after 7 days, or when the owner revokes it. To invite several people, the owner creates one link per person. | Must |
 | SH-04 | Everyone who is invited gets the role Editor. | Must |
 | SH-05 | The list shows who the members are, with name and initials. | Must |
@@ -170,11 +170,11 @@ Notifications should be few and useful, and sign-in should not require a separat
 | AC-07 | The user can use the app on several devices with the same account. | Must |
 | AC-08 | The app has no usernames, passwords or one-time codes of its own. All sign-in goes through Microsoft, Google or Apple. | Must |
 | AC-09 | The user must sign in before the app can be used. There is no guest mode. | Must |
-| AC-10 | A new account is created only if the person arrives through a valid invitation link, or has an email address on the allowlist. Others are told that they need an invitation, and no account is created. | Must |
+| AC-10 | A new account is created only for the administrator (AC-11), for an email address on the allowlist (AC-12), through the administrator's invitation link to Muni (AD-10), or when the administrator approves a request to join (AD-11). Others are told that Muni is by invitation only, and can ask to join (changed 2026-12-15, ADR-027). | Must |
 | AC-11 | The administrator is set by email address in an environment variable when the server is installed, and can always sign in. | Must |
 | AC-12 | The administrator manages the allowlist of email addresses on the admin page. A change applies at the next sign-in, without a code change or a deployment (ADR-024). | Must |
-| AC-13 | A setting makes it so that only the administrator can invite new people to the app. Owners can then only share lists with users who already have an account, and invitation links to lists do not create accounts (SH-02). This setting takes precedence over the sharing requirements, so the administrator controls the total number of users. | Should |
-| AC-14 | The administrator can block a user, so that the user can no longer sign in. The user's lists and data are not deleted. | Should |
+| AC-13 | Replaced by ADR-027: only the administrator lets new people in, always, through the allowlist, the invitation to Muni (AD-10) and approved requests to join (AD-11). Not a setting (changed 2026-12-15). | – |
+| AC-14 | The administrator can block a user, so that the user can no longer sign in. The user's lists and data are not deleted, and their shared lists keep them as owner. Moved to the MVP, to match AD-04 (changed 2026-12-15, [feature 7 spec](../specs/008-admin-page/spec.md)). | Must |
 
 ### 6.3 Administration
 
@@ -187,10 +187,16 @@ The administrator has a separate admin page in the app with an overview of users
 | AD-03 | The admin page shows new sign-ups in the last 30 days, and how each user got in: by invitation (and from whom) or through the allowlist. | Must |
 | AD-04 | The administrator can block and unblock a user from the admin page (see AC-14). | Must |
 | AD-05 | The admin page never shows names or content of other people's lists and tasks, only counts. | Must |
-| AD-06 | The administrator gets a push notification when a new user signs up. | Should |
-| AD-07 | The admin page shows key figures: number of users, active users in the last 7 and 30 days, total number of lists and tasks, the database size and the time of the last copy to Blob Storage. | Should |
+| AD-06 | The administrator gets a push notification when a new request to join arrives (changed 2026-12-15, ADR-027). | Must |
+| AD-07 | The admin page shows usage statistics: the number of users (active and blocked); active users in the last day, 7 days and 30 days, also as a share of all users; the total number of lists, and of open and completed tasks; tasks completed on each of the last 7 days; the share of users who have a shared list, have used My Day in the last 7 days, and have set a reminder in the last 30 days; and signed-in devices by platform (iPhone or iPad, Android, desktop). Users, tasks completed, features and devices are also shown as simple charts. Only totals are shown, never per list (AD-05). Moved to the MVP; the database size and the time of the last copy to Blob Storage moved to AD-12 (changed 2026-12-15, [feature 7 spec](../specs/008-admin-page/spec.md)). | Must |
 | AD-08 | Rejected sign-in attempts (people without an invitation or a place on the allowlist) are logged with time and sign-in method, so that the administrator can see them in Application Insights. | Could |
 | AD-09 | Merged into AC-12 (ADR-024). | – |
+| AD-10 | The administrator can invite a person to Muni without sharing a list, with a one-time invitation link created on the admin page and sent through the phone's share menu. The link can be used once, stops working after 7 days or when the administrator revokes it, and creates an account for a person who has none, with no request. Only the administrator can create such links (added 2026-12-15, ADR-027). | Must |
+| AD-11 | A person without an account can ask to join: from a list invitation, backed by the owner who created it (SH-02), or, when sign-in is refused, without a backer and with an optional short message. The administrator approves or declines each request on the admin page, with no automatic approval. The person sees the outcome when they next open the link or sign in, and the backer gets a push notification. Requests not decided in 14 days expire. The administrator can turn off requests without a backer, and their number is limited. A request's personal data is cleared once it is decided or has expired (changed 2026-12-15, ADR-027). | Must |
+| AD-12 | The admin page shows the installation's health: the database size, the time of the last copy to Blob Storage, and the other figures feature 8 settles, so that the administrator can see whether something is wrong without Azure. Split from AD-07 (added 2026-12-15). | Must |
+| AD-13 | The administrator sets a user limit on the admin page, 20 by default. The limit is soft: approving a request or using an invitation above it is possible, after a warning (added 2026-12-15, ADR-027). | Must |
+| AD-14 | Each request to join shows decision support: users against the user limit, including open requests; active users in the last 30 days; the backer's record (how long they have used Muni, how many people they have brought in, and how many of those are active or blocked); and a short verdict with any warnings. Cost against the budget and the installation's health are added with AD-12. The system advises, and the administrator decides (added 2026-12-15, ADR-027). | Must |
+| AD-15 | Muni says clearly that it is by invitation only: on the sign-in page, when sign-in is refused, when an owner shares a list, on an invitation, and in settings. Pages for people without an account say who runs Muni only with a short text the administrator writes, never the administrator's name or email address (added 2026-12-15, ADR-027). | Must |
 
 ## 7. User experience
 
@@ -390,7 +396,8 @@ The data model has nine entities. The core is User, List and Task, and Membershi
 | AuthIdentity | id, user\_id, provider (microsoft, google, apple), external\_id, created\_at | Makes it possible to link several sign-in methods to the same user (AC-01 to AC-03). provider + external\_id is unique. |
 | List | id, name, color, icon, created\_at, updated\_at, deleted\_at | deleted\_at is used for the trash (L-07). |
 | Membership | list\_id, user\_id, role (owner, editor), sort\_order, task\_sort, notify\_changes, added\_at | Links users to lists. Exactly one row per list has the role owner. sort\_order is the user's own order on the home page (L-05), task\_sort is the user's sort choice for the list (UX-05), and notify\_changes controls NO-04. |
-| Invitation | id, list\_id, token\_hash, created\_by, email (optional), expires\_at, revoked\_at | Invitation links (SH-01 to SH-03). Only a hash of the token is stored. |
+| Invitation | id, list\_id (optional), token\_hash, created\_by, email (optional), expires\_at, revoked\_at | Invitation links (SH-01 to SH-03). Only a hash of the token is stored. An invitation without a list is the administrator's invitation to Muni itself (AD-10, changed 2026-12-15). |
+| JoinRequest | id, name, email, provider, external\_id, identity\_fingerprint, invitation\_id (optional), message, status (open, approved, declined, withdrawn, expired), created\_at, decided\_at, decided\_by | A request to join (AD-11, ADR-027). invitation\_id links a request backed by a list invitation to its owner and list. name, email, external\_id and message are cleared when the request is decided or expires; the row is kept for counts. After a decline or expiry, identity\_fingerprint, a one-way hash of the sign-in identity, is kept for 30 days and then cleared. |
 | Task | id, list\_id, title, note, due\_date, important, completed\_at, completed\_by, created\_by, assigned\_to, sort\_order, created\_at, updated\_at, deleted\_at | completed\_at is empty when the task is not completed. sort\_order is a text key that makes it possible to move one task without changing the others. |
 | MyDayItem | user\_id, task\_id, date, added\_at, updated\_at, deleted\_at | Personal (MD-06). One row per user and task, reused when the task is added again. Only items with today's date on the device are shown, so My Day is "cleared" at midnight without a job on the server (MD-05). sort\_order comes with MD-08 (changed 2026-12-14, [feature 5 research R1](../specs/006-my-day/research.md#r1-a-my-day-entry-one-row-per-user-and-task-reused-across-days)). |
 | Reminder | user\_id, task\_id, remind\_at, outcome, outcome\_at, updated\_at, deleted\_at | Personal. One row per user and task, reused when a reminder is set again. The server finds reminders that are due and sends web push (NO-01). outcome says what happened when the time came: sent, missed (more than 1 hour late) or skipped (the task was done or gone) (changed 2026-12-15, [feature 6 research R1](../specs/007-reminders-and-push/research.md#r1-a-reminder-one-row-per-user-and-task-like-a-my-day-entry)). |
@@ -424,8 +431,8 @@ If the PWA falls short, for example for reliable offline reminders or widgets, t
 
 **Open questions:**
 
-- [ ] When only the administrator can invite (AC-13): does that happen only through the allowlist, or with a separate invitation link to the app?
-- [ ] When a user is blocked (AC-14): should ownership of the user's lists be transferred, as when an account is deleted, or should the lists stay as they are?
+- [x] When only the administrator can invite (AC-13): does that happen only through the allowlist, or with a separate invitation link to the app? Answered (2026-12-15): also with a one-time invitation link to Muni, not tied to a list, which only the administrator can create (AD-10). Later the same day, ADR-027 replaced AC-13: only the administrator lets new people in, always, and people can request to join (AD-11).
+- [x] When a user is blocked (AC-14): should ownership of the user's lists be transferred, as when an account is deleted, or should the lists stay as they are? Answered in [feature 7's spec](../specs/008-admin-page/spec.md) (2026-12-15): the lists stay as they are, so that unblocking undoes the block completely.
 - [x] Per-field conflicts (CO-02), how rejected changes are shown, and text length limits: answered in [feature 3's spec](../specs/003-lists-and-tasks-offline/spec.md) (2026-12-11). The last change wins for each field; a rejected change gives a short message and the server's version is shown; list names have 1–100 characters and task titles 1–255.
 - [ ] Remaining details: time zones, signing in again after installing on iPhone, and data in backups after an account is deleted.
 - [ ] Sketches of screens and the main user journeys.

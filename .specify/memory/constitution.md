@@ -1,10 +1,11 @@
 <!--
 Sync Impact Report
-- Version change: 1.4.0 → 1.4.1
-- Modified principles: VII. Simple and Cheap to Run (reminders are checked by a timer in the
-  always-running server, run only by the instance holding the writer lease, and sent as web push;
-  no scheduled job. ADR-026, which supersedes ADR-005. The timer runs inside the one replica, so the
-  rule against a new service or always-on process is unchanged)
+- Version change: 1.4.1 → 1.5.0
+- Modified principles: II. The Server Decides Access (only the administrator lets new people in:
+  a new account is created only for the administrator, an allowlisted address, the administrator's
+  invitation to Muni, or an approved request to join; a list invitation to a person without an
+  account becomes a request. ADR-027, which supersedes ADR-024. ADR references updated from ADR-008,
+  which ADR-024 superseded, to ADR-027)
 - Modified sections: none
 - Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
 - Follow-up TODOs: none
@@ -34,17 +35,20 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   but never enforces rules.
 - Roles are `owner` and `editor` on a membership, with exactly one owner per list. Only the owner
   invites, removes members, deletes the list and transfers ownership. The administrator role gives
-  no access to lists (ADR-008, ADR-009).
+  no access to lists (ADR-009, ADR-027).
 - Sign-in is only through external providers via Better Auth; there are no passwords, one-time
-  codes or guest mode of our own. New accounts require a valid invitation or an allowlisted
-  email address (ADR-007, ADR-008).
+  codes or guest mode of our own (ADR-007).
+- Only the administrator lets new people in. A new account is created only for the administrator,
+  an allowlisted email address, the administrator's invitation to Muni, or a request to join that
+  the administrator has approved. A list invitation to a person without an account becomes a
+  request; nothing is approved automatically (ADR-027).
 - Real-time messages go only to members of the list that changed (ADR-012).
 
 ### III. Offline First
 
 - The web app reads from and writes to its local IndexedDB copy first, and sends changes through a
   local change queue when online (ADR-011). Every user-facing feature MUST work offline unless the
-  spec states why it cannot (for example sign-in or accepting an invitation).
+  spec states why it cannot (for example sign-in, accepting an invitation or a request to join).
 - IDs are UUIDs generated in the app. The server sets `updated_at` on every row, deleted rows are
   kept with `deleted_at`, and concurrent changes resolve as last write wins (ADR-011).
 - Muni is a PWA, installable from the home screen on Android and iPhone; no native apps (ADR-001).
@@ -122,4 +126,4 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   committed together with any ADR that caused them.
 - [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
 
-**Version**: 1.4.1 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-15
+**Version**: 1.5.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-15

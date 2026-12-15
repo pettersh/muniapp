@@ -31,7 +31,7 @@
 
 ## Notes
 
-- Three questions were answered on 2026-12-15 (see the spec's Clarifications): no notification for joining by link until SH-08 (Q1); a check inside the always-running server instead of a scheduled job, which needs a new ADR that supersedes ADR-005 and changes HO-04 and OB-08 (Q2); late reminders are sent if at most 1 hour late, otherwise shown as missed (Q3). All items pass.
+- Three questions were answered on 2026-12-15 (see the spec's Clarifications): no notification for joining by link until SH-08 (Q1); a check inside the always-running server instead of a scheduled job, recorded in ADR-026, which supersedes ADR-005, with HO-04 and OB-08 changed (Q2); late reminders are sent if at most 1 hour late, otherwise shown as missed (Q3). All items pass.
 - Web push and VAPID appear only where the requirements themselves name them (NO-01, section 9). `.env.example` in FR-037 is a project rule (ADR-015), as in earlier specs.
 - The bold group labels in Functional Requirements trigger markdownlint MD036, as in feature 5's spec; kept for consistency.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`.

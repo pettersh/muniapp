@@ -1,10 +1,11 @@
 <!--
 Sync Impact Report
-- Version change: 1.3.2 → 1.4.0
-- Modified principles: VII. Simple and Cheap to Run (the server keeps one replica running instead of
-  scaling to zero, ADR-023, which supersedes ADR-002; that replica is the app itself, so the rule
-  against a new always-on process is unchanged; the reminder rule no longer says the server sleeps)
-- Modified sections: Technology table (Hosting cites ADR-023)
+- Version change: 1.4.0 → 1.4.1
+- Modified principles: VII. Simple and Cheap to Run (reminders are checked by a timer in the
+  always-running server, run only by the instance holding the writer lease, and sent as web push;
+  no scheduled job. ADR-026, which supersedes ADR-005. The timer runs inside the one replica, so the
+  rule against a new service or always-on process is unchanged)
+- Modified sections: none
 - Templates requiring updates: none (plan, spec and tasks templates read this file at runtime)
 - Follow-up TODOs: none
 -->
@@ -74,7 +75,8 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   real-time updates. That replica is the app itself, not an extra always-on process.
 - Data lives in SQLite, replicated to Blob Storage with Litestream (ADR-003, ADR-004). Only the instance
   holding the writer lease writes the database or runs Litestream; all writes go through the server's
-  write path (ADR-022). Reminders use a scheduled job and web push (ADR-005).
+  write path (ADR-022). Reminders are checked by a timer in the server, run only by that
+  instance, and sent as web push; there is no scheduled job (ADR-026).
 - A plan MUST NOT add a new service, database, queue or always-on process. If a feature cannot be
   built within these limits, write a new ADR first.
 
@@ -120,4 +122,4 @@ Where this file and an accepted ADR disagree, the ADR wins and this file must be
   committed together with any ADR that caused them.
 - [AGENTS.md](../../AGENTS.md) remains the runtime guide for coding agents.
 
-**Version**: 1.4.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-10
+**Version**: 1.4.1 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-15

@@ -10,7 +10,7 @@
 
 **Covers**: NO-01, NO-02, PWA-06, HO-04 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md)). Also the reminder on the task page (section 7.1 of the requirements), the reminder shortcut in the input field that UX-02 asks for and feature 3 left for this feature (feature 3 FR-020), and "notifications" on the settings page (section 7.1).
 
-**Relies on**: ADR-001, ADR-005 (to be superseded, FR-018), ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, ADR-015, ADR-023
+**Relies on**: ADR-001, ADR-005 (superseded by ADR-026 for how reminders are checked), ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, ADR-015, ADR-022, ADR-023, ADR-026
 
 ## Overview
 
@@ -29,7 +29,7 @@ Notifications about changes in shared lists (NO-04, NO-05), notifications about 
 ### Session 2026-12-15
 
 - Q: NO-02 asks for a notification when the user is "invited to" a list. In the MVP a user joins only by opening an invitation link and tapping "Join" themselves (feature 4 FR-007). What should "invited" send? → A: Nothing in this feature. The user already knows, because they joined themselves. The notification for being added comes with adding a user directly by email (SH-08). In the MVP, NO-02 covers being removed from a list and a list being deleted by its owner (FR-020 to FR-024).
-- Q: HO-04 and ADR-005 describe a scheduled job that wakes the server when a reminder is due, because the server used to sleep. Since ADR-023 the server always runs. A job, or a check inside the server? → A: A check inside the always-running server, as ADR-023 foresees. It adds no Azure resource and no cost, and checks often enough to keep well within NO-01's 5 minutes. Only the instance that writes the database sends reminders (ADR-022). This needs a new ADR that supersedes ADR-005, and changes to HO-04, to OB-08 (no job to fail) and to the hosting table in section 9.1 of the requirements, written before or with the plan (FR-018).
+- Q: HO-04 and ADR-005 describe a scheduled job that wakes the server when a reminder is due, because the server used to sleep. Since ADR-023 the server always runs. A job, or a check inside the server? → A: A check inside the always-running server, as ADR-023 foresees. It adds no Azure resource and no cost, and checks often enough to keep well within NO-01's 5 minutes. Only the instance that writes the database sends reminders (ADR-022). [ADR-026](../../docs/adr/0026-reminders-checked-by-the-always-running-server.md) supersedes ADR-005, and HO-04, OB-08 (no job to fail) and the hosting table in section 9.1 of the requirements are changed (FR-018).
 - Q: A reminder can reach the server after its time, because it was set on a device that synced late, or because the server was down or being deployed. What happens to it? → A: It is sent as soon as the server can, if it is at most 1 hour late. A reminder more than 1 hour late is not sent, and the task page shows it as missed. The limit is fixed, not a setting, and the notification itself also gives up after 1 hour if the phone cannot be reached (FR-019). Together with sending through the change queue (FR-025), this answers the roadmap's open question for feature 6.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -181,7 +181,7 @@ Ola is a member of Anna's "Holiday packing" list. Anna removes him. His phone, i
 - **FR-015**: The notification MUST show the task's title, and the list's name, as they are when it is sent. Tapping it MUST open the app on that task's page.
 - **FR-016**: A reminder MUST NOT be sent when, at its time, the task is completed or deleted, its list is deleted, or the user is no longer a member of the list.
 - **FR-017**: A reminder MUST be sent at most once to each device, also when it was changed on several devices, or when the server restarts or is deployed around its time.
-- **FR-018**: Reminders MUST be sent when nobody uses the app, without anything running on the phone. The always-running server MUST itself check for due reminders, at least once a minute, without a new service, job or Azure resource (HO-04 as changed, ADR-023). Only the instance that writes the database MUST send them (ADR-022). This replaces the scheduled job of ADR-005 and needs a new ADR (see Clarifications).
+- **FR-018**: Reminders MUST be sent when nobody uses the app, without anything running on the phone. The always-running server MUST itself check for due reminders, at least once a minute, without a new service, job or Azure resource (HO-04, ADR-023, ADR-026). Only the instance that writes the database MUST send them (ADR-022).
 - **FR-019**: A reminder that reaches the server after its time, or falls due while the server is down, MUST be sent as soon as the server can, if it is at most 1 hour late. A reminder more than 1 hour late MUST NOT be sent, and the task page MUST show it as missed. A notification that the delivering service cannot hand to the phone within 1 hour MUST be dropped by that service, not delivered later.
 
 **Notifications about lists**
@@ -251,7 +251,7 @@ Ola is a member of Anna's "Holiday packing" list. Anna removes him. His phone, i
 - **The notification shows the task's title and the list's name.** Web push encrypts the content for the receiving device, so the services that deliver it cannot read it (FR-033); the server does not log it (ADR-014).
 - **Notifications go to every device where the user turned them on**, not only the one where the reminder was set. Each device is turned on and off by itself.
 - **Sent reminders stay on the task**, shown as past on the task page, until the user sets a new one or removes it. They are deleted with the task, the list or the account.
-- **The metrics for failed and late notifications** (OB-05) come in feature 8. With no scheduled job, OB-08's alert for a failed reminder job is changed with the new ADR, for example to an alert when reminders are sent late; feature 8 builds it. This feature logs failures without personal data, so feature 8 can build on them.
+- **The metrics for failed and late notifications** (OB-05) come in feature 8. With no scheduled job, OB-08 now asks for an alert when reminders are sent late or the server stops checking for them (ADR-026); feature 8 builds it. This feature logs failures without personal data, so feature 8 can build on them.
 - **An iPhone needs Muni on the home screen** for notifications (iOS 16.4 or newer). The install prompt and guide are improved in feature 8 (PWA-01, PWA-05); this feature shows a short explanation where notifications are turned on.
 - **Delivery depends on the phone's and browser's own push service** (Google, Apple, Mozilla, Microsoft). Muni needs no Apple Developer account and no Firebase project (section 9 of the requirements). Battery savers on some Android phones may delay notifications; that is outside Muni's control.
 - **NO-02 for a deleted list**: a member whose list is deleted by the owner loses it just as a removed member does, so they are told the same way. Leaving a list, done by the user themselves, sends nothing.

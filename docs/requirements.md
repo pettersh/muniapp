@@ -151,7 +151,7 @@ Notifications should be few and useful, and sign-in should not require a separat
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | NO-01 | The user can set a reminder (date and time) on a task and gets a push notification. The notification is sent from the server as web push, so the phone must be online at the time. The reminder can arrive up to 5 minutes after the chosen time. | Must |
-| NO-02 | The user gets a push notification when they are invited to or removed from a list. | Must |
+| NO-02 | The user gets a push notification when they are invited to or removed from a list, and when the owner deletes a list they are a member of. While users join only through an invitation link they open themselves (SH-01), joining sends nothing; the notification for being added comes with SH-08 (changed 2026-12-15, [feature 6 spec](../specs/007-reminders-and-push/spec.md)). | Must |
 | NO-03 | The user gets a push notification when a task is assigned to them. | Should |
 | NO-04 | The user can turn notifications about changes on and off per list. The default is off. | Should |
 | NO-05 | Notifications about many changes in the same list are combined into one notification (at most one per 15 minutes per list). | Should |
@@ -308,7 +308,7 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 | Server and web app | Azure Container Apps (consumption-based) | Runs the container, with HTTPS and a custom domain |
 | Database | SQLite in the container | All data, see section 10 |
 | Backup | Litestream to Azure Blob Storage | Continuous copy of the database and restore on startup |
-| Reminders | Container Apps Job (scheduled) | Wakes the server when a reminder is due |
+| Reminders | A timer in the server (ADR-026) | Checks every minute for reminders that are due, and sends them as web push |
 | Container registry | GitHub Container Registry | Stores the container image, free for public repos |
 | Secrets | Azure Key Vault | Secrets and the administrator's email address, read by the container through a managed identity. The allowlist is in the database (ADR-024). |
 | Deployment | GitHub Actions, Bicep and one deploy command | Builds, tests and deploys on every push to `main`, and publishes releases that others deploy with the same command, see [deployment.md](deployment.md) |
@@ -318,7 +318,7 @@ The whole server runs in one container on Azure Container Apps: the web app, the
 | HO-01 | Container Apps is set to a minimum of 1 and a maximum of 1 replica, so the app never waits for a cold start (ADR-023). Only one process may write to SQLite. | Must |
 | HO-02 | On startup, Litestream restores the database from Blob Storage before the server accepts requests. | Must |
 | HO-03 | Changes are copied to Blob Storage within a few seconds. After a crash, only the last few seconds of changes can be lost. | Must |
-| HO-04 | When someone sets a reminder, the server stores the time of the next reminder in Blob Storage. A scheduled job checks this every 5 minutes and wakes the server only when a reminder is due. | Must |
+| HO-04 | The server, which always runs (HO-01), checks for due reminders at least once a minute and sends them, without a scheduled job or another Azure resource. Only the instance that writes the database sends reminders. A reminder that falls due while the server is down is sent when it is back, if it is at most 1 hour late (changed 2026-12-15, ADR-026). | Must |
 | HO-05 | All resources are in Norway East or another region in the EU/EEA. | Must |
 | HO-06 | The installation's resource group has a budget alert at NOK 100 per month. | Must |
 | HO-07 | The Azure resources are described as code in Bicep in the repo, so that others can set up their own installation from a clone of the repo, without code changes (ADR-021). | Must |
@@ -377,7 +377,7 @@ The server uses OpenTelemetry and sends logs, traces and metrics to Application 
 | OB-05 | The server measures response time and error rate per endpoint, cold start time, the number of real-time connections, Litestream replication lag, failed push notifications, and reminders sent late. | Must |
 | OB-06 | The server has a health endpoint (/health) that checks that the database has been restored and can be written to. Container Apps uses it to decide when the container is ready. | Must |
 | OB-07 | No external uptime tests that check the app regularly are set up, because they keep the container awake. | Must |
-| OB-08 | The administrator gets an email alert when Litestream replication fails, when the reminder job fails, and when the error rate rises sharply. | Must |
+| OB-08 | The administrator gets an email alert when Litestream replication fails, when reminders are sent late or the server stops checking for them, and when the error rate rises sharply (changed 2026-12-15, ADR-026). | Must |
 | OB-09 | Log Analytics has a daily cap of 100 MB, and data is retained for 30 days. | Must |
 
 ## 10. Data model

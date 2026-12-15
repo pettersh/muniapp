@@ -12,7 +12,7 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-002](0002-hosting-on-azure-container-apps.md) | Hosting on Azure Container Apps | Superseded by ADR-023 |
 | [ADR-003](0003-sqlite-as-database.md) | SQLite as the database | Accepted |
 | [ADR-004](0004-backup-with-litestream.md) | Backup with Litestream to Azure Blob Storage | Accepted |
-| [ADR-005](0005-reminders-with-scheduled-job-and-web-push.md) | Reminders with a scheduled job and web push | Accepted |
+| [ADR-005](0005-reminders-with-scheduled-job-and-web-push.md) | Reminders with a scheduled job and web push | Superseded by ADR-026 |
 | [ADR-006](0006-server-in-typescript-on-nodejs.md) | Server in TypeScript on Node.js | Accepted |
 | [ADR-007](0007-sign-in-with-microsoft-and-google.md) | Sign-in with Microsoft and Google, without our own passwords | Accepted |
 | [ADR-008](0008-access-via-invitation-and-allowlist.md) | Access to the app via invitation and allowlist | Superseded by ADR-024 |
@@ -33,3 +33,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-023](0023-hosting-on-azure-container-apps-with-one-replica-always-running.md) | Hosting on Azure Container Apps with one replica always running | Accepted |
 | [ADR-024](0024-allowlist-in-the-database.md) | Allowlist in the database, managed on the admin page | Accepted |
 | [ADR-025](0025-profile-picture-from-the-sign-in-account.md) | Profile picture from the sign-in account | Accepted |
+| [ADR-026](0026-reminders-checked-by-the-always-running-server.md) | Reminders checked by the always-running server | Accepted |

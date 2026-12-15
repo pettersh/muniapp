@@ -1,6 +1,6 @@
 # ADR-005: Reminders with a scheduled job and web push
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-026
 - **Date:** 2026-11-30
 
 ## Context

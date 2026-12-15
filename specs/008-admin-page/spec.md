@@ -8,7 +8,7 @@
 
 **Input**: User description: "Admin page" AD-02 to AD-05. Roadmap feature 7.
 
-**Covers**: AD-02, AD-03, AD-04, AD-05, AD-07, AC-14 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md)). AD-04 builds blocking, which AC-14 describes; AC-14 and AD-07 were moved to Must for this (see Clarifications). The administrator's invitation to Muni (AD-10), first specified here, moved to feature 7b.
+**Covers**: AD-01 (changed: a second page for the administrator), AD-02, AD-03, AD-04, AD-05, AD-07, AC-14 (see [requirements](../../docs/requirements.md) and [roadmap](../../docs/roadmap.md)). AD-04 builds blocking, which AC-14 describes; AC-14 and AD-07 were moved to Must for this (see Clarifications). The administrator's invitation to Muni (AD-10), first specified here, moved to feature 7b.
 
 **Relies on**: ADR-009, ADR-010, ADR-011, ADR-013, ADR-014, ADR-022, ADR-023, ADR-024 (superseded by ADR-027), ADR-025, ADR-026, ADR-027
 
@@ -22,9 +22,9 @@ The admin page shows people, never what they keep in Muni. It shows how many lis
 
 Feature 4 put the allowlist on the admin page (AC-12, ADR-024). This feature places the users beside it, so that who is in, how they got in, and who may join are managed in one place.
 
-Below the users, a statistics section shows how Muni is used, in counts and small charts: how many of the users were active this week, how many tasks were completed each day, how many use sharing, My Day and reminders, and which kinds of devices they use (AD-07). Like the rest of the page, it shows only totals.
+Below "Admin" in the profile menu, a second page for the administrator, "Usage and health", shows how Muni is used, in counts and small charts: how many of the users were active this week, how many tasks were completed each day, how many use sharing, My Day and reminders, and which kinds of devices they use (AD-07). Like the admin page, it shows only totals.
 
-The installation's health (AD-12) comes in feature 8. Making Muni invite-only, with the administrator's invitation to Muni, requests to join, a user limit and decision support (ADR-027), comes in feature 7b, which builds on this page. A log of rejected sign-ins (AD-08) is not in either.
+The installation's health (AD-12) comes in feature 8, on the same Usage and health page. Making Muni invite-only, with the administrator's invitation to Muni, requests to join, a user limit and decision support (ADR-027), comes in feature 7b, which builds on this page. A log of rejected sign-ins (AD-08) is not in either.
 
 ## Clarifications
 
@@ -34,13 +34,14 @@ The installation's health (AD-12) comes in feature 8. Making Muni invite-only, w
 - Q: When a user is blocked, is ownership of their shared lists transferred to another member, as when an account is deleted (AC-05)? → A: No. The lists stay as they are, with the blocked user as owner, so that unblocking undoes the block completely. Members keep using the lists, but nobody can invite or remove members of a list whose owner is blocked until the owner is unblocked (FR-016). This answers the roadmap's second open question for feature 7 and the question in section 12 of the requirements.
 - Q: Should it be possible to invite people to Muni without sharing a list? Who may, and how? → A: Yes, but only the administrator, with a one-time invitation link created on the admin page. It works like a list invitation (SH-02, SH-03), without a list. Ordinary users still bring people in only by sharing a list. AD-10 was added as a Must, and a waitlist was added as AD-11, a Could for a later version. This also answers the question in section 12 of the requirements about how the administrator invites under AC-13. Later the same day, ADR-027 made Muni invite-only, with requests to join approved by the administrator, and the invitation to Muni moved to feature 7b with the other ways in.
 - Q: Which usage statistics should the admin page show? → A: Users, active and blocked; active users in the last day, 7 days and 30 days, also as a share of all users; lists, open tasks and completed tasks as plain numbers; tasks completed on each of the last 7 days; the share of users who use sharing, My Day and reminders; and signed-in devices by platform. Users, tasks completed, features and devices are shown as charts. AD-07 was moved to Must and narrowed to these figures. Its database size and last copy to Blob Storage moved to AD-12, the health section, in feature 8. Sign-ups are not repeated as a statistic, since the section of new users covers them (FR-006). Notifications turned on and trends over time are left out; history may come from Azure Monitor in feature 8.
+- Q: Should the statistics be on the admin page or on a page of their own? → A: On a page of their own, called "Usage and health" ("Bruk og helse"), shown only to the administrator and reached from the profile menu below "Admin". The admin page is where the administrator acts on people (users, blocking, the allowlist, and in feature 7b requests to join and invitations); the new page is where they look at how Muni is used, and where the installation's health comes in feature 8 (AD-12). AD-01, AD-05, AD-07 and AD-12 were changed to match.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### Roles in this feature
 
-- **Administrator**: the user set by email address in the installation's configuration (AC-11). Sees the admin page, and can block and unblock users.
-- **User**: anyone else with an account. Never sees the admin page or its data (AD-01).
+- **Administrator**: the user set by email address in the installation's configuration (AC-11). Sees the admin page and the Usage and health page, and can block and unblock users.
+- **User**: anyone else with an account. Never sees the admin page, the Usage and health page or their data (AD-01).
 - **Blocked user**: a user the administrator has blocked. Cannot sign in, and has no signed-in devices.
 
 ### User Story 1 - See who uses the app (Priority: P1)
@@ -125,22 +126,23 @@ Whatever the administrator does on the admin page, they see counts, never conten
 
 ### User Story 5 - See how Muni is used (Priority: P2)
 
-Below the users, the administrator sees a statistics section. A bar chart shows 12 users, 10 active in the last 30 days, 8 in the last 7 days, and 5 today, with "8 of 12 active this week". Next to it are 34 lists, 412 open tasks and 1,980 completed tasks. A column chart shows the tasks completed on each of the last 7 days. Bars show that 7 of 12 users have a shared list, 5 have used My Day this week, and 3 have set a reminder in the last month. Another chart shows 14 signed-in devices: 6 iPhones, 5 Android phones and 3 desktops.
+The administrator opens the profile menu and taps "Usage and health", below "Admin". A bar chart shows 12 users, 10 active in the last 30 days, 8 in the last 7 days, and 5 today, with "8 of 12 active this week". Next to it are 34 lists, 412 open tasks and 1,980 completed tasks. A column chart shows the tasks completed on each of the last 7 days. Bars show that 7 of 12 users have a shared list, 5 have used My Day this week, and 3 have set a reminder in the last month. Another chart shows 14 signed-in devices: 6 iPhones, 5 Android phones and 3 desktops.
 
 **Why this priority**: AD-07 tells the administrator whether Muni is used, and which parts of it, without reading anything anyone keeps in it. It was moved to the MVP on 2026-12-15. The users, blocking and privacy come first, so this is P2.
 
-**Independent Test**: Set up test data with known users, activity times, lists, tasks completed on known days, shared lists, My Day entries, reminders and sessions from different devices. Open the admin page and check every number and chart against the data, in both languages and both themes, and with a screen reader. Search the answer the page loads for list names and task titles, and find none.
+**Independent Test**: Set up test data with known users, activity times, lists, tasks completed on known days, shared lists, My Day entries, reminders and sessions from different devices. Open the Usage and health page and check every number and chart against the data, in both languages and both themes, and with a screen reader. Search the answer the page loads for list names and task titles, and find none.
 
 **Acceptance Scenarios**:
 
-1. **Given** the admin page, **When** it is shown, **Then** it shows the number of users, with how many are active and how many are blocked (AD-07).
-2. **Given** users with known last activity, **When** the statistics are shown, **Then** they show how many users were active in the last day, 7 days and 30 days, as numbers, as a share of all users ("8 of 12 active this week"), and as a bar chart beside the number of users.
-3. **Given** lists and tasks, **When** the statistics are shown, **Then** they show the total number of lists, open tasks and completed tasks as plain numbers, without a chart. Deleted lists and tasks are not counted.
-4. **Given** tasks completed on different days, **When** the statistics are shown, **Then** a column chart shows the number of tasks completed on each of the last 7 days, today included, by the administrator's local date. A task completed and then deleted still counts; a task marked incomplete again does not.
-5. **Given** users who use different features, **When** the statistics are shown, **Then** a bar chart shows how many users have at least one list with another member, have added a task to My Day in the last 7 days, and have set a reminder in the last 30 days, each as a number and a share of all users.
-6. **Given** signed-in devices, **When** the statistics are shown, **Then** a bar chart shows how many are iPhones or iPads, Android devices, desktops and others. It never shows which user has which device.
-7. **Given** any chart, **When** it is read with a screen reader, or the charts cannot be seen, **Then** the same numbers are available as text (WCAG 2.1 AA, ADR-010).
-8. **Given** the statistics, **When** they are shown, **Then** they contain only totals for the whole installation, never a figure for one list, and no list name or task title (AD-05).
+1. **Given** the administrator, **When** they open the profile menu, **Then** it has "Usage and health" below "Admin", which opens the page; an ordinary user sees neither, and the server refuses the page's data to them (AD-01).
+2. **Given** the Usage and health page, **When** it is shown, **Then** it shows the number of users, with how many are active and how many are blocked (AD-07).
+3. **Given** users with known last activity, **When** the statistics are shown, **Then** they show how many users were active in the last day, 7 days and 30 days, as numbers, as a share of all users ("8 of 12 active this week"), and as a bar chart beside the number of users.
+4. **Given** lists and tasks, **When** the statistics are shown, **Then** they show the total number of lists, open tasks and completed tasks as plain numbers, without a chart. Deleted lists and tasks are not counted.
+5. **Given** tasks completed on different days, **When** the statistics are shown, **Then** a column chart shows the number of tasks completed on each of the last 7 days, today included, by the administrator's local date. A task completed and then deleted still counts; a task marked incomplete again does not.
+6. **Given** users who use different features, **When** the statistics are shown, **Then** a bar chart shows how many users have at least one list with another member, have added a task to My Day in the last 7 days, and have set a reminder in the last 30 days, each as a number and a share of all users.
+7. **Given** signed-in devices, **When** the statistics are shown, **Then** a bar chart shows how many are iPhones or iPads, Android devices, desktops and others. It never shows which user has which device.
+8. **Given** any chart, **When** it is read with a screen reader, or the charts cannot be seen, **Then** the same numbers are available as text (WCAG 2.1 AA, ADR-010).
+9. **Given** the statistics, **When** they are shown, **Then** they contain only totals for the whole installation, never a figure for one list, and no list name or task title (AD-05).
 
 ---
 
@@ -159,7 +161,7 @@ Below the users, the administrator sees a statistics section. A bar chart shows 
 - **A user signed in on the same phone in Safari and in the app on the home screen**: these are two signed-in devices in the count, because Muni cannot tell that they are the same phone.
 - **A device type Muni does not recognize**: it is counted as "other".
 - **Blocked users in the statistics**: they count among all users and as blocked, but their devices are signed out, so they have none in the device count.
-- **The admin page while offline**: it needs a connection, like the allowlist (feature 4), and says so when offline.
+- **The admin page or the Usage and health page while offline**: each needs a connection, like the allowlist (feature 4), and says so when offline.
 - **A user with a very long name or email address**: the row wraps or shortens it on a narrow screen, and the full value is still available to the screen reader.
 - **Last active**: it is updated when the user uses the app; the page shows it as a relative time such as "today" or "3 days ago", with the full date available.
 
@@ -194,26 +196,26 @@ Below the users, the administrator sees a statistics section. A bar chart shows 
 
 **Privacy and access**
 
-- **FR-017**: The admin page and the data the server sends to it MUST NOT contain the names or content of any list or task, or which users share a list, only counts (AD-05, ADR-027).
-- **FR-018**: Only the administrator MUST be able to read the admin page's data or block and unblock users. The server MUST check this on every request through the shared access layer, and the administrator MUST still have no access to other users' lists (AD-01, ADR-009).
-- **FR-019**: The automated access tests MUST cover every action in this feature for the administrator, an ordinary user, a blocked user and a visitor without a session, and MUST check that the admin page's data holds no list or task names (SV-05, AD-05).
+- **FR-017**: The admin page, the Usage and health page, and the data the server sends to them MUST NOT contain the names or content of any list or task, or which users share a list, only counts (AD-05, ADR-027).
+- **FR-018**: Only the administrator MUST be able to read the data of the admin page and the Usage and health page, or block and unblock users. The server MUST check this on every request through the shared access layer, and the administrator MUST still have no access to other users' lists (AD-01, ADR-009).
+- **FR-019**: The automated access tests MUST cover every action in this feature for the administrator, an ordinary user, a blocked user and a visitor without a session, and MUST check that the data of both pages holds no list or task names (SV-05, AD-05).
 - **FR-020**: Logs, traces and metrics MUST NOT contain names, email addresses or other personal data about the users shown or blocked; they MAY contain the outcome and counts (ADR-014, OB-02).
 
 **Page, language and accessibility**
 
-- **FR-021**: The users, the new sign-ups, the statistics and the allowlist from feature 4 MUST be on the admin page together, so that who is in, how they got in and who may join read as one place (ADR-024). Feature 7b adds its parts to the same page.
-- **FR-022**: The admin page MUST need a connection, and MUST say so when offline.
+- **FR-021**: The users, the new sign-ups and the allowlist from feature 4 MUST be on the admin page together, so that who is in, how they got in and who may join read as one place (ADR-024). Feature 7b adds its parts to the same page. The usage statistics MUST be on a separate page, "Usage and health", shown only to the administrator and reached from the profile menu below "Admin" (AD-01, AD-07). Feature 8 adds the installation's health to it (AD-12).
+- **FR-022**: The admin page and the Usage and health page MUST need a connection, and MUST say so when offline.
 - **FR-023**: Every text in this feature, including the message to a blocked user at sign-in, MUST exist in Norwegian (Bokmål) and English (NF-18). Dates MUST be written for the user's language.
-- **FR-024**: The admin page and the blocked-user message MUST meet WCAG 2.1 AA (NF-15, NF-16), work in light and dark mode (NF-17), follow the system text size, and be usable with VoiceOver, TalkBack and a keyboard. The confirmation and its result MUST be read by the screen reader. Each control MUST have a name and a touch target of at least 44 by 44 pixels (UX-14).
+- **FR-024**: The admin page, the Usage and health page and the blocked-user message MUST meet WCAG 2.1 AA (NF-15, NF-16), work in light and dark mode (NF-17), follow the system text size, and be usable with VoiceOver, TalkBack and a keyboard. The confirmation and its result MUST be read by the screen reader. Each control MUST have a name and a touch target of at least 44 by 44 pixels (UX-14).
 
 **Usage statistics**
 
-- **FR-025**: The admin page MUST show the number of users that are not deleted, with how many are active and how many are blocked (AD-07).
-- **FR-026**: The admin page MUST show how many users were active in the last 24 hours, the last 7 days and the last 30 days, each also as a share of all users, using each user's last active time.
-- **FR-027**: The admin page MUST show the total number of lists, open tasks and completed tasks that are not deleted, as plain numbers.
-- **FR-028**: The admin page MUST show the number of tasks completed on each of the last 7 days, by the administrator's local date. It MUST count tasks that are still completed, including those deleted after being completed.
-- **FR-029**: The admin page MUST show how many users, and what share of all users, have at least one list with another member, have added a task to My Day in the last 7 days, and have set a reminder in the last 30 days.
-- **FR-030**: The admin page MUST show the number of signed-in devices by platform: iPhone or iPad, Android, desktop, and other. It MUST NOT show or send to the page which user has which device.
+- **FR-025**: The Usage and health page MUST show the number of users that are not deleted, with how many are active and how many are blocked (AD-07).
+- **FR-026**: The Usage and health page MUST show how many users were active in the last 24 hours, the last 7 days and the last 30 days, each also as a share of all users, using each user's last active time.
+- **FR-027**: The Usage and health page MUST show the total number of lists, open tasks and completed tasks that are not deleted, as plain numbers.
+- **FR-028**: The Usage and health page MUST show the number of tasks completed on each of the last 7 days, by the administrator's local date. It MUST count tasks that are still completed, including those deleted after being completed.
+- **FR-029**: The Usage and health page MUST show how many users, and what share of all users, have at least one list with another member, have added a task to My Day in the last 7 days, and have set a reminder in the last 30 days.
+- **FR-030**: The Usage and health page MUST show the number of signed-in devices by platform: iPhone or iPad, Android, desktop, and other. It MUST NOT show or send to the page which user has which device.
 - **FR-031**: The active users, tasks completed per day, use of features and devices MUST be shown as simple bar or column charts. Each chart MUST show its numbers, MUST have a text alternative with the same numbers, MUST meet WCAG 2.1 AA in both themes, and MUST NOT rely on color alone (NF-15, NF-16, NF-17).
 
 **Unchanged**
@@ -224,7 +226,7 @@ Below the users, the administrator sees a statistics section. A bar chart shows 
 
 - **User**: from feature 2 and 4. Already records how the user got in, who invited them, and when they were last active. Gains whether they are blocked, when, and by whom.
 - **Membership**: from features 3 and 4. Counted for the number of lists a user belongs to; never shown per list on the admin page.
-- **Session**: from feature 2. Every session of a blocked user is ended.
+- **Session**: from feature 2. Every session of a blocked user is ended. Gains the device's platform, for the device count.
 - **Allowlist entry**: from feature 4. Shown on the same page; unchanged.
 - **Invitation**: from feature 4. Gives who invited a user; links from a blocked user stop working while they are blocked.
 
@@ -235,12 +237,12 @@ Below the users, the administrator sees a statistics section. A bar chart shows 
 - **SC-001**: The administrator can tell, for any user, how they got in and when they were last active, within 10 seconds of opening the admin page.
 - **SC-002**: After the administrator blocks a user, every open page of that user that is online is signed out within 5 seconds, and 100% of their later requests and sign-in attempts are refused until they are unblocked.
 - **SC-003**: After a user is blocked and unblocked, 100% of their lists, tasks, memberships and settings are as they were, apart from changes others made in shared lists.
-- **SC-004**: A search of everything the admin page loads finds 0 list names, task titles, notes or step texts.
+- **SC-004**: A search of everything the admin page and the Usage and health page load finds 0 list names, task titles, notes or step texts.
 - **SC-005**: The access tests cover every action in this feature for the administrator, an ordinary user, a blocked user and a visitor without a session, and 100% of actions a role may not take are refused.
 - **SC-006**: Blocking a user takes at most 2 taps from their row, plus confirming.
-- **SC-007**: The admin page and the blocked-user message have no WCAG 2.1 AA failures in an automated check, in both languages and both themes.
+- **SC-007**: The admin page, the Usage and health page and the blocked-user message have no WCAG 2.1 AA failures in an automated check, in both languages and both themes.
 - **SC-008**: 100% of the texts the user sees in this feature exist in both Norwegian (Bokmål) and English.
-- **SC-009**: A scan of the logs after opening the admin page, blocking, unblocking and a refused sign-in finds no names or email addresses.
+- **SC-009**: A scan of the logs after opening the admin page and the Usage and health page, blocking, unblocking and a refused sign-in finds no names or email addresses.
 - **SC-010**: The admin page shows 100 users within 2 seconds on a phone on a mobile connection.
 - **SC-011**: Every number in the statistics matches a count made by hand from test data with known users, activity, tasks and devices.
 - **SC-012**: The statistics and their charts have no WCAG 2.1 AA failures in an automated check, and every number in a chart can be read with VoiceOver.
@@ -254,7 +256,7 @@ Below the users, the administrator sees a statistics section. A bar chart shows 
 - **Blocked users stay members of shared lists**, and other members see them as before. The owner can remove them as any member (SH-06).
 - **Reminders and notifications missed while blocked are not sent later**, in line with feature 6's rule that a reminder more than 1 hour late is not sent.
 - **The administrator cannot delete another user's account** in this feature; AC-05 lets each user delete their own.
-- **The admin page is not updated live.** It shows the state when it was opened, and after each block or unblock.
-- **The statistics are counted when the page is opened**, from what Muni already stores. Nothing new is stored for them, and there is no history beyond what the stored times give: tasks completed per day come from when each task was completed. Trends over time may come in feature 8, by sending the counts as metrics to Azure Monitor.
+- **The admin page and the Usage and health page are not updated live.** Each shows the state when it was opened; the admin page also after each block or unblock.
+- **The statistics are counted when the Usage and health page is opened**, from what Muni already stores. The only thing stored for them is a coarse platform on each signed-in device (iPhone or iPad, Android, desktop, other), since Muni does not keep the browser's User-Agent ([plan research R10](research.md#r10-the-platform-of-each-signed-in-device)). There is no history beyond what the stored times give: tasks completed per day come from when each task was completed. Trends over time may come in feature 8, by sending the counts as metrics to Azure Monitor.
 - **Small numbers**: in a circle of under 20 users, a total such as "1 Android device" may point to one person. This is accepted: the administrator already sees each user's account, and the statistics add nothing about anyone's lists.
-- **Not in this feature**: the health section with the database size and the last copy to Blob Storage (AD-12, feature 8), trends over time, notifications turned on, everything in feature 7b (AD-06, AD-10, AD-11, AD-13 to AD-15), a log of rejected sign-ins (AD-08), and search or filters beyond sorting, which a circle of under 20 users does not need.
+- **Not in this feature**: the health section of the Usage and health page, with the database size and the last copy to Blob Storage (AD-12, feature 8), trends over time, notifications turned on, everything in feature 7b (AD-06, AD-10, AD-11, AD-13 to AD-15), a log of rejected sign-ins (AD-08), and search or filters beyond sorting, which a circle of under 20 users does not need.

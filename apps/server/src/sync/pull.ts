@@ -5,6 +5,7 @@ import {
   type MembershipRow,
   type MyDayRow,
   type PullResponse,
+  type ReminderRow,
   type TaskRow,
 } from "@muni/shared";
 import {
@@ -25,8 +26,15 @@ import type { AppEnv } from "../app.js";
 import { ownEndedMemberships, peopleFor, visibleListIds } from "../access/membership.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
-import { list, membership, myDayItem, syncCounter, task, user } from "../db/schema.js";
-import { toListRow, toMembershipRow, toMyDayRow, toTaskRow, type Tx } from "./rows.js";
+import { list, membership, myDayItem, reminder, syncCounter, task, user } from "../db/schema.js";
+import {
+  toListRow,
+  toMembershipRow,
+  toMyDayRow,
+  toReminderRow,
+  toTaskRow,
+  type Tx,
+} from "./rows.js";
 
 /** Tasks completed longer ago than this are not sent to a new device (research R8, FR-026). */
 export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
@@ -35,7 +43,14 @@ type Entry =
   | { kind: "list"; version: number; row: ListRow }
   | { kind: "membership"; version: number; row: MembershipRow }
   | { kind: "task"; version: number; row: TaskRow }
-  | { kind: "myDay"; version: number; row: MyDayRow };
+  | { kind: "myDay"; version: number; row: MyDayRow }
+  | { kind: "reminder"; version: number; row: ReminderRow };
+
+/**
+ * Reminders settled longer ago than this are not sent to a new device (feature 6 data-model.md
+ * "The pull: reminders").
+ */
+export const deviceSettledReminderWindowMs = 30 * 24 * 60 * 60 * 1000;
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -83,12 +98,34 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
         .where(myDayWhere(gt(myDayItem.version, since)))
         .limit(1)
         .get() !== undefined;
-    if (listIds.length === 0 && ownEnded.length === 0 && !hasMyDay) {
+    // The user's own reminders, and never another user's (feature 6 research R3). A new device
+    // needs those that are not deleted, and either wait or were settled in the last 30 days.
+    const reminderWhere = (extra?: SQL): SQL | undefined =>
+      and(
+        eq(reminder.userId, userId),
+        first ? isNull(reminder.deletedAt) : undefined,
+        first
+          ? or(
+              isNull(reminder.outcome),
+              gte(reminder.outcomeAt, now - deviceSettledReminderWindowMs),
+            )
+          : undefined,
+        extra,
+      );
+    const hasReminders =
+      tx
+        .select({ taskId: reminder.taskId })
+        .from(reminder)
+        .where(reminderWhere(gt(reminder.version, since)))
+        .limit(1)
+        .get() !== undefined;
+    if (listIds.length === 0 && ownEnded.length === 0 && !hasMyDay && !hasReminders) {
       return {
         lists: [],
         memberships: [],
         tasks: [],
         myDay: [],
+        reminders: [],
         completedCounts: {},
         settings,
         people,
@@ -140,7 +177,17 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
         .limit(limit ?? -1)
         .all()
         .map((r): Entry => ({ kind: "myDay", version: r.version, row: toMyDayRow(r) }));
-      if (listIds.length === 0) return [...ended, ...myDay].sort((a, b) => a.version - b.version);
+      const reminders = tx
+        .select()
+        .from(reminder)
+        .where(reminderWhere(extra(reminder.version)))
+        .orderBy(reminder.version)
+        .limit(limit ?? -1)
+        .all()
+        .map((r): Entry => ({ kind: "reminder", version: r.version, row: toReminderRow(r) }));
+      if (listIds.length === 0) {
+        return [...ended, ...myDay, ...reminders].sort((a, b) => a.version - b.version);
+      }
       const lists = tx
         .select()
         .from(list)
@@ -175,7 +222,7 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
               .limit(limit ?? -1)
               .all()
               .map((r): Entry => ({ kind: "task", version: r.version, row: toTaskRow(r) }));
-      return [...lists, ...memberships, ...ended, ...tasks, ...myDay].sort(
+      return [...lists, ...memberships, ...ended, ...tasks, ...myDay, ...reminders].sort(
         (a, b) => a.version - b.version,
       );
     };
@@ -222,6 +269,7 @@ export function readPull(db: Db, userId: string, since: number, now = Date.now()
       memberships: entries.flatMap((e) => (e.kind === "membership" ? [e.row] : [])),
       tasks: entries.flatMap((e) => (e.kind === "task" ? [e.row] : [])),
       myDay: entries.flatMap((e) => (e.kind === "myDay" ? [e.row] : [])),
+      reminders: entries.flatMap((e) => (e.kind === "reminder" ? [e.row] : [])),
       completedCounts,
       settings,
       people,
@@ -239,7 +287,9 @@ const entryKey = (entry: Entry): string =>
       ? `task:${entry.row.id}`
       : entry.kind === "myDay"
         ? `myDay:${entry.row.taskId}`
-        : `membership:${entry.row.listId}:${entry.row.userId}`;
+        : entry.kind === "reminder"
+          ? `reminder:${entry.row.taskId}`
+          : `membership:${entry.row.listId}:${entry.row.userId}`;
 
 /**
  * Adds the whole of each list the user joined after `since`, or joined again: the list, its active
@@ -321,6 +371,7 @@ export function registerPull(app: Hono<AppEnv>, deps: { db?: Db }): void {
           memberships: page.memberships.length,
           tasks: page.tasks.length,
           myDay: page.myDay.length,
+          reminders: page.reminders.length,
           hasMore: page.hasMore,
         },
         "sync pull",

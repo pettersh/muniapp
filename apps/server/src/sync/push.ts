@@ -10,12 +10,16 @@ import type { AppEnv } from "../app.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "../db/write-gate.js";
-import { eq } from "drizzle-orm";
-import { task } from "../db/schema.js";
+import { and, eq, isNull, ne } from "drizzle-orm";
+import { list, membership, task } from "../db/schema.js";
 import type { LiveHub } from "../live/hub.js";
+import type { Logger } from "../logger.js";
+import { sendListDeleted } from "../push/list-notices.js";
+import type { PushSender } from "../push/send.js";
 import { currentVersion } from "../sharing/versions.js";
 import { findOutcome, recordOutcome } from "./applied-changes.js";
-import { applyChange, currentRowFor, isMyDayChange } from "./apply.js";
+import { applyChange, currentRowFor, isPersonalChange } from "./apply.js";
+import type { Tx } from "./rows.js";
 
 /**
  * `POST /api/sync/push` (signedIn, contracts/sync-api.md): applies the device's waiting changes in
@@ -25,7 +29,14 @@ import { applyChange, currentRowFor, isMyDayChange } from "./apply.js";
  */
 export function registerPush(
   app: Hono<AppEnv>,
-  deps: { db?: Db; gate?: WriteGate; hub?: LiveHub | null },
+  deps: {
+    db?: Db;
+    gate?: WriteGate;
+    hub?: LiveHub | null;
+    /** For the notification to the members of a deleted list (feature 6 FR-021). */
+    push?: PushSender;
+    logger?: Logger;
+  },
 ): void {
   protectedRoute(app, {
     method: "post",
@@ -61,8 +72,11 @@ export function registerPush(
       let repeated = 0;
       // The lists the applied changes touched, for the live hub (contracts/live-updates.md).
       const touched = new Set<string>();
-      // A My Day change goes to the user's own streams only, never to a list (feature 5 MD-06).
+      // A My Day or reminder change goes to the user's own streams only, never to a list (feature
+      // 5 MD-06, feature 6 FR-012).
       let ownChanged = false;
+      // The lists deleted by this push, with their other members, to tell after the loop.
+      const deletedLists: { id: string; name: string; members: string[] }[] = [];
       for (const change of parsed.data.changes) {
         let outcome: ChangeOutcome;
         const stored = findOutcome(db, actor.userId, change.id);
@@ -77,7 +91,10 @@ export function registerPush(
             db.transaction((tx) => {
               const result = applyChange(tx, actor, change, now);
               recordOutcome(tx, actor.userId, change.id, result, now);
-              if (result.outcome === "applied" && isMyDayChange(change)) {
+              if (result.outcome === "applied" && change.type === "list.delete") {
+                deletedLists.push(listToTell(tx, change.listId, actor.userId));
+              }
+              if (result.outcome === "applied" && isPersonalChange(change)) {
                 ownChanged = true;
               } else if (result.outcome === "applied") {
                 const listId =
@@ -110,6 +127,17 @@ export function registerPush(
         if (ownChanged) deps.hub?.notifyUser(actor.userId, version);
       }
 
+      // After the commits, and without waiting for the push services (feature 6 R15).
+      if (deps.push && deps.logger) {
+        for (const deleted of deletedLists) {
+          void sendListDeleted(
+            { db, gate, push: deps.push, logger: deps.logger },
+            deleted.members,
+            { id: deleted.id, name: deleted.name },
+          );
+        }
+      }
+
       // Change types, outcomes and counts only: never names, titles or IDs of content (FR-041).
       c.get("log").info(
         { changes: parsed.data.changes.length, repeated, outcomes: counts },
@@ -118,4 +146,29 @@ export function registerPush(
       return c.json({ results } satisfies PushResponse);
     },
   });
+}
+
+/**
+ * A deleted list's name and its other active members, read in the transaction that deleted it:
+ * they get a notification, and the owner who deleted it does not (feature 6 FR-021).
+ */
+function listToTell(
+  tx: Pick<Tx, "select">,
+  listId: string,
+  ownerId: string,
+): { id: string; name: string; members: string[] } {
+  const name = tx.select({ name: list.name }).from(list).where(eq(list.id, listId)).get()?.name;
+  const members = tx
+    .select({ userId: membership.userId })
+    .from(membership)
+    .where(
+      and(
+        eq(membership.listId, listId),
+        isNull(membership.deletedAt),
+        ne(membership.userId, ownerId),
+      ),
+    )
+    .all()
+    .map((row) => row.userId);
+  return { id: listId, name: name ?? "", members };
 }

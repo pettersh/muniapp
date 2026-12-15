@@ -15,6 +15,8 @@ import { createStartRecords } from "./db/start-records.js";
 import { WriteGate } from "./db/write-gate.js";
 import { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
+import { PushSender } from "./push/send.js";
+import { ReminderSender } from "./reminders/sender.js";
 import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
@@ -65,6 +67,7 @@ async function main(): Promise<void> {
 
   let database: DatabaseHandle | undefined;
   let server: ServerType | undefined;
+  let reminders: ReminderSender | undefined;
   let stopping = false;
 
   const shutdown = async (reason: string, code: number) => {
@@ -73,6 +76,7 @@ async function main(): Promise<void> {
     logger.info({ reason }, "stopping");
     if (health.getStatus() === "ok") health.setStatus("starting");
     liveHub?.closeAll();
+    await reminders?.stop();
     if (server) {
       const closed = new Promise<void>((resolve) => server?.close(() => resolve()));
       (server as Server).closeAllConnections();
@@ -120,6 +124,11 @@ async function main(): Promise<void> {
     }
     const auth = createAuth({ config, db: database.db, gate: backup.gate, logger, rules });
     liveHub = new LiveHub(liveLookup(database.db));
+    // Web push (feature 6): one sender, and one pool, for reminders and list notifications.
+    if (config.push.mode === "not_configured") {
+      logger.warn("push is turned off: VAPID keys missing");
+    }
+    const push = new PushSender(config.push);
 
     const app = createApp({
       version: config.appVersion,
@@ -132,8 +141,12 @@ async function main(): Promise<void> {
       db: database.db,
       gate: backup.gate,
       liveHub,
+      push,
     });
     server = await listen(app.fetch, config.port);
+    // The reminder sender (ADR-026): a timer that runs only while this instance holds the lease.
+    reminders = new ReminderSender({ db, gate: backup.gate, push, hub: liveHub, logger });
+    reminders.start();
   } catch (error) {
     logger.error({ err: errorName(error), message: errorMessage(error) }, "failed to start");
     await shutdown("failed to start", 1);

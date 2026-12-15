@@ -10,7 +10,12 @@ import {
   recordOutcome,
   removeOldOutcomes,
 } from "../../../src/sync/applied-changes.js";
-import { actionFor, applyChange } from "../../../src/sync/apply.js";
+import {
+  actionFor,
+  applyChange,
+  isPersonalChange,
+  maxReminderAheadMs,
+} from "../../../src/sync/apply.js";
 import { addList, addMember, addTask, addUser } from "../fixtures.js";
 import { temporaryDatabase } from "../helpers.js";
 
@@ -230,7 +235,7 @@ describe("applying changes (data-model.md Rules for changes)", () => {
   });
 
   it("maps every change type to an action", () => {
-    expect(Object.keys(actionFor)).toHaveLength(12);
+    expect(Object.keys(actionFor)).toHaveLength(14);
   });
 });
 
@@ -321,6 +326,135 @@ describe("My Day changes (feature 5 contracts/sync-api.md Answers)", () => {
       .run();
     expect(apply(editor, { type: "myDay.remove", taskId }, 8_000)).toEqual({ outcome: "applied" });
     expect(myDayOf(db, editor, taskId)).toMatchObject({ deletedAt: 8000 });
+  });
+});
+
+describe("reminder changes (feature 6 contracts/sync-api.md Answers)", () => {
+  const reminderOf = (db: Db, userId: string, taskId: string) =>
+    db
+      .select()
+      .from(schema.reminder)
+      .where(and(eq(schema.reminder.userId, userId), eq(schema.reminder.taskId, taskId)))
+      .get();
+  const set = (taskId: string, remindAt: number) =>
+    ({ type: "reminder.set", taskId, remindAt }) as const;
+
+  it("maps reminder.set to list.view and reminder.remove to reminder.update", () => {
+    expect(actionFor["reminder.set"]).toBe("list.view");
+    expect(actionFor["reminder.remove"]).toBe("reminder.update");
+  });
+
+  it("counts reminder changes as personal, like My Day", () => {
+    const id = randomUUID();
+    expect(isPersonalChange({ id, type: "reminder.set", taskId: id, remindAt: 1 })).toBe(true);
+    expect(isPersonalChange({ id, type: "reminder.remove", taskId: id })).toBe(true);
+    expect(isPersonalChange({ id, type: "myDay.remove", taskId: id })).toBe(true);
+    expect(isPersonalChange({ id, type: "task.delete", taskId: id })).toBe(false);
+  });
+
+  it("reminder.set inserts the actor's row with a new version, and never writes the task", () => {
+    const { db, editor, taskId, apply } = setup();
+    const before = taskOf(db, taskId);
+    expect(apply(editor, set(taskId, 60_000))).toEqual({ outcome: "applied" });
+    expect(reminderOf(db, editor, taskId)).toEqual({
+      userId: editor,
+      taskId,
+      remindAt: 60_000,
+      outcome: null,
+      outcomeAt: null,
+      claimedAt: null,
+      updatedAt: 5000,
+      deletedAt: null,
+      version: counter(db),
+    });
+    expect(taskOf(db, taskId)).toEqual(before);
+  });
+
+  it("reminder.set again clears the outcome, the claim and a removal, in one row", () => {
+    const { db, owner, taskId, apply } = setup();
+    apply(owner, set(taskId, 10_000), 1_000);
+    db.update(schema.reminder)
+      .set({ outcome: "sent", outcomeAt: 10_500, claimedAt: 10_100 })
+      .where(eq(schema.reminder.taskId, taskId))
+      .run();
+    apply(owner, set(taskId, 90_000), 20_000);
+    expect(reminderOf(db, owner, taskId)).toMatchObject({
+      remindAt: 90_000,
+      outcome: null,
+      outcomeAt: null,
+      claimedAt: null,
+      deletedAt: null,
+    });
+    apply(owner, { type: "reminder.remove", taskId }, 21_000);
+    apply(owner, set(taskId, 95_000), 22_000);
+    expect(reminderOf(db, owner, taskId)).toMatchObject({ remindAt: 95_000, deletedAt: null });
+    expect(db.select().from(schema.reminder).all()).toHaveLength(1);
+  });
+
+  it("reminder.set accepts a time in the past and a completed task", () => {
+    const { db, owner, listId, taskId, apply } = setup();
+    expect(apply(owner, set(taskId, 1_000), 5_000).outcome).toBe("applied");
+    const done = addTask(db, { listId, createdBy: owner, completedAt: 10 });
+    expect(apply(owner, set(done, 9_000)).outcome).toBe("applied");
+  });
+
+  it("reminder.set refuses a time more than 5 years ahead as invalid", () => {
+    const { db, owner, taskId, apply } = setup();
+    expect(apply(owner, set(taskId, 5_000 + maxReminderAheadMs + 1))).toEqual({
+      outcome: "rejected",
+      reason: "invalid",
+    });
+    expect(apply(owner, set(taskId, 5_000 + maxReminderAheadMs)).outcome).toBe("applied");
+    expect(db.select().from(schema.reminder).all()).toHaveLength(1);
+  });
+
+  it("reminder.set rejections never carry the current row", () => {
+    const { db, owner, stranger, listId, taskId, apply } = setup();
+    expect(apply(owner, set(randomUUID(), 9_000))).toEqual({
+      outcome: "rejected",
+      reason: "not_found",
+    });
+    expect(apply(stranger, set(taskId, 9_000))).toEqual({
+      outcome: "rejected",
+      reason: "forbidden",
+    });
+    const gone = addTask(db, { listId, createdBy: owner, deletedAt: 9 });
+    expect(apply(owner, set(gone, 9_000))).toEqual({ outcome: "rejected", reason: "task_deleted" });
+    apply(owner, { type: "list.delete", listId });
+    expect(apply(owner, set(taskId, 9_000))).toEqual({
+      outcome: "rejected",
+      reason: "list_deleted",
+    });
+    expect(db.select().from(schema.reminder).all()).toEqual([]);
+  });
+
+  it("reminder.remove touches only the actor's row, and takes no version when there is none", () => {
+    const { db, owner, editor, stranger, taskId, apply } = setup();
+    apply(owner, set(taskId, 9_000));
+    apply(editor, set(taskId, 9_000));
+    const before = counter(db);
+    expect(apply(stranger, { type: "reminder.remove", taskId })).toEqual({ outcome: "applied" });
+    expect(counter(db)).toBe(before);
+    expect(apply(owner, { type: "reminder.remove", taskId }, 7_000)).toEqual({
+      outcome: "applied",
+    });
+    expect(reminderOf(db, owner, taskId)).toMatchObject({ deletedAt: 7000, version: before + 1 });
+    expect(reminderOf(db, editor, taskId)).toMatchObject({ deletedAt: null });
+    expect(apply(owner, { type: "reminder.remove", taskId }).outcome).toBe("applied");
+    expect(counter(db)).toBe(before + 1);
+  });
+
+  it("reminder.remove works after the user left the list", () => {
+    const { db, editor, listId, taskId, apply } = setup();
+    apply(editor, set(taskId, 9_000));
+    db.update(schema.membership)
+      .set({ deletedAt: 6 })
+      .where(and(eq(schema.membership.listId, listId), eq(schema.membership.userId, editor)))
+      .run();
+    expect(apply(editor, { type: "reminder.remove", taskId }, 8_000)).toEqual({
+      outcome: "applied",
+    });
+    expect(reminderOf(db, editor, taskId)).toMatchObject({ deletedAt: 8000 });
   });
 });
 

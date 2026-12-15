@@ -4,9 +4,11 @@ import { Button, Input, Label, TextField } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { formatDueDate } from "../lists/dates";
 import { save } from "../lists/save";
+import { formatRowTime, formatWhen } from "../reminders/format";
 import { createTask } from "../store/changes";
 import { DuePicker } from "./due-picker";
 import { Icon } from "./icon";
+import { ReminderPicker } from "./reminder-picker";
 
 /**
  * Keeps the bottom bar above the on-screen keyboard where the browser does not shrink the page for
@@ -34,8 +36,9 @@ function useKeyboardOffset(): number {
  * The field for new tasks, fixed at the bottom of the list (UX-02, FR-007, FR-020), laid out as in
  * Microsoft To Do: a card with an empty circle, the field and an arrow button. Enter or the arrow
  * adds the task and keeps the focus, so the next one can be typed at once (TA-01). Below the card,
- * a "Set due date" chip sets a due date on the task being typed, and then shows the date. The chip
- * row shows while the field is in use, so the list keeps its room otherwise (SC-002).
+ * a "Set due date" chip sets a due date on the task being typed, and then shows the date, and a
+ * "Remind me" chip does the same for a reminder (feature 6 FR-009). The chip row shows while the
+ * field is in use, so the list keeps its room otherwise (SC-002).
  */
 export function TaskInput({
   listId,
@@ -48,8 +51,10 @@ export function TaskInput({
   const { t, i18n } = useTranslation();
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState<string | null>(null);
+  const [remindAt, setRemindAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [reminderPickerOpen, setReminderPickerOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const offset = useKeyboardOffset();
 
@@ -65,27 +70,42 @@ export function TaskInput({
     // Empty the field at once, so the next task can be typed while this one is saved (SC-002).
     const typed = title;
     const due = dueDate;
+    // A reminder whose time passed while the task was typed is left out (FR-008).
+    const reminder = remindAt !== null && remindAt > Date.now() ? remindAt : null;
     setTitle("");
     setDueDate(null);
+    setRemindAt(null);
     inputRef.current?.focus();
-    const result = await save(createTask(listId, parsed.data, { dueDate: due }));
+    const result = await save(
+      createTask(listId, parsed.data, { dueDate: due, remindAt: reminder }),
+    );
     if (result.saved) {
       onAdded?.(result.value);
     } else {
       // Give the text back, unless something new has been typed.
       setTitle((current) => (current === "" ? typed : current));
       setDueDate((current) => current ?? due);
+      setRemindAt((current) => current ?? reminder);
     }
   };
 
   const dueText = dueDate ? formatDueDate(dueDate, i18n.language) : null;
+  const reminderText =
+    remindAt !== null ? formatRowTime(remindAt, i18n.language, Date.now()) : null;
 
   return (
     <form
       className="task-input"
       style={{ bottom: offset }}
       onSubmit={(event) => void submit(event)}
-      data-active={title !== "" || dueDate !== null || pickerOpen || undefined}
+      data-active={
+        title !== "" ||
+        dueDate !== null ||
+        remindAt !== null ||
+        pickerOpen ||
+        reminderPickerOpen ||
+        undefined
+      }
       noValidate
     >
       {error ? (
@@ -138,6 +158,23 @@ export function TaskInput({
           <Icon name="calendarLtr" />
           {dueText ?? t("taskInput.setDueDate")}
         </DuePicker>
+        <ReminderPicker
+          value={remindAt}
+          onChange={(at) => {
+            setRemindAt(at);
+            setTimeout(() => inputRef.current?.focus(), 0);
+          }}
+          onOpenChange={setReminderPickerOpen}
+          label={
+            remindAt !== null
+              ? t("reminder.chipSet", { when: formatWhen(remindAt, i18n.language, Date.now(), t) })
+              : t("reminder.remindMe")
+          }
+          buttonClassName="chip"
+        >
+          <Icon name="alert" />
+          {reminderText ?? t("reminder.remindMe")}
+        </ReminderPicker>
       </div>
     </form>
   );

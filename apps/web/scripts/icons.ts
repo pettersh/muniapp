@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** [Fluent name, style]: every icon is 24 px. */
 const icons: Array<[string, "regular" | "filled"]> = [
   ["add", "regular"],
+  ["alert", "regular"],
+  ["alert_off", "regular"],
   ["arrow_left", "regular"],
   ["arrow_sort", "regular"],
   ["arrow_sync", "regular"],

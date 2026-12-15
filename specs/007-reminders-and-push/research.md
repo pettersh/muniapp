@@ -112,7 +112,7 @@ The server does **not** reject a `remindAt` in the past. A reminder set offline 
 
 ## R7. Sending web push, with a limit at a time
 
-**Decision**: The server sends with the `web-push` package (MIT), which the constitution's technology table names. It signs each request with the installation's VAPID keys ([R10](#r10-the-vapid-keys-key-vault-and-the-deploy-command)) and encrypts the payload for the device (RFC 8291, `aes128gcm`).
+**Decision**: The server sends with the `web-push` package (MPL-2.0, used unmodified), which the constitution's technology table names. It signs each request with the installation's VAPID keys ([R10](#r10-the-vapid-keys-key-vault-and-the-deploy-command)) and encrypts the payload for the device (RFC 8291, `aes128gcm`).
 
 - **A limit at a time**: at most 10 requests in flight, from a small pool in `apps/server/src/push/send.ts`, so a burst at 09:00 neither opens hundreds of connections nor hits a push service's rate limit. Each request times out after 10 seconds.
 - **Lifetime** (`TTL`): for a reminder, 3,600 seconds minus how late it already is, at least 60; for a list notification, 3,600. A phone that is offline longer does not get it later (FR-019).

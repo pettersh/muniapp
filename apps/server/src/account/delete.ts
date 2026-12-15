@@ -14,6 +14,7 @@ import {
   invitation,
   list,
   membership,
+  pushSubscription,
   session,
   signInHandoff,
   user,
@@ -37,7 +38,8 @@ export const deletedEmail = (userId: string) => `${userId}@deleted.invalid`;
  *
  * 1. each list the user owns passes to the next owner, or is deleted when no one else is left;
  * 2. every membership ends, with `removed_by` set to the user's own ID, and every My Day entry
- *    of the user is marked deleted (feature 5 FR-027);
+ *    and reminder of the user is marked deleted (feature 5 FR-027, feature 6 FR-032), and their
+ *    devices for notifications are deleted;
  * 3. invitations the user created are revoked, and claims the user holds are cleared;
  * 4. the user row stays as a tombstone without name, address, picture, language or activity;
  * 5. the user's sign-in accounts, sessions and handoffs are deleted.
@@ -68,10 +70,15 @@ export function deleteAccount(tx: Tx, userId: string, now: number): DeletedAccou
   for (const { listId } of memberships) {
     writes.membership(listId, userId, { deletedAt: now, removedBy: userId });
     writes.endMyDay(userId, listId);
+    writes.endReminders(userId, listId);
   }
   // Every entry left, also for lists the user had already left (feature 5 FR-027). Kept with
   // `deleted_at`, tied only to the anonymised user row (ADR-011).
   writes.endAllMyDay(userId);
+  // And every reminder left (feature 6 FR-032). The devices for notifications are deleted for
+  // good: deleting the sessions below deletes them too, and this covers any whose session is gone.
+  writes.endAllReminders(userId);
+  tx.delete(pushSubscription).where(eq(pushSubscription.userId, userId)).run();
 
   tx.update(invitation)
     .set({ revokedAt: now })

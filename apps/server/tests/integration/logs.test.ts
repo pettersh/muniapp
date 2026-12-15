@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createTestApp, graph, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { startFakePushService } from "../support/fake-push-service.js";
 import { openLive } from "../support/live.js";
+import {
+  subscribeDevice,
+  subscriptionBody,
+  testPushSender,
+  testReminderSender,
+} from "../support/push.js";
 import { accept, createList, invite, per, sharingAllowlist } from "../support/sharing.js";
 import {
   admin,
@@ -262,6 +269,73 @@ describe("no personal data in the logs", () => {
     expect(t.logLines.length).toBeGreaterThan(from);
     for (const secret of [task.taskId, "Private My Day task", "Private My Day list", date]) {
       expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+  });
+
+  /**
+   * Feature 6 FR-034: reminders pushed and pulled, a sender run, the subscription routes and the
+   * list notifications log no task ID, title, list name, time, endpoint or key. Only the lines
+   * written from the first reminder push on are read.
+   */
+  it("logs no task, title, list name, time, endpoint or key through reminders and push", async () => {
+    const service = await startFakePushService();
+    try {
+      const pushSender = testPushSender();
+      const t = createTestApp(fake(), { allowedEmails: sharingAllowlist, push: pushSender });
+      const phone = await signedIn(t, kari);
+      const member = await signedIn(t, ola);
+      const listId = randomUUID();
+      const task = newTask(listId, "Private reminder task", "a0");
+      await push(phone, [
+        { type: "list.create", listId, name: "Private reminder list", color: "blue" },
+        task,
+      ]);
+      const { token } = await invite(phone, listId);
+      await accept(member, token);
+
+      const from = t.logLines.length;
+      // A time far from now, so no timestamp on a log line contains it.
+      const remindAt = Date.UTC(2031, 6, 19, 10, 7, 13, 0);
+      await push(phone, [{ type: "reminder.set", taskId: task.taskId, remindAt }]);
+      await pull(phone);
+      const body = subscriptionBody();
+      await phone.request("/api/push/subscription", { method: "PUT", json: body });
+      await phone.request("/api/push", {});
+      const device = subscribeDevice(t, kari.email, pushSender, service.endpoint());
+      const memberDevice = subscribeDevice(t, ola.email, pushSender, service.endpoint("410"));
+      await testReminderSender(t, pushSender, { now: remindAt + 2000 }).run();
+      await phone.request(`/api/lists/${listId}/members/${userId(t, ola.email)}`, {
+        method: "DELETE",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await push(phone, [{ type: "reminder.remove", taskId: task.taskId }]);
+      await phone.request("/api/push/subscription", {
+        method: "DELETE",
+        json: { endpoint: body.endpoint },
+      });
+
+      const log = t.logLines.slice(from).join("");
+      expect(log).toContain('"msg":"reminders"');
+      expect(log).toContain('"msg":"push"');
+      for (const secret of [
+        task.taskId,
+        "Private reminder task",
+        "Private reminder list",
+        String(remindAt),
+        new Date(remindAt).toISOString(),
+        body.endpoint,
+        body.keys.p256dh,
+        body.keys.auth,
+        device.p256dh,
+        device.auth,
+        memberDevice.auth,
+        service.url,
+        pushSender.publicKey!,
+      ]) {
+        expect(log, `the log contains ${secret}`).not.toContain(secret);
+      }
+    } finally {
+      await service.close();
     }
   });
 });

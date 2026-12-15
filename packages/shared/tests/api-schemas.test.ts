@@ -12,7 +12,11 @@ import {
   invitationTokenBody,
   liveEventData,
   pullResponse,
+  pushPayload,
   pushRequest,
+  pushStatus,
+  pushSubscriptionBody,
+  pushUnsubscribeBody,
   pushResponse,
   sessionStatusResponse,
   syncChange,
@@ -96,6 +100,8 @@ describe("sync schemas (contracts/sync-api.md)", () => {
     { id: id(), type: "settings.update", confirmDelete: false },
     { id: id(), type: "myDay.add", taskId, date: "2026-12-14" },
     { id: id(), type: "myDay.remove", taskId },
+    { id: id(), type: "reminder.set", taskId, remindAt: 1765450000000 },
+    { id: id(), type: "reminder.remove", taskId },
   ];
 
   it("accepts every change type", () => {
@@ -335,5 +341,120 @@ describe("My Day schemas (feature 5 contracts/sync-api.md)", () => {
   it("reads the user's My Day rows from a pull answer", () => {
     const row = { taskId, date: "2026-12-14", addedAt: 5, updatedAt: 5, deletedAt: null };
     expect(pullResponse.parse({ ...page, myDay: [row] }).myDay).toEqual([row]);
+  });
+});
+
+describe("reminder schemas (feature 6 contracts/sync-api.md)", () => {
+  const id = () => crypto.randomUUID();
+  const taskId = id();
+
+  it("accepts reminder.set with an integer time, a past one included, and reminder.remove", () => {
+    expect(
+      syncChange.safeParse({ id: id(), type: "reminder.set", taskId, remindAt: 1765450000000 })
+        .success,
+    ).toBe(true);
+    expect(
+      syncChange.safeParse({ id: id(), type: "reminder.set", taskId, remindAt: 0 }).success,
+    ).toBe(true);
+    expect(syncChange.safeParse({ id: id(), type: "reminder.remove", taskId }).success).toBe(true);
+  });
+
+  it.each([
+    ["a negative time", { id: id(), type: "reminder.set", taskId, remindAt: -1 }],
+    ["a time as a string", { id: id(), type: "reminder.set", taskId, remindAt: "1765450000000" }],
+    ["a fraction", { id: id(), type: "reminder.set", taskId, remindAt: 1.5 }],
+    ["no time", { id: id(), type: "reminder.set", taskId }],
+    ["a user ID", { id: id(), type: "reminder.set", taskId, remindAt: 5, userId: id() }],
+    ["a user ID on remove", { id: id(), type: "reminder.remove", taskId, userId: id() }],
+    ["a task ID that is not a UUID", { id: id(), type: "reminder.remove", taskId: "x" }],
+  ])("refuses %s", (_, change) => {
+    expect(syncChange.safeParse(change).success).toBe(false);
+  });
+
+  const page = {
+    lists: [],
+    memberships: [],
+    tasks: [],
+    completedCounts: {},
+    settings: { confirmDelete: true },
+    people: [],
+    version: 3,
+    hasMore: false,
+  };
+
+  it("reads a pull answer without reminders as an empty array", () => {
+    expect(pullResponse.parse(page).reminders).toEqual([]);
+  });
+
+  it("reads the user's reminders from a pull answer", () => {
+    const row = {
+      taskId,
+      remindAt: 10,
+      outcome: "sent",
+      outcomeAt: 11,
+      updatedAt: 11,
+      deletedAt: null,
+    };
+    expect(pullResponse.parse({ ...page, reminders: [row] }).reminders).toEqual([row]);
+    expect(
+      pullResponse.safeParse({ ...page, reminders: [{ ...row, outcome: "late" }] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("push schemas (feature 6 contracts/push-api.md)", () => {
+  const p256dh = "B" + "A".repeat(86);
+  const auth = "A".repeat(22);
+  const body = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+    keys: { p256dh, auth },
+    language: "nb",
+  };
+
+  it("accepts a browser's subscription", () => {
+    expect(pushSubscriptionBody.safeParse(body).success).toBe(true);
+    expect(
+      pushSubscriptionBody.safeParse({ ...body, keys: { p256dh: p256dh + "=", auth: auth + "==" } })
+        .success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["an http: endpoint", { ...body, endpoint: "http://push.example.com/abc" }],
+    [
+      "an endpoint over 2,048 characters",
+      { ...body, endpoint: `https://push.example.com/${"a".repeat(2048)}` },
+    ],
+    ["a short p256dh key", { ...body, keys: { p256dh: "AAAA", auth } }],
+    ["a long auth secret", { ...body, keys: { p256dh, auth: "A".repeat(40) } }],
+    ["a key with other characters", { ...body, keys: { p256dh: p256dh.slice(1) + "+", auth } }],
+    ["an extra field", { ...body, userId: "u1" }],
+    ["an extra key", { ...body, keys: { p256dh, auth, other: "x" } }],
+    ["another language", { ...body, language: "de" }],
+    ["no language", { endpoint: body.endpoint, keys: body.keys }],
+  ])("refuses %s", (_, value) => {
+    expect(pushSubscriptionBody.safeParse(value).success).toBe(false);
+  });
+
+  it("reads the unsubscribe body strictly", () => {
+    expect(pushUnsubscribeBody.safeParse({ endpoint: body.endpoint }).success).toBe(true);
+    expect(pushUnsubscribeBody.safeParse({ endpoint: body.endpoint, x: 1 }).success).toBe(false);
+  });
+
+  it("reads the status and the payload", () => {
+    expect(pushStatus.parse({ publicKey: null, devices: 0 })).toEqual({
+      publicKey: null,
+      devices: 0,
+    });
+    const payload = {
+      kind: "reminder",
+      title: "Call the dentist",
+      body: "Home",
+      tag: "reminder:x",
+      url: "/lists/l/tasks/t",
+      lang: "en",
+    };
+    expect(pushPayload.parse(payload)).toEqual(payload);
+    expect(pushPayload.safeParse({ ...payload, url: "https://evil.example" }).success).toBe(false);
   });
 });

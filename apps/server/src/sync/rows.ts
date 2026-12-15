@@ -1,6 +1,12 @@
-import type { ListRow, MembershipRow, MyDayRow, TaskRow } from "@muni/shared";
+import type { ListRow, MembershipRow, MyDayRow, ReminderRow, TaskRow } from "@muni/shared";
 import type { Db } from "../db/client.js";
-import type { ListRecord, MembershipRecord, MyDayItemRecord, TaskRecord } from "../db/schema.js";
+import type {
+  ListRecord,
+  MembershipRecord,
+  MyDayItemRecord,
+  ReminderRecord,
+  TaskRecord,
+} from "../db/schema.js";
 
 /** The database or a transaction on it: both can read and write. */
 export type Tx = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -54,6 +60,21 @@ export function toMyDayRow(record: MyDayItemRecord): MyDayRow {
     taskId: record.taskId,
     date: record.date,
     addedAt: record.addedAt,
+    updatedAt: record.updatedAt,
+    deletedAt: record.deletedAt,
+  };
+}
+
+/**
+ * A reminder, without the user ID and without `claimed_at`: it is only ever sent to its owner, and
+ * the claim is the sender's alone (feature 6 data-model.md "The pull: reminders").
+ */
+export function toReminderRow(record: ReminderRecord): ReminderRow {
+  return {
+    taskId: record.taskId,
+    remindAt: record.remindAt,
+    outcome: record.outcome,
+    outcomeAt: record.outcomeAt,
     updatedAt: record.updatedAt,
     deletedAt: record.deletedAt,
   };

@@ -10,6 +10,8 @@ Devices send changes, not rows. Each change is applied in its own transaction, s
 
 My Day (feature 5) is one `my_day_item` row per user and task, changed with `myDay.add` and `myDay.remove`. Those rows go only to the user's own devices, and their live notice only to the user's own streams; a first pull brings only entries from the last two days. Leaving a list, being removed from it or deleting the account ends the user's entries for its tasks.
 
+Reminders and push (feature 6) are one `reminder` row per user and task, changed with `reminder.set` and `reminder.remove`, and one `push_subscription` row per device, tied to its session. Reminder rows go only to the user's own devices. A timer in the always-running server ([ADR-026](../../docs/adr/README.md)) fires one second after each whole minute while the write gate is open, claims the due reminders, sends them through `web-push` and records the outcome (`sent`, `missed` or `skipped`). With no VAPID keys, push is off. Removing a member and deleting a list also send a notification to the people who lose access. Nothing personal is logged: no endpoints, keys, titles, list names or times.
+
 ## Contents
 
 | Path | What it is |
@@ -21,6 +23,8 @@ My Day (feature 5) is one `my_day_item` row per user and task, changed with `myD
 | [src/auth/](src/auth/) | Better Auth with Microsoft, the allowlist, and the sign-in handoff for the installed iPhone app ([contract](../../specs/002-sign-in-and-access/contracts/http-api.md)) |
 | [src/access/](src/access/) | The access layer: the role table, the route registry, the actor and the origin check ([contract](../../specs/002-sign-in-and-access/contracts/access-layer.md)) |
 | [src/api/](src/api/) | The `/api` routes: session status, me, admin and completed tasks |
+| [src/push/](src/push/) | Sending web push (`send.ts`), the subscription routes `/api/push`, payloads, and the list notices |
+| [src/reminders/](src/reminders/) | The timer that sends due reminders (`sender.ts`) |
 | [src/sync/](src/sync/) | Push and pull: applying changes, recorded outcomes, and reading changed rows |
 | [src/db/](src/db/) | SQLite with Drizzle, the migrations runner, and the write gate that every write goes through |
 | [src/storage/](src/storage/) | The writer lease on Blob Storage ([ADR-020](../../docs/adr/0020-single-writer-with-a-blob-lease.md)) and Litestream as a child process |

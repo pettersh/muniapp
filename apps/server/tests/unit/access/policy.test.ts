@@ -38,6 +38,8 @@ const userTable: Record<(typeof userActions)[number], [user: Expected, admin: Ex
   "account.delete": ["allow", "allow"],
   // Feature 5: only ever the user's own My Day rows (contracts/access-layer.md).
   "myDay.update": ["allow", "allow"],
+  "reminder.update": ["allow", "allow"],
+  "push.update": ["allow", "allow"],
 };
 
 const listId = "list-1";

@@ -29,8 +29,11 @@ import { SettingsPage } from "./pages/settings-page";
 import { SignInPage } from "./pages/sign-in-page";
 import { SessionProvider, useSession } from "./session";
 import { TodayProvider } from "./lists/today";
+import { ReminderTimesProvider } from "./reminders/times-context";
 import { startLive } from "./store/live";
 import { startSync } from "./store/sync";
+import { NotificationNavigation } from "./notifications/navigate";
+import { refreshSubscription } from "./notifications/subscribe";
 
 // React Aria's links pass `routerOptions`, such as `{ replace: true }`, on to React Router.
 declare module "react-aria-components" {
@@ -86,6 +89,17 @@ function SyncRunner() {
       stopSync();
     };
   }, [active]);
+  // The device's push subscription, sent again at start and when the app comes online (feature 6
+  // contracts/local-store.md).
+  const { i18n } = useTranslation();
+  const language = i18n.language === "nb" ? "nb" : "en";
+  useEffect(() => {
+    if (status !== "signedIn") return;
+    void refreshSubscription(language);
+    const onOnline = () => void refreshSubscription(language);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [status, language]);
   return null;
 }
 
@@ -127,105 +141,108 @@ export function App() {
       <RouterProvider navigate={(to, options) => void navigate(to, options)} useHref={useHref}>
         <SessionProvider>
           <TodayProvider>
-            <UnauthorizedRedirect />
-            <SyncRunner />
-            <SyncBanner />
-            <Routes>
-              <Route path="/sign-in" element={<SignInPage />} />
-              <Route
-                path="/"
-                element={
-                  <RequireSession>
-                    <HomePage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/my-day"
-                element={
-                  <RequireSession>
-                    <MyDayPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/important"
-                element={
-                  <RequireSession>
-                    <ImportantPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/planned"
-                element={
-                  <RequireSession>
-                    <PlannedPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/lists/:listId"
-                element={
-                  <RequireSession>
-                    <ListPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/lists/:listId/members"
-                element={
-                  <RequireSession>
-                    <MembersPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/invite"
-                element={
-                  <InviteRoute>
+            <ReminderTimesProvider>
+              <UnauthorizedRedirect />
+              <SyncRunner />
+              <NotificationNavigation />
+              <SyncBanner />
+              <Routes>
+                <Route path="/sign-in" element={<SignInPage />} />
+                <Route
+                  path="/"
+                  element={
                     <RequireSession>
-                      <InvitePage />
+                      <HomePage />
                     </RequireSession>
-                  </InviteRoute>
-                }
-              />
-              <Route
-                path="/lists/:listId/tasks/:taskId"
-                element={
-                  <RequireSession>
-                    <TaskPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <RequireSession>
-                    <SettingsPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/settings/delete-account"
-                element={
-                  <RequireSession>
-                    <DeleteAccountPage />
-                  </RequireSession>
-                }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <RequireSession>
-                    <AdminPage />
-                  </RequireSession>
-                }
-              />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-            <SyncMessages />
-            <Announcer />
+                  }
+                />
+                <Route
+                  path="/my-day"
+                  element={
+                    <RequireSession>
+                      <MyDayPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/important"
+                  element={
+                    <RequireSession>
+                      <ImportantPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/planned"
+                  element={
+                    <RequireSession>
+                      <PlannedPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/lists/:listId"
+                  element={
+                    <RequireSession>
+                      <ListPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/lists/:listId/members"
+                  element={
+                    <RequireSession>
+                      <MembersPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/invite"
+                  element={
+                    <InviteRoute>
+                      <RequireSession>
+                        <InvitePage />
+                      </RequireSession>
+                    </InviteRoute>
+                  }
+                />
+                <Route
+                  path="/lists/:listId/tasks/:taskId"
+                  element={
+                    <RequireSession>
+                      <TaskPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <RequireSession>
+                      <SettingsPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/settings/delete-account"
+                  element={
+                    <RequireSession>
+                      <DeleteAccountPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/admin"
+                  element={
+                    <RequireSession>
+                      <AdminPage />
+                    </RequireSession>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+              <SyncMessages />
+              <Announcer />
+            </ReminderTimesProvider>
           </TodayProvider>
         </SessionProvider>
       </RouterProvider>

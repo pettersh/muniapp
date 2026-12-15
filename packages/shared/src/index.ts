@@ -8,6 +8,7 @@ export * from "./api/invitations.js";
 export * from "./api/live.js";
 export * from "./api/me.js";
 export * from "./api/members.js";
+export * from "./api/push.js";
 export * from "./api/session-status.js";
 export * from "./api/sync.js";
 export * from "./api/version.js";

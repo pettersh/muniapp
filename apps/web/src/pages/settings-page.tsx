@@ -19,9 +19,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { Icon } from "../components/icon";
+import { NotificationsCard } from "../components/notifications-card";
 import { Page } from "../components/page";
 import { Avatar } from "../components/profile-header";
 import { save } from "../lists/save";
+import { unsubscribeHere } from "../notifications/subscribe";
 import { languageInUse, useSession } from "../session";
 import { updateSettings } from "../store/changes";
 import { signOutLocal } from "../store/owner";
@@ -104,6 +106,9 @@ export function SettingsPage() {
     stopLive();
     stopSync();
     await idle();
+    // This device stops getting notifications; the server drops its row with the session
+    // (feature 6 research R9), so the server is not waited for.
+    await unsubscribeHere().catch(() => null);
     try {
       await api(everywhere ? "/api/auth/revoke-sessions" : "/api/auth/sign-out", {
         method: "POST",
@@ -198,6 +203,8 @@ export function SettingsPage() {
           {t("settings.confirmDelete.description")}
         </p>
       </section>
+
+      <NotificationsCard />
 
       <section className="card" aria-labelledby="sync-heading">
         <h2 id="sync-heading" className="section-heading">

@@ -6,9 +6,12 @@ import { membershipLookup } from "../access/membership.js";
 import { protectedRoute } from "../access/routes.js";
 import { validateJson } from "../api/validate.js";
 import type { Db } from "../db/client.js";
-import { membership } from "../db/schema.js";
+import { list, membership } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
 import type { LiveHub } from "../live/hub.js";
+import type { Logger } from "../logger.js";
+import { sendListRemoved } from "../push/list-notices.js";
+import type { PushSender } from "../push/send.js";
 import type { Tx } from "../sync/rows.js";
 import { VersionedWrites } from "./versions.js";
 
@@ -73,6 +76,9 @@ export interface MemberDeps {
   db?: Db;
   gate?: WriteGate;
   hub: LiveHub | null;
+  /** For the notification to a removed member (feature 6 FR-020). */
+  push?: PushSender;
+  logger?: Logger;
 }
 
 const listIdOf = (c: Context<AppEnv>) => c.req.param("listId") ?? "";
@@ -109,16 +115,26 @@ export function registerMembers(app: Hono<AppEnv>, deps: MemberDeps): void {
       const listId = listIdOf(c);
       const target = c.req.param("userId") ?? "";
       const actor = c.get("actor")!;
-      const outcome = change(listId, (writes, tx) => {
+      const result = change(listId, (writes, tx) => {
         const role = activeRole(tx, listId, target);
-        if (role === null) return "not_found" as const;
-        if (role === "owner") return "invalid" as const;
+        if (role === null) return { outcome: "not_found" as const };
+        if (role === "owner") return { outcome: "invalid" as const };
         writes.membership(listId, target, { deletedAt: writes.now, removedBy: actor.userId });
         writes.endMyDay(target, listId);
-        return "removed" as const;
+        writes.endReminders(target, listId);
+        const name = tx.select({ name: list.name }).from(list).where(eq(list.id, listId)).get();
+        return { outcome: "removed" as const, name: name?.name ?? "" };
       });
+      const { outcome } = result;
       if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
       if (outcome === "invalid") return c.json({ error: "invalid" }, 400);
+      // After the commit, and without waiting for the push services (feature 6 R15).
+      if (deps.push && deps.logger && result.outcome === "removed") {
+        void sendListRemoved({ db, gate, push: deps.push, logger: deps.logger }, target, {
+          id: listId,
+          name: result.name,
+        });
+      }
       c.get("log").info({ outcome }, "member");
       return c.body(null, 204);
     },
@@ -136,6 +152,7 @@ export function registerMembers(app: Hono<AppEnv>, deps: MemberDeps): void {
       change(listId, (writes) => {
         writes.membership(listId, actor.userId, { deletedAt: writes.now, removedBy: null });
         writes.endMyDay(actor.userId, listId);
+        writes.endReminders(actor.userId, listId);
       });
       c.get("log").info({ outcome: "left" }, "member");
       return c.body(null, 204);

@@ -10,6 +10,7 @@ import { Icon } from "../components/icon";
 import { Page } from "../components/page";
 import { usePersonName } from "../components/person-name";
 import { DueLabel, useDueText, useToggleMyDay } from "../components/task-item";
+import { TaskReminder } from "../components/task-reminder";
 import { listColorStyle } from "../lists/color-style";
 import { useToday } from "../lists/today";
 import { save } from "../lists/save";
@@ -41,8 +42,8 @@ function TaskNotFound({ listId }: { listId: string | undefined }) {
 }
 
 /**
- * A task (US5): its title, due date, whether it is important, and delete (TA-04, TA-06, FR-011,
- * FR-015). Each change is saved at once, as every change is; the title saves by itself (feature 3b
+ * A task (US5): its title, My Day, the user's reminder (feature 6), due date, whether it is
+ * important, and delete (TA-04, TA-06, FR-011, FR-015). Each change is saved at once, as every change is; the title saves by itself (feature 3b
  * FR-026).
  */
 export function TaskPage() {
@@ -237,6 +238,7 @@ function TaskView({
           {t(inMyDay ? "task.addedToMyDay" : "task.addToMyDay")}
         </ToggleButton>
       </div>
+      <TaskReminder task={task} />
       <div className="task-detail-row">
         <DuePicker
           value={task.dueDate}

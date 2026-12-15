@@ -2,6 +2,7 @@ import {
   applyListChange,
   applyMembershipChange,
   applyMyDayChange,
+  applyReminderChange,
   applySettingsChange,
   applyTaskChange,
   dueDate as dueDateSchema,
@@ -40,29 +41,40 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
+type Write = (change: SyncChange, ctx: { userId: string; now: number }) => Promise<void>;
+
+/** One change and how it writes its rows. */
+interface Step {
+  change: NewSyncChange | (() => Promise<NewSyncChange>);
+  write: Write;
+}
+
 /**
- * Writes a change's rows and its outbox entry together, then tells the sync engine. A change given
- * as a function is made inside the transaction, so what it reads (such as the last task's sort key)
- * cannot change before it is written.
+ * Writes changes' rows and their outbox entries together, in order, then tells the sync engine. A
+ * change given as a function is made inside the transaction, so what it reads (such as the last
+ * task's sort key) cannot change before it is written.
  */
-async function commit(
-  change: NewSyncChange | (() => Promise<NewSyncChange>),
-  write: (change: SyncChange, ctx: { userId: string; now: number }) => Promise<void>,
-): Promise<void> {
+async function commitAll(steps: Step[]): Promise<void> {
   try {
     await db.transaction("rw", allTables(), async () => {
       const userId = await getMeta("userId");
       if (!userId) throw new Error("No user owns the local copy");
       const now = Date.now();
-      const made = typeof change === "function" ? await change() : change;
-      const full = { id: newId(), ...made } as SyncChange;
-      await write(full, { userId, now });
-      await db.outbox.add({ change: full, rowKey: rowKeyOf(full), createdAt: now });
+      for (const { change, write } of steps) {
+        const made = typeof change === "function" ? await change() : change;
+        const full = { id: newId(), ...made } as SyncChange;
+        await write(full, { userId, now });
+        await db.outbox.add({ change: full, rowKey: rowKeyOf(full), createdAt: now });
+      }
     });
   } catch (error) {
     throw new NotSavedError(error);
   }
   localChanges.emit();
+}
+
+function commit(change: Step["change"], write: Write): Promise<void> {
+  return commitAll([{ change, write }]);
 }
 
 async function writeList(change: SyncChange, ctx: { userId: string; now: number }) {
@@ -135,11 +147,12 @@ async function keyBeforeFirst(listId: string): Promise<string> {
 /**
  * Adds a task at the top of the list (TA-01, changed 2026-12-14; feature 3b FR-014). In the other
  * sort orders it takes its place by the sort, and is first again if the list is sorted manually.
+ * With `remindAt`, the task's reminder is set in the same transaction, after it (feature 6 FR-009).
  */
 export async function createTask(
   listId: string,
   title: string,
-  options: { dueDate?: string | null; important?: boolean } = {},
+  options: { dueDate?: string | null; important?: boolean; remindAt?: number | null } = {},
 ): Promise<string> {
   const taskId = newId();
   const fields = {
@@ -155,7 +168,14 @@ export async function createTask(
     ...fields,
     sortKey: await keyBeforeFirst(listId),
   });
-  await commit(change, (full, ctx) => writeTask(taskId, full, ctx));
+  const steps: Step[] = [{ change, write: (full, ctx) => writeTask(taskId, full, ctx) }];
+  if (options.remindAt != null) {
+    steps.push({
+      change: { type: "reminder.set", taskId, remindAt: futureTime(options.remindAt) },
+      write: (full, ctx) => writeReminder(taskId, full, ctx),
+    });
+  }
+  await commitAll(steps);
   return taskId;
 }
 
@@ -233,6 +253,40 @@ export async function addToMyDay(taskId: string): Promise<void> {
 /** Removes a task from the user's My Day. The task stays as it is (FR-003). */
 export async function removeFromMyDay(taskId: string): Promise<void> {
   await commit({ type: "myDay.remove", taskId }, (full, ctx) => writeMyDay(taskId, full, ctx));
+}
+
+// Reminders (feature 6 contracts/local-store.md "Store functions")
+
+/** The device's time refuses a reminder that is not in the future, as the screens do (FR-008). */
+function futureTime(remindAt: number): number {
+  if (!Number.isInteger(remindAt) || remindAt <= Date.now()) {
+    throw new RangeError("A reminder must be in the future");
+  }
+  return remindAt;
+}
+
+async function writeReminder(
+  taskId: string,
+  change: SyncChange,
+  ctx: { userId: string; now: number },
+) {
+  const row = applyReminderChange(await db.reminders.get(taskId), change, ctx);
+  if (row) await db.reminders.put(row);
+}
+
+/** Sets or changes the task's reminder for the user (FR-007, FR-013). */
+export async function setReminder(taskId: string, remindAt: number): Promise<void> {
+  const at = futureTime(remindAt);
+  await commit({ type: "reminder.set", taskId, remindAt: at }, (full, ctx) =>
+    writeReminder(taskId, full, ctx),
+  );
+}
+
+/** Removes the task's reminder for the user (FR-014). */
+export async function removeReminder(taskId: string): Promise<void> {
+  await commit({ type: "reminder.remove", taskId }, (full, ctx) =>
+    writeReminder(taskId, full, ctx),
+  );
 }
 
 // Settings

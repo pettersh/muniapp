@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SyncChange } from "@muni/shared";
+import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../../src/db/schema.js";
@@ -319,5 +320,134 @@ describe("readPull: My Day (feature 5 data-model.md The pull: myDay)", () => {
       .all()
       .map((r) => r.version);
     expect(new Set(versions).size).toBe(1);
+  });
+});
+
+describe("readPull: reminders (feature 6 data-model.md The pull: reminders)", () => {
+  const now = Date.UTC(2026, 11, 15, 12);
+
+  function withTasks(count: number) {
+    const { db, kari, apply } = setup();
+    const listId = randomUUID();
+    apply({ type: "list.create", listId, name: "Groceries", color: "blue" });
+    const taskIds = Array.from({ length: count }, (_, i) => {
+      const taskId = randomUUID();
+      apply({
+        type: "task.create",
+        taskId,
+        listId,
+        title: `t${i}`,
+        sortKey: `a${i}`,
+        dueDate: null,
+        important: false,
+      });
+      return taskId;
+    });
+    const settle = (taskId: string, outcomeAt: number) =>
+      db
+        .update(schema.reminder)
+        .set({ outcome: "sent", outcomeAt, claimedAt: outcomeAt - 1 })
+        .where(eq(schema.reminder.taskId, taskId))
+        .run();
+    return { db, kari, apply, listId, taskIds, settle };
+  }
+
+  it("on a first pull, sends rows not deleted that wait or were settled in the last 30 days", () => {
+    const { db, kari, apply, taskIds, settle } = withTasks(4);
+    const [waiting, recent, old, removed] = taskIds as [string, string, string, string];
+    for (const taskId of taskIds) apply({ type: "reminder.set", taskId, remindAt: now }, now);
+    settle(recent, now - 29 * day);
+    settle(old, now - 31 * day);
+    apply({ type: "reminder.remove", taskId: removed }, now);
+    const page = readPull(db, kari, 0, now);
+    expect(page.reminders.map((r) => r.taskId).sort()).toEqual([waiting, recent].sort());
+    expect(page.reminders.find((r) => r.taskId === recent)).toMatchObject({ outcome: "sent" });
+    for (const row of page.reminders) {
+      expect(row).not.toHaveProperty("userId");
+      expect(row).not.toHaveProperty("claimedAt");
+      expect(row).not.toHaveProperty("version");
+    }
+  });
+
+  it("on a later pull, sends every row of the user changed after `since`, deleted too", () => {
+    const { db, kari, apply, taskIds } = withTasks(2);
+    const first = readPull(db, kari, 0, now);
+    apply({ type: "reminder.set", taskId: taskIds[0]!, remindAt: now + day }, now);
+    apply({ type: "reminder.set", taskId: taskIds[1]!, remindAt: now + day }, now);
+    apply({ type: "reminder.remove", taskId: taskIds[1]! }, now);
+    const next = readPull(db, kari, first.version, now);
+    expect(next.reminders).toEqual([
+      expect.objectContaining({ taskId: taskIds[0], remindAt: now + day, deletedAt: null }),
+      expect.objectContaining({ taskId: taskIds[1], deletedAt: now }),
+    ]);
+    expect(next.tasks).toEqual([]);
+    expect(readPull(db, kari, next.version, now).reminders).toEqual([]);
+  });
+
+  it("never sends another user's rows, also on a shared list", () => {
+    const { db, kari, listId, taskIds } = withTasks(1);
+    const ola = addUser(db);
+    addMember(db, { listId, userId: ola, role: "editor" });
+    db.transaction((tx) =>
+      applyChange(
+        tx,
+        { userId: ola, isAdmin: false },
+        { id: randomUUID(), type: "reminder.set", taskId: taskIds[0]!, remindAt: now + day },
+        now,
+      ),
+    );
+    expect(readPull(db, kari, 0, now).reminders).toEqual([]);
+    expect(readPull(db, ola, 0, now).reminders).toHaveLength(1);
+  });
+
+  it("sends the user's ended rows after they left their last list", () => {
+    const { db, kari, apply, listId, taskIds } = withTasks(1);
+    apply({ type: "reminder.set", taskId: taskIds[0]!, remindAt: now + day }, now);
+    const before = readPull(db, kari, 0, now);
+    expect(before.reminders).toHaveLength(1);
+    db.transaction((tx) => {
+      const writes = new VersionedWrites(tx, now + 1);
+      writes.membership(listId, kari, { deletedAt: now + 1, removedBy: null });
+      writes.endReminders(kari, listId);
+    });
+    const after = readPull(db, kari, before.version, now);
+    expect(after.reminders).toEqual([expect.objectContaining({ deletedAt: now + 1 })]);
+  });
+
+  it("pages reminders with the others at 500, never splitting one version", () => {
+    const { db, kari, apply, taskIds } = withTasks(300);
+    for (const taskId of taskIds) {
+      apply({ type: "reminder.set", taskId, remindAt: now + day }, now);
+    }
+    // 1 list + 1 membership + 300 tasks + 300 reminders = 602 rows.
+    const first = readPull(db, kari, 0, now);
+    expect(first.hasMore).toBe(true);
+    const count = (p: typeof first) =>
+      p.lists.length + p.memberships.length + p.tasks.length + p.reminders.length;
+    expect(count(first)).toBe(500);
+    const second = readPull(db, kari, first.version, now);
+    expect(second.hasMore).toBe(false);
+    expect(count(first) + count(second)).toBe(602);
+    const entries = [...first.reminders, ...second.reminders].map((r) => r.taskId);
+    expect(new Set(entries).size).toBe(300);
+  });
+
+  it("ends the user's reminders for a list in one version, and all of them on account deletion", () => {
+    const { db, kari, apply, listId, taskIds } = withTasks(3);
+    for (const taskId of taskIds) {
+      apply({ type: "reminder.set", taskId, remindAt: now + day }, now);
+    }
+    db.transaction((tx) => new VersionedWrites(tx, now + 5).endReminders(kari, listId));
+    const versions = db
+      .select({ version: schema.reminder.version, deletedAt: schema.reminder.deletedAt })
+      .from(schema.reminder)
+      .all();
+    expect(new Set(versions.map((r) => r.version)).size).toBe(1);
+    expect(versions.every((r) => r.deletedAt === now + 5)).toBe(true);
+    // Nothing left to end: no new version.
+    const counter = () => db.select().from(schema.syncCounter).get()!.value;
+    const before = counter();
+    db.transaction((tx) => new VersionedWrites(tx, now + 6).endAllReminders(kari));
+    expect(counter()).toBe(before);
   });
 });

@@ -36,6 +36,13 @@
       "when": 1797279649601,
       "tag": "0004_my_day",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797332301354,
+      "tag": "0005_reminders",
+      "breakpoints": true
     }
   ]
 }

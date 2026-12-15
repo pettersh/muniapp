@@ -32,6 +32,9 @@ const environment = z.object({
   MICROSOFT_AUTHORITY: optional(z.url({ protocol: /^https?$/ })),
   ADMIN_EMAIL: optional(z.string()),
   MUNI_SECRETS_STAMP: optional(z.string()),
+  VAPID_PUBLIC_KEY: optional(z.string()),
+  VAPID_PRIVATE_KEY: optional(z.string()),
+  VAPID_SUBJECT: optional(z.url({ protocol: /^(https|mailto)$/ })),
 });
 
 /** Microsoft's real authority. Any other value is for the fake Microsoft (research R12). */
@@ -51,6 +54,20 @@ export type SignInConfig =
       microsoft: { clientId: string; clientSecret: string; authority: string };
     }
   | { mode: "not_configured"; missing: string[] };
+
+/**
+ * Web push (feature 6 contracts/deploy-command.md): both VAPID keys, or neither. Without them the
+ * server runs with notifications turned off (FR-037).
+ */
+export type PushConfig =
+  | { mode: "configured"; publicKey: string; privateKey: string; subject: string }
+  | { mode: "not_configured" };
+
+/**
+ * The subject used when the app's address is not `https:`, as on a local run: push services accept
+ * only `https:` and `mailto:` subjects, and never one with personal data (research R10).
+ */
+export const localPushSubject = "https://muniapp.no";
 
 export type LogLevel = (typeof logLevels)[number];
 
@@ -84,6 +101,7 @@ export interface Config {
   /** The raw value; parsed by `AccessRules`. It is personal data: never log it. */
   access: { adminEmail: string | undefined };
   secretsStamp: string | null;
+  push: PushConfig;
 }
 
 export class ConfigError extends Error {
@@ -144,6 +162,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           },
         };
 
+  const appUrl = new URL(e.APP_URL ?? "http://localhost:8080").origin;
+
   return {
     port: e.PORT ?? 8080,
     appVersion: e.APP_VERSION ?? "dev",
@@ -158,9 +178,46 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     revision: e.CONTAINER_APP_REVISION ?? null,
     webDistPath: path.resolve(e.WEB_DIST_PATH ?? path.join(serverRoot, "../web/dist")),
     litestreamPath: e.LITESTREAM_PATH ?? path.join(serverRoot, ".bin/litestream"),
-    appUrl: new URL(e.APP_URL ?? "http://localhost:8080").origin,
+    appUrl,
     signIn,
     access: { adminEmail: e.ADMIN_EMAIL },
     secretsStamp: e.MUNI_SECRETS_STAMP ?? null,
+    push: pushConfig(e.VAPID_PUBLIC_KEY, e.VAPID_PRIVATE_KEY, e.VAPID_SUBJECT, appUrl),
   };
+}
+
+const base64url = /^[A-Za-z0-9_-]+$/;
+
+/** Whether `value` is base64url without padding and decodes to `bytes` bytes. */
+function isKey(value: string, bytes: number, first?: number): boolean {
+  if (!base64url.test(value)) return false;
+  const decoded = Buffer.from(value, "base64url");
+  return decoded.length === bytes && (first === undefined || decoded[0] === first);
+}
+
+/**
+ * Reads the VAPID variables. One key without the other, or a key that does not parse, stops the
+ * server with a message that names the variable, never a value.
+ */
+function pushConfig(
+  publicKey: string | undefined,
+  privateKey: string | undefined,
+  subject: string | undefined,
+  appUrl: string,
+): PushConfig {
+  if (publicKey === undefined && privateKey === undefined) return { mode: "not_configured" };
+  if (publicKey === undefined || privateKey === undefined) {
+    throw new ConfigError(
+      "Invalid configuration: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must both be set",
+    );
+  }
+  // An uncompressed P-256 public key is 65 bytes starting with 4; a private key is 32 bytes.
+  if (!isKey(publicKey, 65, 4)) {
+    throw new ConfigError("Invalid configuration: VAPID_PUBLIC_KEY is invalid");
+  }
+  if (!isKey(privateKey, 32)) {
+    throw new ConfigError("Invalid configuration: VAPID_PRIVATE_KEY is invalid");
+  }
+  const fallback = appUrl.startsWith("https:") ? appUrl : localPushSubject;
+  return { mode: "configured", publicKey, privateKey, subject: subject ?? fallback };
 }

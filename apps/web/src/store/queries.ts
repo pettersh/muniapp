@@ -1,5 +1,15 @@
-import type { ListRow, MembershipRow, MyDayRow, Person, TaskRow, UserSettings } from "@muni/shared";
+import type {
+  ListRow,
+  MembershipRow,
+  MyDayRow,
+  Person,
+  ReminderRow,
+  TaskRow,
+  UserSettings,
+} from "@muni/shared";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useMemo } from "react";
+import { useNow } from "../reminders/now";
 import { addDays } from "../lists/dates";
 import { plannedGroup, plannedGroups, type PlannedGroup } from "../lists/planned";
 import { db, defaultSettings, getMeta } from "./db";
@@ -312,4 +322,54 @@ export function useSuggestions(today: string, language: string): Suggestions[] |
     ];
     return sections.filter((s) => s.tasks.length > 0);
   }, [today, language]);
+}
+
+// Reminders (feature 6 contracts/local-store.md "Queries")
+
+export interface TaskReminder {
+  row: ReminderRow | undefined;
+  /** A `reminder.set` for the task is waiting in the outbox. */
+  waiting: boolean;
+}
+
+/** The task's reminder for the user, for the task page. */
+export function useReminder(taskId: string | undefined): TaskReminder | undefined {
+  return useLiveQuery(async () => {
+    if (!taskId) return { row: undefined, waiting: false };
+    const row = await db.reminders.get(taskId);
+    const entries = await db.outbox.where("rowKey").equals(`reminder:${taskId}`).toArray();
+    return { row, waiting: entries.some((entry) => entry.change.type === "reminder.set") };
+  }, [taskId]);
+}
+
+/**
+ * The user's pending reminders whose task is on the device, from task ID to time: read once per
+ * page and passed to the rows, never one query per row (research R14).
+ */
+export function useReminderTimes(): Map<string, number> {
+  const now = useNow();
+  const open = useLiveQuery(async () => {
+    const rows = await db.reminders
+      .filter((row) => row.deletedAt === null && row.outcome === null)
+      .toArray();
+    const tasks = await db.tasks.bulkGet(rows.map((row) => row.taskId));
+    return rows.filter((_, i) => tasks[i] && tasks[i].deletedAt === null);
+  }, []);
+  return useMemo(
+    () =>
+      new Map(
+        (open ?? []).filter((row) => row.remindAt > now).map((row) => [row.taskId, row.remindAt]),
+      ),
+    [open, now],
+  );
+}
+
+/** The last `GET /api/push`, kept for offline (feature 6 data-model.md). */
+export function usePushStatus() {
+  return useLiveQuery(async () => (await getMeta("push")) ?? null, []);
+}
+
+/** Whether the user turned notifications on on this device. */
+export function useNotificationsMeta(): "on" | "off" | undefined {
+  return useLiveQuery(async () => (await getMeta("notifications")) ?? "off", []);
 }

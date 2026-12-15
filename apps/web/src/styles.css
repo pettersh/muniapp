@@ -747,6 +747,30 @@ p {
   color: var(--color-muted);
 }
 
+/* The reminder dialog's time field (feature 6): segments typed into or stepped with the arrows. */
+.time-input {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-width: 6rem;
+}
+
+.time-segment {
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-segment[data-placeholder] {
+  color: var(--color-muted);
+}
+
+.time-segment[data-focused] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  outline: none;
+}
+
 .task-input {
   position: fixed;
   left: 0;
@@ -1542,6 +1566,47 @@ p {
 /* Room for the "Suggestions" button at the bottom of My Day. */
 .page-smart {
   padding-bottom: 6rem;
+}
+
+/* The task page's reminder row (feature 6): two lines, the bell in the accent color while it is
+   pending, and the message below it when this device will not show reminders. */
+.reminder-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+}
+
+.reminder-sub {
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.reminder-row:not([data-state="pending"]) .row-button {
+  color: var(--color-text);
+}
+
+.reminder-row[data-state="pending"] .row-button .icon {
+  color: var(--color-accent);
+}
+
+/* The bell and time on a task row (feature 6 FR-011). */
+.reminder-mark-visible {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.reminder-static {
+  cursor: default;
+}
+
+.reminder-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem 2.5rem;
 }
 
 /* "Add to My Day" on the task page, in the list's color once added, as in Microsoft To Do. */

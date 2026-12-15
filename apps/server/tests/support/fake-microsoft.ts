@@ -2,6 +2,7 @@
 // as a real HTTP server, because Better Auth calls its token endpoint over the network. Each
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
 import { randomUUID } from "node:crypto";
+import type { PushSender } from "../../src/push/send.js";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import {
   startFakeMicrosoft,
@@ -83,6 +84,8 @@ export interface TestAppOptions {
   database?: ReturnType<typeof temporaryDatabase>;
   /** Shorter ping and session-check intervals for the live stream. */
   liveTimings?: { pingMs?: number; sessionCheckMs?: number };
+  /** Web push (feature 6). Default: turned off. */
+  push?: PushSender;
 }
 
 /** Who added the seeded addresses: no user, since the tests start with none (ADR-024). */
@@ -163,6 +166,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     db: database.db,
     gate,
     liveTimings: options.liveTimings,
+    push: options.push,
   });
   return {
     app,
@@ -172,6 +176,8 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     db: database.db,
     sqlite: database.sqlite,
     logLines,
+    logger,
+    gate,
     fake,
     /** A new browser with its own cookies and its own client address. */
     browser: (address = nextAddress()) => new Browser(app, fake, address),

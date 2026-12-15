@@ -2,6 +2,7 @@ import type {
   ListRow,
   MembershipRow,
   MyDayRow,
+  ReminderRow,
   SyncChange,
   TaskRow,
   UserSettings,
@@ -45,6 +46,9 @@ export function rowKeyOf(change: SyncChange): string {
     case "myDay.add":
     case "myDay.remove":
       return `myDay:${change.taskId}`;
+    case "reminder.set":
+    case "reminder.remove":
+      return `reminder:${change.taskId}`;
   }
 }
 
@@ -168,6 +172,33 @@ export function applyMyDayChange(
         deletedAt: null,
       };
     case "myDay.remove":
+      return row && row.taskId === change.taskId ? { ...row, deletedAt: now, updatedAt: now } : row;
+    default:
+      return row;
+  }
+}
+
+/**
+ * A change to the user's reminder on a task (feature 6 contracts/sync-api.md "Change types").
+ * Setting makes the row, or sets it again with a cleared outcome; removing marks it deleted.
+ */
+export function applyReminderChange(
+  row: ReminderRow | undefined,
+  change: SyncChange,
+  { now }: MergeContext,
+): ReminderRow | undefined {
+  switch (change.type) {
+    case "reminder.set":
+      if (row && row.taskId !== change.taskId) return row;
+      return {
+        taskId: change.taskId,
+        remindAt: change.remindAt,
+        outcome: null,
+        outcomeAt: null,
+        updatedAt: now,
+        deletedAt: null,
+      };
+    case "reminder.remove":
       return row && row.taskId === change.taskId ? { ...row, deletedAt: now, updatedAt: now } : row;
     default:
       return row;

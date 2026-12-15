@@ -10,6 +10,11 @@ export type SessionState = "none" | "unconfirmed" | "confirmed";
 /** What the actor middleware leaves in the context for the routes and for `me`. */
 export interface SessionInfo {
   state: SessionState;
+  /**
+   * The session's ID, when there is one (feature 6): a device's subscription for notifications is
+   * tied to it, and deleted with it (research R9). Never logged.
+   */
+  sessionId?: string | null;
   user: {
     id: string;
     email: string;
@@ -33,7 +38,7 @@ export interface SessionInfo {
 export function actorMiddleware(auth: Auth | null, rules: AccessRules): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("actor", null);
-    c.set("session", { state: "none", user: null });
+    c.set("session", { state: "none", sessionId: null, user: null });
     if (!auth) return next();
 
     const headers = c.req.raw.headers;
@@ -57,6 +62,7 @@ export function actorMiddleware(auth: Auth | null, rules: AccessRules): Middlewa
       const stillConfirmed = data.session.confirmedAt != null;
       c.set("session", {
         state: stillConfirmed ? "confirmed" : "unconfirmed",
+        sessionId: data.session.id,
         user: {
           id: user.id,
           email: user.email,

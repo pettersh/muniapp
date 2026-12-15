@@ -3,6 +3,7 @@ import {
   applyListChange,
   applyMembershipChange,
   applyMyDayChange,
+  applyReminderChange,
   applySettingsChange,
   applyTaskChange,
   rowKeyOf,
@@ -147,6 +148,8 @@ describe("applying changes (data-model.md Rules for changes)", () => {
     expect(rowKeyOf(c({ type: "settings.update", confirmDelete: true }))).toBe("settings");
     expect(rowKeyOf(c({ type: "myDay.add", taskId, date: "2026-12-14" }))).toBe(`myDay:${taskId}`);
     expect(rowKeyOf(c({ type: "myDay.remove", taskId }))).toBe(`myDay:${taskId}`);
+    expect(rowKeyOf(c({ type: "reminder.set", taskId, remindAt: 5 }))).toBe(`reminder:${taskId}`);
+    expect(rowKeyOf(c({ type: "reminder.remove", taskId }))).toBe(`reminder:${taskId}`);
   });
 });
 
@@ -190,5 +193,56 @@ describe("applying My Day changes (feature 5 data-model.md my_day_item)", () => 
     expect(applyMyDayChange(row, c({ type: "task.delete", taskId }), ctx)).toBe(row);
     const other = c({ type: "myDay.remove", taskId: listId });
     expect(applyMyDayChange(row, other, ctx)).toBe(row);
+  });
+});
+
+describe("applying reminder changes (feature 6 contracts/sync-api.md)", () => {
+  const set = (remindAt: number) => c({ type: "reminder.set", taskId, remindAt });
+  const remove = c({ type: "reminder.remove", taskId });
+  const waiting = {
+    taskId,
+    remindAt: 500,
+    outcome: null,
+    outcomeAt: null,
+    updatedAt: 1,
+    deletedAt: null,
+  };
+
+  it("sets a reminder", () => {
+    expect(applyReminderChange(undefined, set(5000), ctx)).toEqual({
+      ...waiting,
+      remindAt: 5000,
+      updatedAt: 1000,
+    });
+  });
+
+  it("sets it again after it was sent, clearing the outcome", () => {
+    const sent = { ...waiting, outcome: "sent" as const, outcomeAt: 600, updatedAt: 600 };
+    expect(applyReminderChange(sent, set(9000), ctx)).toEqual({
+      ...waiting,
+      remindAt: 9000,
+      updatedAt: 1000,
+    });
+  });
+
+  it("sets it again after it was removed", () => {
+    const removed = { ...waiting, deletedAt: 2, updatedAt: 2 };
+    expect(applyReminderChange(removed, set(9000), ctx)?.deletedAt).toBeNull();
+  });
+
+  it("removes a reminder, and leaves nothing to remove alone", () => {
+    expect(applyReminderChange(waiting, remove, ctx)).toEqual({
+      ...waiting,
+      updatedAt: 1000,
+      deletedAt: 1000,
+    });
+    expect(applyReminderChange(undefined, remove, ctx)).toBeUndefined();
+  });
+
+  it("ignores other changes and other tasks", () => {
+    expect(applyReminderChange(waiting, c({ type: "task.delete", taskId }), ctx)).toBe(waiting);
+    expect(applyReminderChange(waiting, c({ type: "reminder.remove", taskId: listId }), ctx)).toBe(
+      waiting,
+    );
   });
 });

@@ -12,6 +12,7 @@ import {
   list,
   membership,
   myDayItem,
+  reminder,
   task,
   user,
   type ListRecord,
@@ -61,11 +62,25 @@ export const actionFor: Record<SyncChange["type"], Action> = {
   // needs only the session, and touches only the user's own row.
   "myDay.add": "list.view",
   "myDay.remove": "myDay.update",
+  // Feature 6 (contracts/access-layer.md): the same rule for reminders.
+  "reminder.set": "list.view",
+  "reminder.remove": "reminder.update",
 };
 
-/** The change types that write only the user's own My Day, never a list or a task. */
-export function isMyDayChange(change: SyncChange): boolean {
-  return change.type === "myDay.add" || change.type === "myDay.remove";
+/** The furthest ahead a reminder may be set: 5 years (feature 6 data-model.md `remind_at`). */
+export const maxReminderAheadMs = 5 * 366 * 24 * 60 * 60 * 1000;
+
+/**
+ * The change types that write only the user's own rows, never a list or a task: My Day (feature 5)
+ * and reminders (feature 6). They go to the user's own live streams only.
+ */
+export function isPersonalChange(change: SyncChange): boolean {
+  return (
+    change.type === "myDay.add" ||
+    change.type === "myDay.remove" ||
+    change.type === "reminder.set" ||
+    change.type === "reminder.remove"
+  );
 }
 
 /** Applies one change. The caller runs it in a transaction and records the outcome. */
@@ -157,7 +172,62 @@ export function applyChange(
       return addToMyDay(ctx, change);
     case "myDay.remove":
       return removeFromMyDay(ctx, change);
+    case "reminder.set":
+      return setReminder(ctx, change);
+    case "reminder.remove":
+      return removeReminder(ctx, change);
   }
+}
+
+/**
+ * Sets the actor's reminder on a task (feature 6 contracts/sync-api.md "Answers"), checked against
+ * the task's list in the database, as `myDay.add` is. A time in the past is accepted: the sender
+ * decides whether it is still sent (research R2). Setting it again clears the claim and the
+ * outcome. The task row is never written (FR-012), and a rejection never carries the current row.
+ */
+function setReminder(ctx: ApplyContext, change: ChangeOf<"reminder.set">): ChangeOutcome {
+  if (change.remindAt > ctx.now + maxReminderAheadMs) return rejected("invalid");
+  const outcome = withTask(ctx, change.taskId, "list.view", () => {
+    const fields = {
+      remindAt: change.remindAt,
+      outcome: null,
+      outcomeAt: null,
+      claimedAt: null,
+      updatedAt: ctx.now,
+      deletedAt: null,
+      version: ctx.version(),
+    };
+    ctx.tx
+      .insert(reminder)
+      .values({ userId: ctx.actor.userId, taskId: change.taskId, ...fields })
+      .onConflictDoUpdate({ target: [reminder.userId, reminder.taskId], set: fields })
+      .run();
+    return applied;
+  });
+  return outcome.outcome === "rejected" ? rejected(outcome.reason) : outcome;
+}
+
+/**
+ * Removes the actor's reminder on a task. Like `myDay.remove`, it works after the user lost access
+ * to the list, touches only the actor's own row, and takes no version when there is nothing to
+ * remove.
+ */
+function removeReminder(ctx: ApplyContext, change: ChangeOf<"reminder.remove">): ChangeOutcome {
+  if (!decide(ctx.actor, "reminder.update").allow) return rejected("forbidden");
+  const own = and(
+    eq(reminder.userId, ctx.actor.userId),
+    eq(reminder.taskId, change.taskId),
+    isNull(reminder.deletedAt),
+  );
+  const existing = ctx.tx.select({ taskId: reminder.taskId }).from(reminder).where(own).get();
+  if (existing) {
+    ctx.tx
+      .update(reminder)
+      .set({ deletedAt: ctx.now, updatedAt: ctx.now, version: ctx.version() })
+      .where(own)
+      .run();
+  }
+  return applied;
 }
 
 /**
@@ -372,7 +442,7 @@ export function currentRowFor(
   actor: SignedInActor,
   change: SyncChange,
 ): CurrentRow | undefined {
-  if (change.type === "settings.update" || isMyDayChange(change)) return undefined;
+  if (change.type === "settings.update" || isPersonalChange(change)) return undefined;
   if ("taskId" in change) {
     const record = readTask(tx, change.taskId);
     if (!record || !isMember(tx, actor.userId, record.listId)) return undefined;

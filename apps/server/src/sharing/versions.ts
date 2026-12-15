@@ -3,6 +3,7 @@ import {
   list,
   membership,
   myDayItem,
+  reminder,
   syncCounter,
   task,
   type MembershipRecord,
@@ -120,6 +121,32 @@ export class VersionedWrites {
     if (!any) return;
     this.tx
       .update(myDayItem)
+      .set({ deletedAt: this.now, updatedAt: this.now, version: this.version() })
+      .where(active)
+      .run();
+  }
+
+  /**
+   * Marks the user's reminders on the list's tasks deleted, when their membership ends (feature 6
+   * research R5). They do not come back if the user joins again. Takes a version only when there
+   * is a reminder to end.
+   */
+  endReminders(userId: string, listId: string): void {
+    const tasks = this.tx.select({ id: task.id }).from(task).where(eq(task.listId, listId));
+    this.endRemindersWhere(and(eq(reminder.userId, userId), inArray(reminder.taskId, tasks)));
+  }
+
+  /** Marks every remaining reminder of the user deleted, when the account is deleted (FR-032). */
+  endAllReminders(userId: string): void {
+    this.endRemindersWhere(eq(reminder.userId, userId));
+  }
+
+  private endRemindersWhere(where: ReturnType<typeof and>): void {
+    const active = and(where, isNull(reminder.deletedAt));
+    const any = this.tx.select({ taskId: reminder.taskId }).from(reminder).where(active).get();
+    if (!any) return;
+    this.tx
+      .update(reminder)
       .set({ deletedAt: this.now, updatedAt: this.now, version: this.version() })
       .where(active)
       .run();

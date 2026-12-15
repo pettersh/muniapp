@@ -11,6 +11,7 @@ import { channel, localChanges, storeMessages } from "./events";
 import {
   dropOldCompleted,
   dropOldMyDay,
+  dropOldReminders,
   listOf,
   storePullPage,
   storeRejected,
@@ -105,10 +106,11 @@ async function reject(
   const name = await nameFor(entry.change);
   const listId = await listOf(entry);
   await storeRejected(entry, current);
-  // A My Day entry for a task that has gone, or is about to go, from the device: rule 10's message,
-  // if any, says why (feature 5 rule 13).
+  // A My Day entry or a reminder for a task that has gone, or is about to go, from the device: rule
+  // 10's message, if any, says why (feature 5 rule 13, feature 6 rule 17).
   const silent: readonly RejectionReason[] = ["forbidden", "task_deleted", "list_deleted"];
-  if (entry.change.type === "myDay.add" && silent.includes(reason)) return;
+  const personal = entry.change.type === "myDay.add" || entry.change.type.startsWith("reminder.");
+  if (personal && silent.includes(reason)) return;
   if (reason === "forbidden") held.push({ listId, name });
   else storeMessages.emit({ kind: "rejected", reason, name });
 }
@@ -191,6 +193,7 @@ async function pullAll(): Promise<void> {
   }
   await dropOldCompleted();
   await dropOldMyDay();
+  await dropOldReminders();
   await setMeta("lastSyncedAt", Date.now());
 }
 
@@ -255,6 +258,7 @@ export function startSync(): () => void {
   failures = 0;
   void dropOldCompleted().catch(() => undefined);
   void dropOldMyDay().catch(() => undefined);
+  void dropOldReminders().catch(() => undefined);
   void syncNow();
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("online", onOnline);

@@ -4,6 +4,8 @@ import type {
   MembershipRow,
   MyDayRow,
   Person,
+  PushStatus,
+  ReminderRow,
   SyncChange,
   TaskRow,
   UserSettings,
@@ -20,7 +22,7 @@ export interface OutboxEntry {
   /** The order in which changes were made, and are sent. */
   seq?: number;
   change: SyncChange;
-  /** `list:<id>`, `task:<id>`, `myDay:<taskId>` or `settings`: which row the change belongs to. */
+  /** `list:<id>`, `task:<id>`, `myDay:<taskId>`, `reminder:<taskId>` or `settings`: which row the change belongs to. */
   rowKey: string;
   createdAt: number;
   /** Set when the change has been sent at least once; it may have been applied. */
@@ -41,6 +43,13 @@ export interface MetaValues {
   lastSyncedAt: number;
   /** The version in the last live event, for logging and tests only (feature 4 data-model.md). */
   liveVersion: number;
+  /**
+   * Whether the user turned notifications on on this device (feature 6 data-model.md). Absent means
+   * off. Deleted with the copy when another user signs in (rule 7).
+   */
+  notifications: "on" | "off";
+  /** The last `GET /api/push`, so the task page can tell offline whether another device has it on. */
+  push: PushStatus & { at: number };
 }
 
 export type MetaKey = keyof MetaValues;
@@ -60,6 +69,8 @@ export class MuniDatabase extends Dexie {
   people!: EntityTable<Person, "id">;
   /** The user's own My Day entries, keyed by task (feature 5 data-model.md). */
   myDay!: EntityTable<MyDayRow, "taskId">;
+  /** The user's own reminders, keyed by task (feature 6 data-model.md). */
+  reminders!: EntityTable<ReminderRow, "taskId">;
 
   constructor() {
     super("muni");
@@ -90,6 +101,17 @@ export class MuniDatabase extends Dexie {
       people: "id",
       myDay: "taskId, date",
     });
+    // Feature 6 (data-model.md "Device: Dexie version 4"): adds `reminders`; the next pull fills it.
+    this.version(4).stores({
+      lists: "id, createdAt",
+      memberships: "[listId+userId], listId",
+      tasks: "id, listId, [listId+completedAt], [listId+deletedAt]",
+      outbox: "++seq, rowKey",
+      meta: "key",
+      people: "id",
+      myDay: "taskId, date",
+      reminders: "taskId",
+    });
   }
 }
 
@@ -105,6 +127,7 @@ export const allTables = () => [
   db.meta,
   db.people,
   db.myDay,
+  db.reminders,
 ];
 
 export async function getMeta<K extends MetaKey>(key: K): Promise<MetaValues[K] | undefined> {

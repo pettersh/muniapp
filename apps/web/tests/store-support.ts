@@ -18,6 +18,7 @@ export function emptyPage(overrides: Partial<PullResponse> = {}): PullResponse {
     memberships: [],
     tasks: [],
     myDay: [],
+    reminders: [],
     completedCounts: {},
     settings: { confirmDelete: true },
     people: [],

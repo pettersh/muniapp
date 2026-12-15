@@ -24,6 +24,8 @@ import type { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
 import { registerLive } from "./live/route.js";
 import type { Logger } from "./logger.js";
+import { PushSender } from "./push/send.js";
+import { registerPushSubscriptions } from "./push/subscriptions.js";
 import { registerInvitations } from "./sharing/invitations.js";
 import { registerMembers } from "./sharing/members.js";
 import { registerPull } from "./sync/pull.js";
@@ -53,6 +55,11 @@ export interface AppOptions {
   liveHub?: LiveHub;
   /** For tests of the live stream. */
   liveTimings?: { pingMs?: number; sessionCheckMs?: number };
+  /**
+   * Sends web push (feature 6). `main.ts` creates it from the VAPID keys and shares it with the
+   * reminder sender, so one pool limits every request. Default: push turned off.
+   */
+  push?: PushSender;
 }
 
 export type AppEnv = {
@@ -89,6 +96,7 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   const rules = options.rules ?? new AccessRules({ adminEmail: undefined });
   const app = new Hono<AppEnv>();
   const liveHub = options.liveHub ?? (options.db ? new LiveHub(liveLookup(options.db)) : null);
+  const push = options.push ?? new PushSender({ mode: "not_configured" });
 
   app.onError((error, c) => {
     if (error instanceof WriteNotAllowedError) return c.json({ error: "unavailable" }, 503);
@@ -137,7 +145,7 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   app.use("/api/*", async (c, next) => {
     if (isOpenAuthPath(c.req.path)) {
       c.set("actor", null);
-      c.set("session", { state: "none", user: null });
+      c.set("session", { state: "none", sessionId: null, user: null });
       return next();
     }
     return actor(c, next);
@@ -162,12 +170,13 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   registerSessionStatus(app, auth !== null, options.db);
   registerMe(app, { db: options.db, gate: options.gate });
   registerAdmin(app, { allowlist: rules.allowlist });
-  registerPush(app, { db: options.db, gate: options.gate, hub: liveHub });
+  registerPush(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });
+  registerPushSubscriptions(app, { db: options.db, gate: options.gate, push });
   registerPull(app, { db: options.db });
   registerCompleted(app, { db: options.db });
   registerLive(app, { db: options.db, hub: liveHub, auth, timings: options.liveTimings });
   registerInvitations(app, { db: options.db, gate: options.gate, hub: liveHub, auth });
-  registerMembers(app, { db: options.db, gate: options.gate, hub: liveHub });
+  registerMembers(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });
   registerAccount(app, { db: options.db, gate: options.gate, hub: liveHub, auth });
 
   app.get("/health", (c) => {

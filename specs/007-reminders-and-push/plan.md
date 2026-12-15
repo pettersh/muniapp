@@ -37,7 +37,7 @@ Let a user set a personal reminder on any task, and send it as web push to every
 
 **Primary Dependencies**:
 
-- **New, server**: `web-push` (MIT) for VAPID signing and payload encryption, named in the constitution's technology table. `@types/web-push` and `http_ece` (MIT, the library `web-push` uses) as development dependencies, the latter to decrypt payloads in tests.
+- **New, server**: `web-push` (MPL-2.0, used unmodified, which an MIT project may do) for VAPID signing and payload encryption, named in the constitution's technology table. `@types/web-push` and `http_ece` (MIT, the library `web-push` uses) as development dependencies, the latter to decrypt payloads in tests.
 - **No new web package**: the Push API, Notifications API and service worker messages are browser APIs. The date-and-time dialog uses React Aria's `Calendar` and `TimeField` and `@internationalized/date`, already used by the due date picker.
 - **The bell icons**: `alert` and `alertOff` added to `fluent-icons.ts` from Fluent UI System Icons (MIT).
 - **Existing**: Hono, better-sqlite3, Drizzle, Zod, pino, OpenTelemetry, Better Auth, React 19, React Router 7, React Aria Components, i18next, Dexie 4, vite-plugin-pwa with Workbox.

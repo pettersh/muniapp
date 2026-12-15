@@ -39,10 +39,13 @@ Every other page sends a user who is not signed in to `/sign-in`, and back after
 | [src/api.ts](src/api.ts) | Calls to `/api`, with offline and `401` handling |
 | [src/sign-in-flow.ts](src/sign-in-flow.ts) | Remembers that a sign-in is under way, for the code entry |
 | [src/pwa.ts](src/pwa.ts) | Registers the service worker, and asks to keep the device's data |
+| [src/push-sw.ts](src/push-sw.ts) | Push and notification clicks, built to `dist/push-sw.js` and loaded by `sw.js` with `importScripts` |
+| [src/notifications/](src/notifications/) | This device's notification state, turning them on and off, and opening a tapped notification |
+| [src/reminders/](src/reminders/) | A reminder's state, its times in words, the quick picks and the app-wide reminder times for the task rows |
 | [src/store/](src/store/) | The device's copy: the database, changes and the outbox, the sync engine, pulls, sorting and the live queries |
 | [src/lists/](src/lists/) | Dates, list colors, saving with a "not saved" message, and sharing as text |
 | [src/pages/](src/pages/) | The sign-in, home, list, task, My Day, Important, Planned, settings and admin pages |
-| [src/components/](src/components/) | The page frame with the back arrow, the icons, the profile header and menu, the list row, the task row with the swipe to My Day and input, the smart lists and the suggestions sheet, the date picker, drag and drop, the completed section, the list menu, deleting a task, the sync banner and messages, and the screen reader announcer |
+| [src/components/](src/components/) | The page frame with the back arrow, the icons, the profile header and menu, the list row, the task row with the swipe to My Day and input, the smart lists and the suggestions sheet, the date picker, the reminder picker and the notifications card, drag and drop, the completed section, the list menu, deleting a task, the sync banner and messages, and the screen reader announcer |
 | [scripts/icons.ts](scripts/icons.ts) | Generates the icon module from `@fluentui/svg-icons` |
 | [src/styles.css](src/styles.css) | Light and dark mode with the 8 list colors, the text tokens, sizes in rem |
 | [tests/](tests/) | The pages and the store with a mocked API and an in-memory IndexedDB, in both languages with axe, keyboard navigation, and the contrast of the colours |

@@ -14,6 +14,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { dueState, formatDueDate } from "../lists/dates";
 import { save } from "../lists/save";
+import { formatRowTime } from "../reminders/format";
+import { useReminderTime } from "../reminders/times-context";
 import { addToMyDay, removeFromMyDay, setCompleted, updateTask } from "../store/changes";
 import { announce } from "./announcer";
 import { Icon } from "./icon";
@@ -89,6 +91,24 @@ function ListName({ name }: { name: string }) {
   );
 }
 
+/**
+ * The bell and time of the user's pending reminder on a task row (feature 6 FR-011): "10:00",
+ * "Wed 10:00" or "16 Jan". The screen reader hears "Reminder 10:00".
+ */
+function ReminderMark({ at }: { at: number }) {
+  const { t, i18n } = useTranslation();
+  const time = formatRowTime(at, i18n.language, Date.now());
+  return (
+    <span className="reminder-mark">
+      <span className="visually-hidden">{t("reminder.row", { time })}</span>
+      <span aria-hidden="true" className="reminder-mark-visible">
+        <Icon name="alert" size="1.1em" />
+        {time}
+      </span>
+    </span>
+  );
+}
+
 export interface TaskMoves {
   /** 1-based place among the incomplete tasks. */
   place: number;
@@ -142,6 +162,8 @@ export function TaskItem({
   const href = `/lists/${task.listId}/tasks/${task.id}${from ? `?from=${from}` : ""}`;
   const toggleMyDay = useToggleMyDay();
   const suggestion = onSuggest !== undefined;
+  // The user's own pending reminder (feature 6 FR-011, FR-012), from the one read for the app.
+  const remindAt = useReminderTime(task.id);
   const showMark = inMyDay === true && from !== "my-day" && !suggestion;
   // The swipe to the right toggles My Day on incomplete rows (feature 5 FR-001, research R9).
   const swipeEnabled = inMyDay !== undefined && !completed && !suggestion && !fromServer;
@@ -185,10 +207,11 @@ export function TaskItem({
         <Link href={href} className="task-title">
           {task.title}
         </Link>
-        {listName !== undefined || showMark ? (
+        {listName !== undefined || showMark || remindAt !== undefined ? (
           <div className="task-meta">
             {listName !== undefined ? <ListName name={listName} /> : null}
             {task.dueDate ? <DueLabel date={task.dueDate} /> : null}
+            {remindAt !== undefined && !completed ? <ReminderMark at={remindAt} /> : null}
             {showMark ? (
               <span className="my-day-mark" role="img" aria-label={t("task.inMyDay")}>
                 <Icon name="weatherSunny" size="1.1em" />

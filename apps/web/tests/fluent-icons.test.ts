@@ -20,4 +20,9 @@ describe("fluent-icons.ts", () => {
     expect(fluentIcons.weatherSunny.length).toBeGreaterThan(0);
     expect(fluentIcons.lightbulb.length).toBeGreaterThan(0);
   });
+
+  it("has the bells reminders and notifications use (feature 6 contracts/screens.md)", () => {
+    expect(fluentIcons.alert.length).toBeGreaterThan(0);
+    expect(fluentIcons.alertOff.length).toBeGreaterThan(0);
+  });
 });

@@ -6,6 +6,8 @@ import {
   createList,
   createTask,
   removeFromMyDay,
+  removeReminder,
+  setReminder,
   updateTask,
 } from "../src/store/changes";
 import { db, getMeta } from "../src/store/db";
@@ -451,5 +453,73 @@ describe("My Day in the sync engine (feature 5 US4)", () => {
     startSync();
     await idle();
     expect(seen).toEqual([{ kind: "rejected", reason: "not_found", name: "Milk" }]);
+  });
+});
+
+describe("reminders in the sync engine (feature 6 US4)", () => {
+  const hour = 60 * 60 * 1000;
+
+  it("counts waiting reminder changes among the changes waiting (FR-029)", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    await setReminder(taskId, Date.now() + hour);
+    await removeReminder(taskId);
+    expect(syncStatusOf(true, await db.outbox.count())).toEqual({ kind: "offline", count: 4 });
+  });
+
+  it("stores another device's reminder from the pull", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    const row = {
+      taskId,
+      remindAt: Date.now() + hour,
+      outcome: null,
+      outcomeAt: null,
+      updatedAt: 5,
+      deletedAt: null,
+    };
+    fakeServer({ pages: [emptyPage({ reminders: [row], version: 9 })] });
+    startSync();
+    await idle();
+    await syncNow();
+    expect(await db.reminders.get(taskId)).toEqual(row);
+  });
+
+  it.each(["forbidden", "task_deleted", "list_deleted"] as const)(
+    "removes the reminder without a message when it is rejected as %s (rule 17)",
+    async (reason) => {
+      await ownedBy();
+      const listId = await createList("Groceries");
+      const taskId = await createTask(listId, "Milk");
+      await setReminder(taskId, Date.now() + hour);
+      const seen = messages();
+      fakeServer({
+        answer: (change) =>
+          change.type === "reminder.set" ? { outcome: "rejected", reason } : { outcome: "applied" },
+      });
+      startSync();
+      await idle();
+      expect(await db.reminders.get(taskId)).toBeUndefined();
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it("says so with the task's title for another rejection (rule 17)", async () => {
+    await ownedBy();
+    const listId = await createList("Groceries");
+    const taskId = await createTask(listId, "Milk");
+    await setReminder(taskId, Date.now() + hour);
+    const seen = messages();
+    fakeServer({
+      answer: (change) =>
+        change.type === "reminder.set"
+          ? { outcome: "rejected", reason: "invalid" }
+          : { outcome: "applied" },
+    });
+    startSync();
+    await idle();
+    expect(seen).toEqual([{ kind: "rejected", reason: "invalid", name: "Milk" }]);
   });
 });

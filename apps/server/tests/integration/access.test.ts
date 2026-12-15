@@ -11,6 +11,7 @@ import {
   type Browser,
   type TestApp,
 } from "../support/fake-microsoft.js";
+import { subscriptionBody } from "../support/push.js";
 import { isFeature4Route } from "../support/sharing.js";
 
 const fake = useFakeMicrosoft();
@@ -26,6 +27,11 @@ function exercise(route: RouteDeclaration): { path: string; method: string; json
         route.path.replace(":listId", randomUUID());
   const method = route.method === "all" ? "GET" : route.method.toUpperCase();
   if (method === "PATCH") return { path, method, json: { language: "nb" } };
+  // Feature 6: the push subscription routes take a device's subscription.
+  if (route.path === "/api/push/subscription") {
+    const body = subscriptionBody();
+    return { path, method, json: method === "PUT" ? body : { endpoint: body.endpoint } };
+  }
   if (method === "POST") {
     const change = { id: randomUUID(), type: "settings.update", confirmDelete: true };
     return { path, method, json: { changes: [change] } };
@@ -38,6 +44,8 @@ type Who = "none" | "unconfirmed" | "user" | "admin";
 function expected(route: RouteDeclaration, who: Who): number[] {
   if (route.access === "public") return route.path === "/api/*" ? [404] : [200];
   if (who === "none" || who === "unconfirmed") return [401];
+  // Saving a subscription needs the server's keys, which this app has not (FR-037).
+  if (route.path === "/api/push/subscription") return route.method === "put" ? [409] : [204];
   if (route.access === "signedIn") return [200];
   if (route.access === "admin") return who === "admin" ? [200] : [403];
   return [403];

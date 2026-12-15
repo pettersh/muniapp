@@ -331,3 +331,69 @@ export const myDayItem = sqliteTable(
 );
 
 export type MyDayItemRecord = typeof myDayItem.$inferSelect;
+
+// Feature 6: reminders and push notifications (specs/007-reminders-and-push/data-model.md).
+
+/**
+ * One user's reminder on one task (feature 6 data-model.md `reminder`). Synced only to its owner,
+ * like `my_day_item`. `claimed_at` is the sender's, and never leaves the server (research R6).
+ */
+export const reminder = sqliteTable(
+  "reminder",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id),
+    remindAt: integer("remind_at").notNull(),
+    outcome: text("outcome", { enum: ["sent", "missed", "skipped"] }),
+    outcomeAt: integer("outcome_at"),
+    claimedAt: integer("claimed_at"),
+    updatedAt: integer("updated_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    version: integer("version").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.taskId] }),
+    index("reminder_user_version_idx").on(table.userId, table.version),
+    // The sender's check every minute reads only waiting reminders (research R6, step 2).
+    index("reminder_due_idx")
+      .on(table.remindAt)
+      .where(sql`outcome IS NULL AND deleted_at IS NULL AND claimed_at IS NULL`),
+  ],
+);
+
+export type ReminderRecord = typeof reminder.$inferSelect;
+
+/**
+ * One device where a user has turned notifications on (feature 6 data-model.md
+ * `push_subscription`). Never synced, never in an answer, never logged. Deleted with the session
+ * that turned notifications on, so signing out ends the device's notifications (research R9).
+ */
+export const pushSubscription = sqliteTable(
+  "push_subscription",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    /** The push service's address for the device. A secret: never logged. */
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** `nb` or `en`: the device's language when it subscribed (FR-036). */
+    language: text("language", { enum: ["nb", "en"] }).notNull(),
+    /** The fingerprint of the VAPID public key the device subscribed with (research R9). */
+    vapidKey: text("vapid_key").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("push_subscription_user_idx").on(table.userId)],
+);
+
+export type PushSubscriptionRecord = typeof pushSubscription.$inferSelect;

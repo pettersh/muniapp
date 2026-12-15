@@ -3,6 +3,7 @@
 //
 // Chromium only. The server runs with BACKUP_MODE=none and a database in a temporary folder that
 // is emptied each time the server starts.
+import { generateKeyPairSync } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
@@ -11,6 +12,23 @@ const appPort = 8081;
 const fakePort = 8091;
 export const appUrl = `http://localhost:${appPort}`;
 const databaseDir = path.join(os.tmpdir(), "muni-e2e");
+
+/**
+ * A VAPID key pair made for this run (feature 6), so push can be turned on and no key is written
+ * in the repository for the secret scan to find.
+ */
+function vapidKeys(): { publicKey: string; privateKey: string } {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const pub = publicKey.export({ format: "jwk" });
+  const priv = privateKey.export({ format: "jwk" });
+  const raw = Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(pub.x!, "base64url"),
+    Buffer.from(pub.y!, "base64url"),
+  ]);
+  return { publicKey: raw.toString("base64url"), privateKey: priv.d! };
+}
+const vapid = vapidKeys();
 
 export default defineConfig({
   testDir: "e2e",
@@ -52,6 +70,8 @@ export default defineConfig({
         MICROSOFT_AUTHORITY: `http://127.0.0.1:${fakePort}`,
         // The allowlist is on the admin page (ADR-024): e2e/global-setup.ts adds the test users.
         ADMIN_EMAIL: "admin@example.com",
+        VAPID_PUBLIC_KEY: vapid.publicKey,
+        VAPID_PRIVATE_KEY: vapid.privateKey,
       },
     },
   ],

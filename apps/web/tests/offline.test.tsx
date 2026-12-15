@@ -152,3 +152,53 @@ describe("working offline (US3)", () => {
     expect(await db.outbox.count()).toBe(0);
   });
 });
+
+describe("reminders offline (feature 6 US4)", () => {
+  it("sets, changes and removes a reminder at once, each counted among the changes waiting (FR-025, FR-029)", async () => {
+    listsApi({ "GET /api/sync/pull": () => "offline", "POST /api/sync/push": () => "offline" });
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    const taskId = tasks[0]!.id;
+    await renderApp(`/lists/${list.id}/tasks/${taskId}`);
+    await screen.findByRole("heading", { level: 1, name: "Milk" });
+
+    await userEvent.click(await screen.findByRole("button", { name: en["reminder.remindMe"] }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Tomorrow, / }));
+    const change = await screen.findByRole("button", { name: /^Reminder: .*, change$/ });
+    await userEvent.click(change);
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Next week, / }));
+    await userEvent.click(await screen.findByRole("button", { name: en["reminder.remove"] }));
+    expect(await screen.findByRole("button", { name: en["reminder.remindMe"] })).toBeTruthy();
+    expect((await db.outbox.toArray()).map((entry) => entry.change.type)).toEqual([
+      "reminder.set",
+      "reminder.set",
+      "reminder.remove",
+    ]);
+    await waitFor(() =>
+      expect(banner().textContent).toBe(
+        "You are offline. 3 changes are waiting and will be sent when you are connected.",
+      ),
+    );
+  });
+
+  it("says a reminder whose time passed while this device was offline was not sent (FR-028)", async () => {
+    listsApi({ "GET /api/sync/pull": () => "offline", "POST /api/sync/push": () => "offline" });
+    const [{ list, tasks }] = await seed([{ name: "Groceries", tasks: [{ title: "Milk" }] }]);
+    const taskId = tasks[0]!.id;
+    const remindAt = Date.now() - 60_000;
+    await db.reminders.put({
+      taskId,
+      remindAt,
+      outcome: null,
+      outcomeAt: null,
+      updatedAt: 1,
+      deletedAt: null,
+    });
+    await db.outbox.add({
+      change: { id: crypto.randomUUID(), type: "reminder.set", taskId, remindAt } as SyncChange,
+      rowKey: `reminder:${taskId}`,
+      createdAt: 1,
+    });
+    await renderApp(`/lists/${list.id}/tasks/${taskId}`);
+    expect(await screen.findByText(en["reminder.notSent"])).toBeTruthy();
+  });
+});

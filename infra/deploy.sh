@@ -162,10 +162,11 @@ if [[ "${version_kind}" == "release" && "${running_version}" =~ ${release_patter
   fi
 fi
 
-# --- Check 7: the sign-in secrets ----------------------------------------------------------------
-# Names and update times only, never values. Sets SIGN_IN_STATE, SIGN_IN_SECRETS and SECRETS_STAMP.
+# --- Check 7: the sign-in and push secrets -------------------------------------------------------
+# Names and update times only, never values. Sets SIGN_IN_STATE, PUSH_STATE, SIGN_IN_SECRETS and
+# SECRETS_STAMP.
 secrets_check "${subscription}" "${resource_group}" "${container_app}" ||
-  check_failed "the sign-in secrets in Key Vault are incomplete"
+  check_failed "the sign-in or push secrets in Key Vault are incomplete"
 
 # --- Deploy --------------------------------------------------------------------------------------
 work="$(mktemp -d)"
@@ -231,7 +232,7 @@ write_parameters() {
 if [[ "${what_if}" == true ]]; then
   write_parameters "${domain_stages[-1]}"
   log "what-if for ${version} in ${resource_group}; nothing will be changed"
-  log "sign-in: ${SIGN_IN_STATE}; Key Vault secrets referenced: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${SIGN_IN_SECRETS}")"
+  log "sign-in: ${SIGN_IN_STATE}; push: ${PUSH_STATE}; Key Vault secrets referenced: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${SIGN_IN_SECRETS}")"
   az_ deployment group what-if --resource-group "${resource_group}" --name "${deployment_name}" \
     --template-file "${script_dir}/main.bicep" --parameters "@${work}/parameters.json" >&2 ||
     deploy_failed "what-if failed"
@@ -318,6 +319,11 @@ log "sign-in: ${SIGN_IN_STATE}"
 if [[ "${SIGN_IN_STATE}" != "configured" ]]; then
   SECRETS_VAULT="${SECRETS_VAULT:-$(output keyVaultName)}"
   secrets_print_next_steps
+fi
+log "push: ${PUSH_STATE}"
+if [[ "${PUSH_STATE}" != "configured" ]]; then
+  SECRETS_VAULT="${SECRETS_VAULT:-$(output keyVaultName)}"
+  secrets_print_push_next_steps
 fi
 if [[ "${json}" == true ]]; then
   jq -n --arg version "${version}" --arg url "${url}" --arg id "${verification_id}" \

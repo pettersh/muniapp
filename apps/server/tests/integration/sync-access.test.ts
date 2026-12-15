@@ -43,6 +43,9 @@ const table: Record<SyncChangeType, [Expected, Expected, Expected]> = {
   // Feature 5: adding needs membership; removing touches only the actor's own row.
   "myDay.add": ["applied", "applied", "forbidden"],
   "myDay.remove": ["applied", "applied", "applied"],
+  // Feature 6: the same rule for reminders.
+  "reminder.set": ["applied", "applied", "forbidden"],
+  "reminder.remove": ["applied", "applied", "applied"],
 };
 
 function changeOf(type: SyncChangeType, listId: string, taskId: string): NewChange {
@@ -69,6 +72,10 @@ function changeOf(type: SyncChangeType, listId: string, taskId: string): NewChan
     case "myDay.add":
       return { type, taskId, date: "2026-12-14" };
     case "myDay.remove":
+      return { type, taskId };
+    case "reminder.set":
+      return { type, taskId, remindAt: Date.now() + 60_000 };
+    case "reminder.remove":
       return { type, taskId };
   }
 }
@@ -104,7 +111,7 @@ describe("every change type follows the role table (FR-039, SC-011)", () => {
       } else {
         expect(result).toMatchObject({ outcome: "rejected", reason: "forbidden" });
         // A member may see the list as it is; a non-member gets nothing (contracts/sync-api.md).
-        if (who === "non-member" || type === "myDay.add") {
+        if (who === "non-member" || type === "myDay.add" || type === "reminder.set") {
           expect(result).not.toHaveProperty("current");
         } else expect(result).toHaveProperty("current.kind", "list");
       }
@@ -112,7 +119,7 @@ describe("every change type follows the role table (FR-039, SC-011)", () => {
   });
 
   it("covers every change type", () => {
-    expect(Object.keys(table)).toHaveLength(12);
+    expect(Object.keys(table)).toHaveLength(14);
   });
 });
 
@@ -232,6 +239,77 @@ describe("My Day for every actor (feature 5 contracts/access-layer.md Tests)", (
         date: "2026-12-14",
         userId: "x",
       },
+    ] as never);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("reminders for every actor (feature 6 contracts/access-layer.md Tests)", () => {
+  const expected: Record<ActorName, { set: string; remove: string }> = {
+    owner: { set: "applied", remove: "applied" },
+    editor: { set: "applied", remove: "applied" },
+    nonMember: { set: "forbidden", remove: "applied" },
+    removed: { set: "forbidden", remove: "applied" },
+    administrator: { set: "forbidden", remove: "applied" },
+    anonymous: { set: "401", remove: "401" },
+  };
+
+  it.each(actorNames)("%s", async (name) => {
+    const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
+    const actors = await sharingActors(t);
+    const task = newTask(actors.listId, "Milk");
+    await push(actors.owner, [task]);
+    // Another user's reminder on the same task, which no actor may see or change.
+    if (name !== "owner") {
+      await push(actors.owner, [
+        { type: "reminder.set", taskId: task.taskId, remindAt: Date.now() + 60_000 },
+      ]);
+    }
+    const browser = actors[name];
+    const set = withIds([
+      { type: "reminder.set", taskId: task.taskId, remindAt: Date.now() + 120_000 },
+    ]);
+    const remove = withIds([{ type: "reminder.remove", taskId: task.taskId }]);
+    for (const [kind, changes] of [
+      ["set", set],
+      ["remove", remove],
+    ] as const) {
+      const res = await pushRaw(browser, changes);
+      if (expected[name][kind] === "401") {
+        expect(res.status).toBe(401);
+        continue;
+      }
+      expect(res.status).toBe(200);
+      const [result] = pushResponse.parse(await res.json()).results;
+      if (expected[name][kind] === "applied") {
+        expect(result).toEqual({ id: changes[0]!.id, outcome: "applied" });
+      } else {
+        // No `current`: a non-member learns nothing about the task.
+        expect(result).toEqual({ id: changes[0]!.id, outcome: "rejected", reason: "forbidden" });
+      }
+    }
+    if (name === "anonymous") {
+      expect((await browser.request("/api/sync/pull?since=0")).status).toBe(401);
+    } else {
+      // A first pull holds none of another user's reminders; the actor's own is removed.
+      expect((await pull(browser)).reminders).toEqual([]);
+    }
+    // The owner's reminder is untouched by anyone else's removal.
+    if (name !== "owner") {
+      const owners = t.db
+        .select()
+        .from(schema.reminder)
+        .where(eq(schema.reminder.userId, actors.ids.owner))
+        .get();
+      expect(owners).toMatchObject({ deletedAt: null });
+    }
+  });
+
+  it("refuses a user ID in a reminder change", async () => {
+    const t = createTestApp(fake(), { allowedEmails });
+    const browser = await signedIn(t, kari);
+    const res = await pushRaw(browser, [
+      { id: randomUUID(), type: "reminder.set", taskId: randomUUID(), remindAt: 5, userId: "x" },
     ] as never);
     expect(res.status).toBe(400);
   });

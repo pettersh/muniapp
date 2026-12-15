@@ -2,6 +2,7 @@ import {
   applyListChange,
   applyMembershipChange,
   applyMyDayChange,
+  applyReminderChange,
   applySettingsChange,
   applyTaskChange,
   type CurrentRow,
@@ -9,6 +10,7 @@ import {
   type MembershipRow,
   type MyDayRow,
   type PullResponse,
+  type ReminderRow,
   type TaskRow,
 } from "@muni/shared";
 import { addDays, todayIso } from "../lists/dates";
@@ -17,6 +19,9 @@ import { markListLeft } from "./events";
 
 /** Tasks completed longer ago are kept only on the server (FR-026, research R8). */
 export const deviceCompletedWindowMs = 30 * 24 * 60 * 60 * 1000;
+
+/** Reminders settled longer ago are dropped from the device (feature 6 rule 19). */
+export const deviceSettledReminderWindowMs = 30 * 24 * 60 * 60 * 1000;
 
 /** Waiting changes by row key, oldest first. */
 async function waitingByRow(): Promise<Map<string, OutboxEntry[]>> {
@@ -30,15 +35,16 @@ async function waitingByRow(): Promise<Map<string, OutboxEntry[]>> {
 }
 
 /**
- * Removes a list with its tasks and memberships from the device, and the user's My Day entries for
- * its tasks with their waiting changes (feature 5 rule 14).
+ * Removes a list with its tasks and memberships from the device, and the user's My Day entries and
+ * reminders for its tasks with their waiting changes (feature 5 rule 14, feature 6 rule 18).
  */
 async function removeList(listId: string): Promise<void> {
   const taskIds = await db.tasks.where("listId").equals(listId).primaryKeys();
   await db.myDay.bulkDelete(taskIds);
+  await db.reminders.bulkDelete(taskIds);
   await db.outbox
     .where("rowKey")
-    .anyOf(taskIds.map((id) => `myDay:${id}`))
+    .anyOf(taskIds.flatMap((id) => [`myDay:${id}`, `reminder:${id}`]))
     .delete();
   await db.lists.delete(listId);
   await db.tasks.where("listId").equals(listId).delete();
@@ -83,7 +89,13 @@ async function loseList(row: MembershipRow): Promise<LostList> {
  * is still waiting stays, hidden, until the server has it.
  */
 async function storeRows(
-  rows: { lists: ListRow[]; memberships: MembershipRow[]; tasks: TaskRow[]; myDay?: MyDayRow[] },
+  rows: {
+    lists: ListRow[];
+    memberships: MembershipRow[];
+    tasks: TaskRow[];
+    myDay?: MyDayRow[];
+    reminders?: ReminderRow[];
+  },
   waiting: Map<string, OutboxEntry[]>,
   userId: string,
 ): Promise<LostList[]> {
@@ -147,6 +159,16 @@ async function storeRows(
     }
     if (merged) await db.myDay.put(merged);
   }
+
+  // The user's own reminders, with waiting changes on top (feature 6 rule 16). A deleted or settled
+  // reminder stays until rule 19 trims it.
+  for (const row of rows.reminders ?? []) {
+    let merged: ReminderRow | undefined = row;
+    for (const entry of waiting.get(`reminder:${row.taskId}`) ?? []) {
+      merged = applyReminderChange(merged, entry.change, ctx);
+    }
+    if (merged) await db.reminders.put(merged);
+  }
   return lost;
 }
 
@@ -208,6 +230,9 @@ export async function storeRejected(
     if (kind === "task") await db.tasks.delete(id);
     // A rejected myDay.add: the task is not in My Day after all (feature 5 rule 13).
     if (kind === "myDay" && entry.change.type === "myDay.add") await db.myDay.delete(id);
+    // A rejected reminder change: the device's row goes, and the next pull brings the server's
+    // (feature 6 rule 17).
+    if (kind === "reminder") await db.reminders.delete(id);
   });
 }
 
@@ -239,6 +264,26 @@ export async function dropOldMyDay(today = todayIso()): Promise<number> {
     for (const taskId of old) {
       if ((await db.outbox.where("rowKey").equals(`myDay:${taskId}`).count()) > 0) continue;
       await db.myDay.delete(taskId);
+      removed++;
+    }
+    return removed;
+  });
+}
+
+/**
+ * Removes reminders that are deleted, or settled more than 30 days ago, and have no waiting change
+ * (feature 6 rule 19).
+ */
+export async function dropOldReminders(now = Date.now()): Promise<number> {
+  return db.transaction("rw", [db.reminders, db.outbox], async () => {
+    const limit = now - deviceSettledReminderWindowMs;
+    const old = await db.reminders
+      .filter((row) => row.deletedAt !== null || (row.outcomeAt !== null && row.outcomeAt < limit))
+      .primaryKeys();
+    let removed = 0;
+    for (const taskId of old) {
+      if ((await db.outbox.where("rowKey").equals(`reminder:${taskId}`).count()) > 0) continue;
+      await db.reminders.delete(taskId);
       removed++;
     }
     return removed;

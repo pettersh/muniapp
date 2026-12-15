@@ -8,7 +8,9 @@ import {
   deleteTask,
   NotSavedError,
   removeFromMyDay,
+  removeReminder,
   renameList,
+  setReminder,
   setCompleted,
   setTaskSort,
   updateSettings,
@@ -219,5 +221,72 @@ describe("a failed local write (FR-036)", () => {
 
   it("throws NotSavedError when no user owns the copy", async () => {
     await expect(createList("L")).rejects.toBeInstanceOf(NotSavedError);
+  });
+});
+
+describe("reminders on the device (feature 6 contracts/local-store.md)", () => {
+  const hour = 60 * 60 * 1000;
+
+  it("writes the reminder and its outbox entry together", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    const taskId = await createTask(listId, "Milk");
+    const at = Date.now() + hour;
+    await setReminder(taskId, at);
+    expect(await db.reminders.get(taskId)).toMatchObject({
+      remindAt: at,
+      outcome: null,
+      deletedAt: null,
+    });
+    const entry = (await db.outbox.orderBy("seq").last())!;
+    expect(entry.change).toMatchObject({ type: "reminder.set", taskId, remindAt: at });
+    expect(entry.rowKey).toBe(`reminder:${taskId}`);
+  });
+
+  it("removes a reminder by marking it deleted, with an outbox entry", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    const taskId = await createTask(listId, "Milk");
+    await setReminder(taskId, Date.now() + hour);
+    await removeReminder(taskId);
+    expect((await db.reminders.get(taskId))?.deletedAt).not.toBeNull();
+    expect((await outbox()).map((change) => change.type)).toEqual([
+      "list.create",
+      "task.create",
+      "reminder.set",
+      "reminder.remove",
+    ]);
+  });
+
+  it("refuses a time that is not in the future and queues nothing (FR-008)", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    const taskId = await createTask(listId, "Milk");
+    const before = await db.outbox.count();
+    await expect(setReminder(taskId, Date.now() - 1000)).rejects.toThrow(RangeError);
+    expect(await db.outbox.count()).toBe(before);
+    expect(await db.reminders.get(taskId)).toBeUndefined();
+  });
+
+  it("adds a new task with a reminder as two outbox entries, the task's first (FR-009)", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    const at = Date.now() + hour;
+    const taskId = await createTask(listId, "Milk", { remindAt: at });
+    expect(await db.tasks.get(taskId)).toMatchObject({ title: "Milk" });
+    expect(await db.reminders.get(taskId)).toMatchObject({ remindAt: at });
+    const entries = await db.outbox.orderBy("seq").toArray();
+    expect(entries.slice(-2).map((entry) => entry.change.type)).toEqual([
+      "task.create",
+      "reminder.set",
+    ]);
+  });
+
+  it("adds a task without a reminder as one entry", async () => {
+    await ownedBy();
+    const listId = await createList("L");
+    await createTask(listId, "Milk", { remindAt: null });
+    expect(await db.reminders.count()).toBe(0);
+    expect((await outbox()).map((change) => change.type)).toEqual(["list.create", "task.create"]);
   });
 });

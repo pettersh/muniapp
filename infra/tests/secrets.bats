@@ -42,7 +42,7 @@ STUB
 # Runs the check and prints what it set, so the test can read both the log and the result.
 check() {
   run bash -c "source '${LIB}'; secrets_check sub rg app; status=\$?
-    echo \"state=\${SIGN_IN_STATE} secrets=\${SIGN_IN_SECRETS} stamp=\${SECRETS_STAMP}\"; exit \${status}"
+    echo \"push=\${PUSH_STATE} state=\${SIGN_IN_STATE} secrets=\${SIGN_IN_SECRETS} stamp=\${SECRETS_STAMP}\"; exit \${status}"
 }
 
 @test "a new installation without a vault deploys with sign-in off" {
@@ -133,6 +133,51 @@ check() {
   done
   [[ "${output}" != *"ALLOWED-EMAILS"* ]]
   [[ "${output}" == *'openssl rand -base64 48'* ]]
+}
+
+@test "both push secrets are referenced and stamped" {
+  STUB_SECRETS="${ALL} VAPID-PUBLIC-KEY=5 VAPID-PRIVATE-KEY=6"
+  check
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"check 7: push secrets found"* ]]
+  [[ "${output}" == *'push=configured state=configured secrets=["BETTER-AUTH-SECRET","MICROSOFT-CLIENT-ID","MICROSOFT-CLIENT-SECRET","ADMIN-EMAIL","VAPID-PUBLIC-KEY","VAPID-PRIVATE-KEY"] stamp='* ]]
+  first="$(grep -o 'stamp=[0-9a-f]*' <<<"${output}")"
+  STUB_SECRETS="${ALL} VAPID-PUBLIC-KEY=5 VAPID-PRIVATE-KEY=changed"
+  check
+  [ "$(grep -o 'stamp=[0-9a-f]*' <<<"${output}")" != "${first}" ]
+}
+
+@test "no push secrets deploys with push off" {
+  STUB_SECRETS="${ALL}"
+  check
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"deploying with push turned off"* ]]
+  [[ "${output}" == *"push=not_configured state=configured"* ]]
+  [[ "${output}" != *"VAPID"* ]]
+}
+
+@test "one push secret alone stops the deployment and names the other" {
+  STUB_SECRETS="${ALL} VAPID-PUBLIC-KEY=5"
+  check
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"push is only partly set up"*"missing: VAPID-PRIVATE-KEY"* ]]
+  [[ "${output}" == *"az keyvault secret set --vault-name kv-muni-test --name VAPID-PRIVATE-KEY --value <privateKey>"* ]]
+}
+
+@test "a push secret the running app uses that is now gone stops the deployment" {
+  STUB_SECRETS="${ALL}"
+  STUB_RUNNING=$'better-auth-secret\nvapid-public-key\nvapid-private-key'
+  check
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"now missing: VAPID-PUBLIC-KEY VAPID-PRIVATE-KEY"* ]]
+}
+
+@test "the push next steps make the keys and set both with placeholders only" {
+  run bash -c "source '${LIB}'; SECRETS_VAULT=kv-muni-test; secrets_print_push_next_steps"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"web-push generate-vapid-keys --json"* ]]
+  [[ "${output}" == *"--name VAPID-PUBLIC-KEY --value <publicKey>"* ]]
+  [[ "${output}" == *"--name VAPID-PRIVATE-KEY --value <privateKey>"* ]]
 }
 
 @test "the check never asks Azure for a secret value" {

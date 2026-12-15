@@ -135,6 +135,27 @@ The secrets never leave Key Vault: the template references them by name, and the
 
 **If some secrets are missing**, the deploy command stops before it changes anything (check 7), names the missing secrets, and prints the command that sets each. This also happens when a secret the running app uses has been deleted. Set the secrets and run the command again. The full contract is in [specs/002-sign-in-and-access/contracts/deploy-command.md](../specs/002-sign-in-and-access/contracts/deploy-command.md).
 
+### 7. Turn on notifications
+
+Reminders reach a device as push notifications (ADR-026). They need a pair of keys that identify your installation to the push services. Without the keys, everything else works and the settings page says notifications are not set up.
+
+1. **Make a pair of keys** in the repository:
+
+   ```sh
+   pnpm --filter @muni/server exec web-push generate-vapid-keys --json
+   ```
+
+2. **Set them in Key Vault**, both of them (you have the role from step 6):
+
+   ```sh
+   az keyvault secret set --vault-name "$vault" --name VAPID-PUBLIC-KEY --value <publicKey>
+   az keyvault secret set --vault-name "$vault" --name VAPID-PRIVATE-KEY --value <privateKey>
+   ```
+
+3. **Run the deploy command again** with the version that runs now. It prints `push: configured`.
+
+Keep the keys. **A new pair of keys makes every device turn notifications on again**, because the push services only accept the key a device subscribed with. If only one of the two secrets is set, the deploy command stops before it changes anything and prints the command for the other. The full contract is in [specs/007-reminders-and-push/contracts/deploy-command.md](../specs/007-reminders-and-push/contracts/deploy-command.md).
+
 ## Update your installation
 
 1. Read the release notes for every release since the one you run. The section **Before you update** lists anything you must do beyond running the deploy command.

@@ -21,6 +21,8 @@ export const users = {
   mons: { email: "mons@example.com", name: "Mons Vik" },
   vera: { email: "vera@example.com", name: "Vera Lund" },
   bo: { email: "bo@example.com", name: "Bo Strand" },
+  rita: { email: "rita@example.com", name: "Rita Holm" },
+  sam: { email: "sam@example.com", name: "Sam Berg" },
 } satisfies Record<string, TestUser>;
 
 /**
@@ -108,4 +110,69 @@ export async function tapCheckCircle(page: Page, title: string): Promise<void> {
     .locator("label.check")
     .filter({ has: page.getByRole("checkbox", { name: `${title}, completed` }) })
     .click();
+}
+
+/**
+ * Fakes the browser's push API in every page of the context (feature 6): `Notification` answers
+ * "granted", and the service worker registration's push manager makes a subscription with a real
+ * P-256 key to an address that does not exist, so nothing is ever delivered.
+ */
+export async function fakePushApi(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const state: { permission: NotificationPermission; subscription: object | null } = {
+      permission: "default",
+      subscription: null,
+    };
+    const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+      btoa(String.fromCharCode(...new Uint8Array(bytes)))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+    const pushManager = {
+      getSubscription: async () => state.subscription,
+      subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+        const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+          "deriveBits",
+        ]);
+        const p256dh = base64url(await crypto.subtle.exportKey("raw", pair.publicKey));
+        const auth = base64url(crypto.getRandomValues(new Uint8Array(16)));
+        const endpoint = `https://push.example.invalid/${crypto.randomUUID()}`;
+        const subscription = {
+          endpoint,
+          options: { applicationServerKey: new Uint8Array(applicationServerKey).buffer },
+          toJSON: () => ({ endpoint, keys: { p256dh, auth } }),
+          unsubscribe: async () => {
+            if (state.subscription === subscription) state.subscription = null;
+            return true;
+          },
+        };
+        state.subscription = subscription;
+        return subscription;
+      },
+    };
+    const registration = { pushManager };
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: {
+        get permission() {
+          return state.permission;
+        },
+        requestPermission: async () => (state.permission = "granted"),
+      },
+    });
+    Object.defineProperty(window, "PushManager", {
+      configurable: true,
+      value: function PushManager() {},
+    });
+    if (navigator.serviceWorker) {
+      Object.defineProperty(navigator.serviceWorker, "ready", {
+        configurable: true,
+        get: () => Promise.resolve(registration),
+      });
+      Object.defineProperty(navigator.serviceWorker, "getRegistration", {
+        configurable: true,
+        value: async () => registration,
+      });
+    }
+  });
 }

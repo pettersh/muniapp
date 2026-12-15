@@ -1,4 +1,4 @@
-import type { MyDayRow } from "@muni/shared";
+import type { MyDayRow, ReminderRow } from "@muni/shared";
 import { describe, expect, it } from "vitest";
 import {
   addToMyDay,
@@ -6,6 +6,8 @@ import {
   createTask,
   deleteTask,
   removeFromMyDay,
+  removeReminder,
+  setReminder,
   updateTask,
 } from "../src/store/changes";
 import { db, getMeta } from "../src/store/db";
@@ -13,6 +15,8 @@ import {
   deviceCompletedWindowMs,
   dropOldCompleted,
   dropOldMyDay,
+  dropOldReminders,
+  deviceSettledReminderWindowMs,
   storePullPage,
   storeRejected,
 } from "../src/store/pull";
@@ -309,6 +313,111 @@ describe("My Day (feature 5 contracts/local-store.md rules 12 to 15)", () => {
     expect(await dropOldMyDay("2026-12-14")).toBe(1);
     expect((await db.myDay.toArray()).map((r) => r.taskId).sort()).toEqual(
       [ids[1], ids[2], ids[3]].sort(),
+    );
+  });
+});
+
+describe("reminders (feature 6 contracts/local-store.md rules 16 to 19)", () => {
+  const hour = 60 * 60 * 1000;
+  const reminder = (overrides: Partial<ReminderRow> = {}): ReminderRow => ({
+    taskId,
+    remindAt: Date.now() + hour,
+    outcome: null,
+    outcomeAt: null,
+    updatedAt: 10,
+    deletedAt: null,
+    ...overrides,
+  });
+
+  async function withTask() {
+    await ownedBy();
+    await storePullPage(
+      emptyPage({
+        lists: [list],
+        memberships: [membership],
+        tasks: [serverTask({ id: taskId, listId })],
+      }),
+    );
+  }
+
+  it("stores the user's reminders from a pull (rule 16)", async () => {
+    await withTask();
+    const row = reminder();
+    await storePullPage(emptyPage({ reminders: [row], version: 2 }));
+    expect(await db.reminders.get(taskId)).toEqual(row);
+    await storePullPage(
+      emptyPage({ reminders: [{ ...row, outcome: "sent", outcomeAt: 20 }], version: 3 }),
+    );
+    expect(await db.reminders.get(taskId)).toMatchObject({ outcome: "sent", outcomeAt: 20 });
+  });
+
+  it("keeps a waiting change on top of the pulled row (rule 16)", async () => {
+    await withTask();
+    const later = Date.now() + 2 * hour;
+    await setReminder(taskId, later);
+    await storePullPage(emptyPage({ reminders: [reminder()], version: 2 }));
+    expect((await db.reminders.get(taskId))?.remindAt).toBe(later);
+    await removeReminder(taskId);
+    await storePullPage(emptyPage({ reminders: [reminder()], version: 3 }));
+    expect((await db.reminders.get(taskId))?.deletedAt).not.toBeNull();
+  });
+
+  it("removes the device's row when the server rejects the change (rule 17)", async () => {
+    await withTask();
+    await setReminder(taskId, Date.now() + hour);
+    const [waiting] = await db.outbox.where("rowKey").equals(`reminder:${taskId}`).toArray();
+    await storeRejected(waiting!, undefined);
+    expect(await db.reminders.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`reminder:${taskId}`).count()).toBe(0);
+    expect(await db.tasks.get(taskId)).toBeDefined();
+  });
+
+  it("drops a lost list's reminders and their waiting changes (rule 18)", async () => {
+    await withTask();
+    await storePullPage(emptyPage({ reminders: [reminder()], version: 2 }));
+    await setReminder(taskId, Date.now() + 2 * hour);
+    const otherList = await createList("Mine");
+    const otherTask = await createTask(otherList, "Paint");
+    await setReminder(otherTask, Date.now() + hour);
+    await storePullPage(
+      emptyPage({
+        memberships: [{ ...membership, role: "editor", deletedAt: 5, removedBy: null }],
+        version: 3,
+      }),
+    );
+    expect(await db.reminders.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`reminder:${taskId}`).count()).toBe(0);
+    expect(await db.reminders.get(otherTask)).toBeDefined();
+  });
+
+  it("drops a deleted list's reminders too (rule 18)", async () => {
+    await withTask();
+    await setReminder(taskId, Date.now() + hour);
+    await storePullPage(emptyPage({ lists: [{ ...list, deletedAt: 9 }], version: 2 }));
+    expect(await db.reminders.get(taskId)).toBeUndefined();
+    expect(await db.outbox.where("rowKey").equals(`reminder:${taskId}`).count()).toBe(0);
+  });
+
+  it("trims deleted reminders and ones settled over 30 days ago without a waiting change (rule 19)", async () => {
+    await ownedBy();
+    const now = Date.now();
+    const old = now - deviceSettledReminderWindowMs - 1;
+    const ids = ["a", "b", "c", "d", "e"].map((c) => `${c}${taskId.slice(1)}`);
+    await db.reminders.bulkPut([
+      reminder({ taskId: ids[0], deletedAt: 5 }),
+      reminder({ taskId: ids[1], outcome: "sent", outcomeAt: old }),
+      reminder({ taskId: ids[2], outcome: "missed", outcomeAt: now - 1000 }),
+      reminder({ taskId: ids[3] }),
+      reminder({ taskId: ids[4], deletedAt: 5 }),
+    ]);
+    await db.outbox.add({
+      change: { id: crypto.randomUUID(), type: "reminder.remove", taskId: ids[4]! },
+      rowKey: `reminder:${ids[4]}`,
+      createdAt: 1,
+    });
+    expect(await dropOldReminders(now)).toBe(2);
+    expect((await db.reminders.toArray()).map((r) => r.taskId).sort()).toEqual(
+      [ids[2], ids[3], ids[4]].sort(),
     );
   });
 });

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigError, loadConfig } from "../../src/config.js";
+import { generateVAPIDKeys } from "web-push";
+import { ConfigError, loadConfig, localPushSubject } from "../../src/config.js";
 
 describe("loadConfig", () => {
   it("applies the defaults", () => {
@@ -151,4 +152,91 @@ describe("sign-in configuration (contracts/runtime-config.md)", () => {
     });
     expect(config.access).toEqual({ adminEmail: "admin@example.com" });
   });
+});
+
+describe("push configuration (feature 6 contracts/deploy-command.md)", () => {
+  // Made at run time, so the secret scan never finds a key in the repo.
+  const keys = generateVAPIDKeys();
+
+  it("turns push off without either key", () => {
+    expect(loadConfig({}).push).toEqual({ mode: "not_configured" });
+    expect(loadConfig({ VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_KEY: "" }).push).toEqual({
+      mode: "not_configured",
+    });
+  });
+
+  it("is configured with both keys, the subject defaulting to an https: APP_URL", () => {
+    const config = loadConfig({
+      APP_URL: "https://muni.example.com/",
+      VAPID_PUBLIC_KEY: keys.publicKey,
+      VAPID_PRIVATE_KEY: keys.privateKey,
+    });
+    expect(config.push).toEqual({
+      mode: "configured",
+      publicKey: keys.publicKey,
+      privateKey: keys.privateKey,
+      subject: "https://muni.example.com",
+    });
+  });
+
+  it("uses the project's address as subject when APP_URL is not https:, as on a local run", () => {
+    const config = loadConfig({
+      VAPID_PUBLIC_KEY: keys.publicKey,
+      VAPID_PRIVATE_KEY: keys.privateKey,
+    });
+    expect(config.push).toMatchObject({ subject: localPushSubject });
+  });
+
+  it("takes VAPID_SUBJECT, which must be mailto: or https:", () => {
+    const base = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey };
+    expect(loadConfig({ ...base, VAPID_SUBJECT: "mailto:ops@example.com" }).push).toMatchObject({
+      subject: "mailto:ops@example.com",
+    });
+    expect(() => loadConfig({ ...base, VAPID_SUBJECT: "http://example.com" })).toThrow(
+      "VAPID_SUBJECT is invalid",
+    );
+  });
+
+  it.each([
+    ["only the public key", { VAPID_PUBLIC_KEY: keys.publicKey }],
+    ["only the private key", { VAPID_PRIVATE_KEY: keys.privateKey }],
+  ])("refuses %s, naming both variables and no value", (_, env) => {
+    expect(() => loadConfig(env)).toThrow(
+      new ConfigError(
+        "Invalid configuration: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must both be set",
+      ),
+    );
+  });
+
+  it.each([
+    [
+      "a public key of the wrong length",
+      "VAPID_PUBLIC_KEY",
+      { publicKey: keys.publicKey.slice(4) },
+    ],
+    ["a public key with padding", "VAPID_PUBLIC_KEY", { publicKey: `${keys.publicKey}=` }],
+    ["a private key of the wrong length", "VAPID_PRIVATE_KEY", { privateKey: "abc" }],
+    [
+      "the keys swapped",
+      "VAPID_PUBLIC_KEY",
+      { publicKey: keys.privateKey, privateKey: keys.publicKey },
+    ],
+  ] as [string, string, { publicKey?: string; privateKey?: string }][])(
+    "refuses %s, naming the variable and never the value",
+    (_, name, swap) => {
+      const env = {
+        VAPID_PUBLIC_KEY: swap.publicKey ?? keys.publicKey,
+        VAPID_PRIVATE_KEY: swap.privateKey ?? keys.privateKey,
+      };
+      let message = "";
+      try {
+        loadConfig(env);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toBe(`Invalid configuration: ${name} is invalid`);
+      expect(message).not.toContain(keys.privateKey);
+      expect(message).not.toContain(keys.publicKey);
+    },
+  );
 });

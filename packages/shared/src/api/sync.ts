@@ -61,6 +61,18 @@ export const settingsUpdateChange = change("settings.update", { confirmDelete: z
 export const myDayAddChange = change("myDay.add", { taskId: uuid, date: dueDate });
 /** Removes a task from the user's My Day. Never changes the task. */
 export const myDayRemoveChange = change("myDay.remove", { taskId: uuid });
+/**
+ * Sets the user's own reminder on a task (feature 6 contracts/sync-api.md), the moment in
+ * milliseconds since 1970 (data-model.md `reminder.remind_at`). A past moment is accepted: the
+ * server's sender decides whether it is still sent (research R2). The server refuses one more
+ * than 5 years ahead of its clock.
+ */
+export const reminderSetChange = change("reminder.set", {
+  taskId: uuid,
+  remindAt: z.number().int().nonnegative(),
+});
+/** Removes the user's own reminder on a task. Never changes the task. */
+export const reminderRemoveChange = change("reminder.remove", { taskId: uuid });
 
 /** One change, as stored in the app's outbox and sent to the server. */
 export const syncChange = z.discriminatedUnion("type", [
@@ -76,6 +88,8 @@ export const syncChange = z.discriminatedUnion("type", [
   settingsUpdateChange,
   myDayAddChange,
   myDayRemoveChange,
+  reminderSetChange,
+  reminderRemoveChange,
 ]);
 
 export type SyncChange = z.infer<typeof syncChange>;
@@ -101,6 +115,8 @@ export const syncChangeTypes = [
   "settings.update",
   "myDay.add",
   "myDay.remove",
+  "reminder.set",
+  "reminder.remove",
 ] as const satisfies readonly SyncChangeType[];
 
 /** Body of `POST /api/sync/push`: 1–100 changes, oldest first. */
@@ -167,6 +183,26 @@ export const myDayRow = z.object({
 });
 export type MyDayRow = z.infer<typeof myDayRow>;
 
+/** What happened when a reminder's time came (feature 6 data-model.md `reminder.outcome`). */
+export const reminderOutcome = z.enum(["sent", "missed", "skipped"]);
+export type ReminderOutcome = z.infer<typeof reminderOutcome>;
+
+/**
+ * One of the user's own reminders (feature 6 data-model.md "The pull: reminders"). It has no user
+ * ID and no claim: the server only ever sends the requesting user's own rows.
+ */
+export const reminderRow = z.object({
+  taskId: z.string(),
+  remindAt: z.number(),
+  /** Null while the reminder waits (`reminder.outcome`). */
+  outcome: reminderOutcome.nullable(),
+  /** When the outcome was set (`reminder.outcome_at`). */
+  outcomeAt: z.number().nullable(),
+  updatedAt: z.number(),
+  deletedAt: z.number().nullable(),
+});
+export type ReminderRow = z.infer<typeof reminderRow>;
+
 export const userSettings = z.object({ confirmDelete: z.boolean() });
 export type UserSettings = z.infer<typeof userSettings>;
 
@@ -223,6 +259,8 @@ export const pullResponse = z.object({
   tasks: z.array(taskRow),
   /** The user's own My Day entries (feature 5). An older server sends none. */
   myDay: z.array(myDayRow).default([]),
+  /** The user's own reminders (feature 6). An older server sends none. */
+  reminders: z.array(reminderRow).default([]),
   /** For each list, the number of completed tasks on the server that are not deleted. */
   completedCounts: z.record(z.string(), z.number().int().nonnegative()),
   settings: userSettings,

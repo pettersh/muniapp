@@ -40,7 +40,12 @@ function rejectWith(reason: unknown) {
   window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
 }
 
+// jsdom reports an error event nobody prevented as an uncaught error of the test run. The tests
+// throw on purpose, so a listener added first marks each one as seen.
+const seen = (event: Event) => event.preventDefault();
+
 beforeEach(() => {
+  window.addEventListener("error", seen);
   localStorage.clear();
   fetchMock = vi.fn();
   answer(202);
@@ -48,6 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  window.removeEventListener("error", seen);
   stop?.();
   stop = undefined;
   await flush();

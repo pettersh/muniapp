@@ -40,6 +40,21 @@ function exercise(route: RouteDeclaration): { path: string; method: string; json
     return { path, method, json: method === "PUT" ? body : { endpoint: body.endpoint } };
   }
   // Feature 8: the alert test takes the kind of problem to act out.
+  if (route.path === "/api/client-errors") {
+    const report = {
+      source: "error",
+      kind: "Error",
+      message: "x",
+      frame: "",
+      route: "/",
+      platform: "other",
+      installed: false,
+      firstAt: 1,
+      lastAt: 1,
+      count: 1,
+    };
+    return { path, method, json: { reports: [report] } };
+  }
   if (route.path === "/api/admin/alert-test")
     return { path, method, json: { alert: "late-reminder" } };
   if (method === "POST") {
@@ -52,6 +67,7 @@ function exercise(route: RouteDeclaration): { path: string; method: string; json
 type Who = "none" | "unconfirmed" | "user" | "admin";
 
 function expected(route: RouteDeclaration, who: Who): number[] {
+  if (route.path === "/api/client-errors") return [202];
   if (route.access === "public") return route.path === "/api/*" ? [404] : [200];
   if (who === "none" || who === "unconfirmed") return [401];
   // Saving a subscription needs the server's keys, which this app has not (FR-037).

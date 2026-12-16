@@ -14,6 +14,7 @@ import { protectedRoute, type JoinRequester } from "./access/routes.js";
 import { registerAccount } from "./account/delete.js";
 import { readInstallationHealth, type HealthDeps } from "./health/figures.js";
 import type { AlertTargets } from "./admin/alert-test.js";
+import { registerClientErrors } from "./api/client-errors.js";
 import { registerAdmin } from "./api/admin.js";
 import { registerCompleted } from "./api/completed.js";
 import { registerJoin } from "./api/join.js";
@@ -234,6 +235,7 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
           )
       : undefined,
   });
+  registerClientErrors(app, { counters: options.counters, version: options.version });
   registerJoin(app, { db: options.db, gate: options.gate, rules, push, logger });
   registerPush(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });
   registerPushSubscriptions(app, { db: options.db, gate: options.gate, push });

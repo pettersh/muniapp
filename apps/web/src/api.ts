@@ -113,6 +113,22 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
   return body as T;
 }
 
+/**
+ * Sends a batch of error reports (feature 8 US8). Gives the answer's status, and throws only when
+ * there was no connection. It never calls `setOffline`, never signs anyone out, and never reads the
+ * body: error reporting must not change what the user sees.
+ */
+export async function postClientErrors(reports: unknown[]): Promise<number> {
+  const response = await fetch("/api/client-errors", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify({ reports }),
+    keepalive: true,
+  });
+  return response.status;
+}
+
 /** Leaving the app for Microsoft's sign-in page. An object, so tests can replace it. */
 export const browserWindow = {
   assign(url: string): void {

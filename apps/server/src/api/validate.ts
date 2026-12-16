@@ -41,7 +41,8 @@ export async function validateOptionalJson<T extends z.ZodType>(
   return validateValue(c, schema, body);
 }
 
-function validateValue<T extends z.ZodType>(
+/** Validates a value already read from the body, with the same answers as `validateJson`. */
+export function validateValue<T extends z.ZodType>(
   c: Context,
   schema: T,
   body: unknown,

@@ -12,6 +12,19 @@ import { admin, kari, ola, push, signedIn, userId, newTask } from "../support/sy
 
 const fake = useFakeMicrosoft();
 
+const clientReport = {
+  source: "error",
+  kind: "TypeError",
+  message: "x",
+  frame: "",
+  route: "/",
+  platform: "other",
+  installed: false,
+  firstAt: 1,
+  lastAt: 1,
+  count: 1,
+};
+
 type Who = "administrator" | "user" | "blocked" | "none";
 
 /** The four actors of feature 7 contracts/access-layer.md "Tests". */
@@ -32,6 +45,13 @@ describe("access to the admin routes, as each actor (feature 7 FR-019, SC-005)",
   const table = [
     ["GET /api/admin", "GET", () => "/api/admin", undefined, [200, 403, 401, 401]],
     ["GET /api/admin/usage", "GET", () => "/api/admin/usage", undefined, [200, 403, 401, 401]],
+    [
+      "POST client errors",
+      "POST",
+      () => "/api/client-errors",
+      { reports: [clientReport] },
+      [202, 202, 202, 202],
+    ],
     [
       "POST alert test",
       "POST",

@@ -93,6 +93,8 @@ describe("readPull (contracts/sync-api.md)", () => {
     expect(later.lists.map((l) => l.id)).toContain(deletedList);
   });
 
+  // A long timeout: 520 changes one by one can pass the default 5 s when every package's tests
+  // run at once.
   it("pages at 500 rows ordered by version, without splitting one change's rows", () => {
     const { db, kari, apply } = setup();
     const keys = generateNKeysBetween(null, null, 520);
@@ -117,7 +119,7 @@ describe("readPull (contracts/sync-api.md)", () => {
     expect(second.hasMore).toBe(false);
     const all = [...first.tasks, ...second.tasks].map((t) => t.title);
     expect(new Set(all).size).toBe(520);
-  });
+  }, 30_000);
 
   it("does not split rows that share a version across pages", () => {
     const { db, kari, apply } = setup();

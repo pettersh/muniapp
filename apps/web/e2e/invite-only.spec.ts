@@ -38,9 +38,8 @@ test("a backed request is approved, and the new person finds the list", async ({
   await createList(owner.page, "Holiday packing");
   await waitForSynced(owner.page);
   await owner.page.getByRole("link", { name: /Add person|members/ }).click();
-  expect(await owner.page.getByText(/need the administrator's approval/).count()).toBeGreaterThan(
-    0,
-  );
+  // The note shows once the members page has loaded: wait for it, rather than count at once.
+  await expect(owner.page.getByText(/need the administrator's approval/).first()).toBeVisible();
   const created = owner.page.waitForResponse(
     (r) => r.request().method() === "POST" && /\/invitations$/.test(r.url()),
   );

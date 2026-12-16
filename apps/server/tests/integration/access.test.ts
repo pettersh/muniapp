@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import * as schemaTables from "../../src/db/schema.js";
 import { actorMiddleware } from "../../src/access/actor.js";
 import { declaredRoutes, protectedRoute, type RouteDeclaration } from "../../src/access/routes.js";
 import type { AppEnv } from "../../src/app.js";
@@ -24,9 +26,13 @@ function exercise(route: RouteDeclaration): { path: string; method: string; json
     route.path === "/api/*"
       ? "/api/does-not-exist"
       : // A list the user is not a member of: a list route answers 403 to every signed-in user.
-        route.path.replace(":listId", randomUUID());
+        route.path.replace(":listId", randomUUID()).replace(":userId", randomUUID());
   const method = route.method === "all" ? "GET" : route.method.toUpperCase();
   if (method === "PATCH") return { path, method, json: { language: "nb" } };
+  // Feature 7: blocking has no body, and the app sends `{}`.
+  if (route.path === "/api/admin/users/:userId/block") {
+    return { path, method, json: method === "PUT" ? {} : undefined };
+  }
   // Feature 6: the push subscription routes take a device's subscription.
   if (route.path === "/api/push/subscription") {
     const body = subscriptionBody();
@@ -48,6 +54,8 @@ function expected(route: RouteDeclaration, who: Who): number[] {
   if (route.path === "/api/push/subscription") return route.method === "put" ? [409] : [204];
   if (route.access === "signedIn") return [200];
   if (route.access === "admin") return who === "admin" ? [200] : [403];
+  // Feature 7: the administrator passes `user.block`, and finds no such user.
+  if ("user" in route.access) return who === "admin" ? [404] : [403];
   return [403];
 }
 
@@ -137,7 +145,8 @@ describe("the administrator (US6)", () => {
     const t = createTestApp(fake());
     const who = await browsers(t);
     expect((await who.admin.request("/api/admin")).status).toBe(200);
-    expect(await (await who.admin.request("/api/admin")).json()).toEqual({ ok: true });
+    const body = (await (await who.admin.request("/api/admin")).json()) as { users: unknown[] };
+    expect(body.users).toHaveLength(2);
     const res = await t.app.request(`${appUrl}/api/admin`, {
       headers: { cookie: who.user.cookieHeader("/api/admin") },
     });
@@ -184,5 +193,32 @@ describe("the administrator (US6)", () => {
     });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "forbidden" });
+  });
+});
+
+describe("a blocked user is no actor (feature 7 contracts/access-layer.md)", () => {
+  it("gives 401 for a session whose user is blocked in the database, unless they are the administrator", async () => {
+    const t = createTestApp(fake());
+    const who = await browsers(t);
+    const block = (email: string, at: Date | null) =>
+      t.db
+        .update(schemaTables.user)
+        .set({ blockedAt: at })
+        .where(eq(schemaTables.user.email, email))
+        .run();
+
+    block(kari.email, new Date());
+    expect((await who.user.request("/api/me")).status).toBe(401);
+    const info = await t.app.request(`${appUrl}/api/sync/pull?since=0`, {
+      headers: { cookie: who.user.cookieHeader("/api/sync/pull") },
+    });
+    expect(info.status).toBe(401);
+
+    block(admin.email, new Date());
+    expect((await who.admin.request("/api/me")).status).toBe(200);
+    expect((await who.admin.request("/api/admin")).status).toBe(200);
+
+    block(kari.email, null);
+    expect((await who.user.request("/api/me")).status).toBe(200);
   });
 });

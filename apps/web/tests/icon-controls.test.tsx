@@ -14,7 +14,7 @@ function expectIconControl(element: HTMLElement) {
 }
 
 async function seeded() {
-  listsApi({ "GET /api/admin": json({ ok: true }) }, { ...kari, isAdmin: true });
+  listsApi({ "GET /api/admin": json({ users: [] }) }, { ...kari, isAdmin: true });
   return seed([{ name: "Groceries", tasks: [{ title: "Milk" }, { title: "Eggs" }] }], {
     ...kari,
     isAdmin: true,

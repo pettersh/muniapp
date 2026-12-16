@@ -39,6 +39,7 @@ export const signInErrorCodes = [
   "wrong_code",
   "unavailable",
   "invitation_used",
+  "account_blocked",
 ] as const;
 
 export type SignInErrorCode = (typeof signInErrorCodes)[number];
@@ -60,6 +61,7 @@ export function signInErrorMessageKey(
   | "signIn.error.emailNotFound"
   | "signIn.error.cancelled"
   | "signIn.error.invitationUsed"
+  | "signIn.error.blocked"
   | "signIn.error.interrupted"
   | "signIn.error.unavailable"
   | "signIn.error.generic" {
@@ -68,6 +70,7 @@ export function signInErrorMessageKey(
   if (code === "email_not_found") return "signIn.error.emailNotFound";
   if (code === "access_denied") return "signIn.error.cancelled";
   if (code === "invitation_used") return "signIn.error.invitationUsed";
+  if (code === "account_blocked") return "signIn.error.blocked";
   if (code === "unavailable" || code === "sign_in_not_configured")
     return "signIn.error.unavailable";
   if (interruptedCodes.includes(code)) return "signIn.error.interrupted";

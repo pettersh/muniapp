@@ -33,6 +33,14 @@ describe("GET /api/me (contracts/http-api.md)", () => {
     });
   });
 
+  it("never includes blockedAt or platform (feature 7 T010)", async () => {
+    const t = createTestApp(fake());
+    const browser = await signedIn(t);
+    const text = await (await browser.request("/api/me")).text();
+    expect(text).not.toContain("blockedAt");
+    expect(text).not.toContain("platform");
+  });
+
   it("returns the user's own picture, and only theirs (feature 3b FR-020)", async () => {
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6]);
     graph.answer = () => new Response(new Uint8Array(jpeg));

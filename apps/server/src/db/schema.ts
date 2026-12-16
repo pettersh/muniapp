@@ -41,6 +41,10 @@ export const user = sqliteTable("user", {
   /** `admin`, `allowlist` or `invitation` (feature 4 data-model.md `user`). */
   registeredVia: text("registered_via").notNull(),
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }),
+  /** Set while the administrator has the user blocked (feature 7 data-model.md `user`). */
+  blockedAt: integer("blocked_at", { mode: "timestamp_ms" }),
+  /** The administrator who blocked the user; null when not blocked. */
+  blockedBy: text("blocked_by").references((): AnySQLiteColumn => user.id),
   /** The invitation's creator, for an account made through an invitation (AD-03). */
   invitedBy: text("invited_by").references((): AnySQLiteColumn => user.id),
   /** Set when the account is deleted; the row then holds no personal data (feature 4 R8). */
@@ -66,6 +70,8 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+    /** A coarse platform for the admin's device figure (feature 7 research R10). */
+    platform: text("platform", { enum: ["ios", "android", "desktop", "other"] }),
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
@@ -397,3 +403,30 @@ export const pushSubscription = sqliteTable(
 );
 
 export type PushSubscriptionRecord = typeof pushSubscription.$inferSelect;
+
+// Feature 7: the admin page (specs/008-admin-page/data-model.md).
+
+/** One period a user was blocked. Never synced, never logged (data-model.md `user_block`). */
+export const userBlock = sqliteTable(
+  "user_block",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    blockedAt: integer("blocked_at", { mode: "timestamp_ms" }).notNull(),
+    blockedBy: text("blocked_by")
+      .notNull()
+      .references(() => user.id),
+    unblockedAt: integer("unblocked_at", { mode: "timestamp_ms" }),
+    unblockedBy: text("unblocked_by").references(() => user.id),
+  },
+  (table) => [
+    index("user_block_user_idx").on(table.userId),
+    uniqueIndex("user_block_open_idx")
+      .on(table.userId)
+      .where(sql`unblocked_at IS NULL`),
+  ],
+);
+
+export type UserBlockRow = typeof userBlock.$inferSelect;

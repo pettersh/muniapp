@@ -5,14 +5,15 @@ Muni's PWA, built in React with Vite. See [ADR-010](../../docs/adr/0010-web-app-
 Today it has the pages of feature 2 ([spec](../../specs/002-sign-in-and-access/spec.md)), feature 3 ([spec](../../specs/003-lists-and-tasks-offline/spec.md)) and feature 5 ([spec](../../specs/006-my-day/spec.md)), laid out like Microsoft To Do since feature 3b ([spec](../../specs/005-ux-update/spec.md)), in Bokmål or English:
 
 - `/sign-in`: sign in with a personal Microsoft account. In an installed iPhone app, sign-in finishes in Safari, and a six-digit code carries it back to the app.
-- `/`: the home page: the profile header with picture or initials, name and email address, which opens the profile menu with Settings and, for the administrator, Admin; then the smart lists My Day, Important and Planned, one line per list with its number of open tasks, and "New list".
+- `/`: the home page: the profile header with picture or initials, name and email address, which opens the profile menu with Settings and, for the administrator, Admin and Usage and health; then the smart lists My Day, Important and Planned, one line per list with its number of open tasks, and "New list".
 - `/my-day`: the tasks the user has chosen for today from any list, with the date, the "Completed" section and the suggestions sheet. My Day is the user's own, also in shared lists, and empties at midnight on the device.
 - `/important`: every open starred task, with the name of its list.
 - `/planned`: every open task with a due date, under Earlier, Today, Tomorrow, This week and Later.
 - `/lists/:listId`: a list: its tasks in the chosen order, new ones at the top, the "Completed" section, the list menu, and the field for new tasks at the bottom.
 - `/lists/:listId/tasks/:taskId`: a task: title, which saves by itself, "Add to My Day", due date, star and delete. Opened from a smart list (`?from=my-day`, `important` or `planned`), its back arrow returns there.
 - `/settings`: the name, the language, "Confirm before deleting", the sync status, and signing out on this or all devices.
-- `/admin`: only for the administrator.
+- `/admin`: only for the administrator: new users, every user with how each got in and a block button, and the allowlist.
+- `/admin/usage`: Usage and health, only for the administrator: users, activity, lists and tasks, tasks completed per day, use of features and devices, as counts and small charts.
 
 Every page below home has an arrow back to its parent page, at the top left.
 
@@ -44,7 +45,7 @@ Every other page sends a user who is not signed in to `/sign-in`, and back after
 | [src/reminders/](src/reminders/) | A reminder's state, its times in words, the quick picks and the app-wide reminder times for the task rows |
 | [src/store/](src/store/) | The device's copy: the database, changes and the outbox, the sync engine, pulls, sorting and the live queries |
 | [src/lists/](src/lists/) | Dates, list colors, saving with a "not saved" message, and sharing as text |
-| [src/pages/](src/pages/) | The sign-in, home, list, task, My Day, Important, Planned, settings and admin pages |
+| [src/pages/](src/pages/) | The sign-in, home, list, task, My Day, Important, Planned, settings, admin, and Usage and health pages |
 | [src/components/](src/components/) | The page frame with the back arrow, the icons, the profile header and menu, the list row, the task row with the swipe to My Day and input, the smart lists and the suggestions sheet, the date picker, the reminder picker and the notifications card, drag and drop, the completed section, the list menu, deleting a task, the sync banner and messages, and the screen reader announcer |
 | [scripts/icons.ts](scripts/icons.ts) | Generates the icon module from `@fluentui/svg-icons` |
 | [src/styles.css](src/styles.css) | Light and dark mode with the 8 list colors, the text tokens, sizes in rem |

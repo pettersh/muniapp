@@ -36,6 +36,7 @@ describe("the sign-in page (US1)", () => {
     invalid_code: en["signIn.error.interrupted"],
     handoff_expired: en["signIn.error.interrupted"],
     invitation_used: en["signIn.error.invitationUsed"],
+    account_blocked: en["signIn.error.blocked"],
     unable_to_create_user: en["signIn.error.generic"],
   };
 
@@ -140,6 +141,22 @@ describe("the sign-in page (US1)", () => {
     await userEvent.click(screen.getByRole("button", { name: en["codeEntry.submit"] }));
     expect((await screen.findByText(en["codeEntry.expired"])).getAttribute("role")).toBe("alert");
     expect(screen.getByRole("button", { name: en["codeEntry.startAgain"] })).toBeTruthy();
+  });
+
+  it("shows the blocked message when the redeem answers account_blocked (feature 7 FR-010)", async () => {
+    sessionStorage.setItem(signInProgressKey, "/");
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/auth/handoff/status": json({ state: "code_needed" }),
+      "POST /api/auth/handoff/redeem": json({ error: "account_blocked" }, 403),
+    });
+    await renderApp("/sign-in");
+    const field = await screen.findByRole("textbox", { name: en["codeEntry.label"] });
+    await userEvent.type(field, "482913");
+    await userEvent.click(screen.getByRole("button", { name: en["codeEntry.submit"] }));
+    const alert = await screen.findByText(en["signIn.error.blocked"]);
+    expect(alert.getAttribute("role")).toBe("alert");
   });
 
   it("refuses a code that is not 6 digits without sending it", async () => {

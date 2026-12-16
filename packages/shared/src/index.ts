@@ -1,4 +1,5 @@
 export * from "./api/account.js";
+export * from "./api/admin.js";
 export * from "./api/allowlist.js";
 export * from "./api/completed.js";
 export * from "./api/errors.js";

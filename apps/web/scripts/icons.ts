@@ -23,6 +23,7 @@ const icons: Array<[string, "regular" | "filled"]> = [
   ["chevron_down", "regular"],
   ["chevron_up", "regular"],
   ["circle", "regular"],
+  ["data_usage", "regular"],
   ["delete", "regular"],
   ["dismiss", "regular"],
   ["lightbulb", "regular"],

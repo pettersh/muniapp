@@ -64,6 +64,13 @@ describe.each(Object.entries(modes))("%s mode", (_mode, colors) => {
     },
   );
 
+  // The bars of the Usage and health charts (feature 7 research R13, WCAG 1.4.11): the accent on
+  // the track, and the track's outline against the page.
+  it("has at least 3:1 for the bar of a chart on its track and the track's outline", () => {
+    expect(contrast(colors.accent!, colors.surface!)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
+  });
+
   it("has at least 3:1 for borders of fields and cards (WCAG 1.4.11)", () => {
     expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
   });

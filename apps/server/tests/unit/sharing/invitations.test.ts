@@ -33,6 +33,14 @@ describe("invitation states (feature 4 data-model.md)", () => {
     expect(invitationState(row, listDeletedAt, now)).toBe(state);
   });
 
+  it("is unavailable while the creator is blocked, before used, revoked and expired (feature 7)", () => {
+    expect(invitationState(active, null, now, 5)).toBe("unavailable");
+    expect(invitationState({ ...active, usedAt: 5 }, null, now, 5)).toBe("unavailable");
+    expect(invitationState({ ...active, revokedAt: 5 }, null, now, 5)).toBe("unavailable");
+    expect(invitationState({ ...active, expiresAt: now }, null, now, 5)).toBe("unavailable");
+    expect(invitationState(active, null, now, null)).toBe("active");
+  });
+
   it("can be used only while active, and only by the account that claimed it", () => {
     const base = {
       id: "i",

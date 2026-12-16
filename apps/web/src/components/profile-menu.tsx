@@ -57,6 +57,14 @@ export function ProfileMenu({ me }: { me: MeResponse }) {
                 </Link>
               </li>
             ) : null}
+            {me.isAdmin ? (
+              <li>
+                <Link href="/admin/usage" routerOptions={replace} className="menu-link">
+                  <Icon name="dataUsage" />
+                  {t("menu.usage")}
+                </Link>
+              </li>
+            ) : null}
           </ul>
         </Dialog>
       </Modal>

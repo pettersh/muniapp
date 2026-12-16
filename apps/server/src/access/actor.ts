@@ -1,8 +1,21 @@
+import { eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../app.js";
 import type { AccessRules } from "../auth/access-rules.js";
 import type { Auth } from "../auth/auth.js";
+import type { Db } from "../db/client.js";
+import { user as userTable } from "../db/schema.js";
+import type { WriteGate } from "../db/write-gate.js";
+import { WriteNotAllowedError } from "../db/write-gate.js";
 import type { Actor } from "./policy.js";
+
+/** Last active is written at most once an hour per user (feature 7 research R8). */
+export const lastActiveIntervalMs = 60 * 60 * 1000;
+
+export interface ActorStore {
+  db: Db;
+  gate: WriteGate;
+}
 
 /** Whether the request carries a session, and whether it is confirmed (research R3). */
 export type SessionState = "none" | "unconfirmed" | "confirmed";
@@ -35,7 +48,11 @@ export interface SessionInfo {
  * then read again with refreshing, which writes its new expiry and renews the cookie (research R4).
  * Any `set-cookie` header from Better Auth is passed on.
  */
-export function actorMiddleware(auth: Auth | null, rules: AccessRules): MiddlewareHandler<AppEnv> {
+export function actorMiddleware(
+  auth: Auth | null,
+  rules: AccessRules,
+  store?: ActorStore,
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("actor", null);
     c.set("session", { state: "none", sessionId: null, user: null });
@@ -56,8 +73,16 @@ export function actorMiddleware(auth: Auth | null, rules: AccessRules): Middlewa
     const cookies = result.headers.getSetCookie?.() ?? [];
     for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
 
+    // A blocked user who is not the administrator has no session (feature 7 research R3). Blocking
+    // deletes the sessions, so this only catches one made in the instant around the block.
+    const blockedAt = (data?.user as { blockedAt?: unknown } | undefined)?.blockedAt;
+    if (data && blockedAt != null && !rules.isAdmin(data.user.email)) data = null;
+
     if (data) {
-      const user = data.user as typeof data.user & { language?: string | null };
+      const user = data.user as typeof data.user & {
+        language?: string | null;
+        lastActiveAt?: Date | null;
+      };
       const image = typeof user.image === "string" ? user.image : null;
       const stillConfirmed = data.session.confirmedAt != null;
       c.set("session", {
@@ -74,6 +99,7 @@ export function actorMiddleware(auth: Auth | null, rules: AccessRules): Middlewa
       if (stillConfirmed) {
         const actor: Actor = { userId: user.id, isAdmin: rules.isAdmin(user.email) };
         c.set("actor", actor);
+        markActive(store, user.id, user.lastActiveAt);
       }
     }
     return next();
@@ -84,4 +110,25 @@ export function actorMiddleware(auth: Auth | null, rules: AccessRules): Middlewa
 function refreshDue(expiresAt: Date, auth: Auth): boolean {
   const { expiresIn = 0, updateAge = 0 } = auth.options.session ?? {};
   return new Date(expiresAt).getTime() - expiresIn * 1000 + updateAge * 1000 <= Date.now();
+}
+
+/**
+ * Writes `last_active_at` for a user last seen more than an hour ago, through the write gate. An
+ * instance that cannot write skips it without an error (feature 7 research R8).
+ */
+function markActive(store: ActorStore | undefined, userId: string, last: Date | null | undefined) {
+  if (!store) return;
+  const now = Date.now();
+  if (last && now - new Date(last).getTime() <= lastActiveIntervalMs) return;
+  try {
+    store.gate.run(() =>
+      store.db
+        .update(userTable)
+        .set({ lastActiveAt: new Date(now) })
+        .where(eq(userTable.id, userId))
+        .run(),
+    );
+  } catch (error) {
+    if (!(error instanceof WriteNotAllowedError)) throw error;
+  }
 }

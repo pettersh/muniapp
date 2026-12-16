@@ -338,4 +338,41 @@ describe("no personal data in the logs", () => {
       await service.close();
     }
   });
+
+  /**
+   * Feature 7 FR-020, SC-009: opening the admin page and the Usage and health page, blocking,
+   * unblocking and a refused sign-in log no name, address or user ID of the users shown or blocked.
+   */
+  it("logs no name, address or user ID through the admin page, blocking and a refused sign-in", async () => {
+    const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
+    const administrator = await signedIn(t, admin);
+    const target = await signedIn(t, per);
+    await signedIn(t, kari);
+    const targetId = userId(t, per.email);
+    const secrets = [
+      per.email,
+      per.name,
+      kari.email,
+      kari.name,
+      admin.email,
+      targetId,
+      userId(t, kari.email),
+      userId(t, admin.email),
+    ];
+
+    const from = t.logLines.length;
+    await administrator.request("/api/admin");
+    await administrator.request("/api/admin/usage?timeZone=Europe%2FOslo");
+    await administrator.request(`/api/admin/users/${targetId}/block`, { method: "PUT", json: {} });
+    await target.request("/api/me");
+    await t.browser().signIn(per);
+    await administrator.request(`/api/admin/users/${targetId}/block`, { method: "DELETE" });
+
+    const log = t.logLines.slice(from).join("");
+    expect(t.logLines.length).toBeGreaterThan(from);
+    expect(log).toContain("account_blocked");
+    for (const secret of secrets) {
+      expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+  });
 });

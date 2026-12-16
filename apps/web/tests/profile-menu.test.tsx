@@ -8,7 +8,7 @@ import { current, expectNoAxeViolations, json, kari, renderApp } from "./support
 const en = translations.en;
 
 async function openMenu(me = kari) {
-  listsApi({ "GET /api/admin": json({ ok: true }) }, me);
+  listsApi({ "GET /api/admin": json({ users: [] }) }, me);
   await seed([], me);
   await renderApp("/");
   const header = await screen.findByRole("button", { name: `Account menu, ${me.displayName}` });
@@ -32,6 +32,22 @@ describe("the profile menu (feature 3b US1, FR-003, FR-004)", () => {
     await waitFor(() => expect(current.location).toBe("/admin"));
     expect(await screen.findByRole("heading", { level: 1, name: en["admin.title"] })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows Usage and health right below Admin, for the administrator only (feature 7)", async () => {
+    const { dialog } = await openMenu({ ...kari, isAdmin: true });
+    const links = within(dialog)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(links).toEqual([en["menu.settings"], en["menu.admin"], en["menu.usage"]]);
+    expect(within(dialog).getByRole("link", { name: en["menu.usage"] }).getAttribute("href")).toBe(
+      "/admin/usage",
+    );
+  });
+
+  it("has no Usage and health for an ordinary user", async () => {
+    const { dialog } = await openMenu();
+    expect(within(dialog).queryByRole("link", { name: en["menu.usage"] })).toBeNull();
   });
 
   it("goes to settings when Settings is chosen", async () => {

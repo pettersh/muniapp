@@ -1,4 +1,14 @@
-import { allowlistEntry, allowlistResponse, type AllowlistEntry } from "@muni/shared";
+import {
+  adminResponse,
+  adminUser,
+  allowlistEntry,
+  allowlistResponse,
+  usageResponse,
+  type AdminResponse,
+  type AdminUser,
+  type AllowlistEntry,
+  type UsageStats,
+} from "@muni/shared";
 import { useSyncExternalStore } from "react";
 
 /** The request failed before reaching the server: the device is offline (research R15). */
@@ -113,4 +123,30 @@ export async function addToAllowlist(email: string): Promise<AllowlistEntry> {
 
 export async function removeFromAllowlist(id: string): Promise<void> {
   await api(`/api/admin/allowlist/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+// The admin page and the Usage and health page (feature 7). Each call needs a connection.
+
+/** The users of the admin page. */
+export async function getAdmin(): Promise<AdminResponse> {
+  return adminResponse.parse(await api("/api/admin"));
+}
+
+/** Blocks a user, and answers the user as the page shows them. */
+export async function blockUser(id: string): Promise<AdminUser> {
+  return adminUser.parse(
+    await api(`/api/admin/users/${encodeURIComponent(id)}/block`, { method: "PUT", json: {} }),
+  );
+}
+
+export async function unblockUser(id: string): Promise<AdminUser> {
+  return adminUser.parse(
+    await api(`/api/admin/users/${encodeURIComponent(id)}/block`, { method: "DELETE" }),
+  );
+}
+
+/** The statistics, with completed tasks put on the dates of `timeZone`. */
+export async function getUsage(timeZone: string): Promise<UsageStats> {
+  const query = new URLSearchParams({ timeZone });
+  return usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`)).stats;
 }

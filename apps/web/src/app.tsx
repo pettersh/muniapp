@@ -16,6 +16,7 @@ import { Announcer } from "./components/announcer";
 import { SyncBanner } from "./components/sync-banner";
 import { SyncMessages } from "./components/sync-messages";
 import { AdminPage } from "./pages/admin-page";
+import { UsagePage } from "./pages/usage-page";
 import { HomePage } from "./pages/home-page";
 import { ImportantPage } from "./pages/important-page";
 import { MyDayPage } from "./pages/my-day-page";
@@ -235,6 +236,14 @@ export function App() {
                   element={
                     <RequireSession>
                       <AdminPage />
+                    </RequireSession>
+                  }
+                />
+                <Route
+                  path="/admin/usage"
+                  element={
+                    <RequireSession>
+                      <UsagePage />
                     </RequireSession>
                   }
                 />

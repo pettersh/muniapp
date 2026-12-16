@@ -29,7 +29,8 @@ export type ListAction = (typeof listActions)[number];
  * (feature 4 contracts/access-layer.md). `myDay.update` comes in feature 5: every signed-in user
  * may change their own My Day rows, and only those (feature 5 contracts/access-layer.md). `reminder.update` and `push.update` come in feature 6: every
  * signed-in user may change their own reminders and their own devices for notifications, and only
- * those (feature 6 contracts/access-layer.md).
+ * those (feature 6 contracts/access-layer.md). `user.block` comes in feature 7: only the
+ * administrator may block and unblock a user (feature 7 contracts/access-layer.md).
  */
 export const userActions = [
   "profile.update",
@@ -40,6 +41,7 @@ export const userActions = [
   "myDay.update",
   "reminder.update",
   "push.update",
+  "user.block",
 ] as const;
 
 export type UserAction = (typeof userActions)[number];
@@ -99,6 +101,7 @@ export function decide(
     case "push.update":
       return allow;
     case "admin.view":
+    case "user.block":
       return actor.isAdmin ? allow : forbidden;
     default: {
       if (!target) return forbidden;

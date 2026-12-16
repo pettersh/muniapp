@@ -18,6 +18,7 @@ import { normaliseEmail, type AccessRules, type NewAccountRoute } from "./access
 import { gatedDrizzleAdapter } from "./gated-adapter.js";
 import { handoffLifetimeMs, handoffPlugin, sessionLifetimeSeconds } from "./handoff-plugin.js";
 import { pictureFrom } from "./picture.js";
+import { platformFrom } from "./platform.js";
 
 /** Microsoft's fixed tenant for personal accounts (research R2). */
 export const personalAccountTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -166,6 +167,9 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
         registeredVia: { type: "string", required: false, input: false },
         invitedBy: { type: "string", required: false, input: false },
         lastActiveAt: { type: "date", required: false, input: false },
+        // Set by the administrator (feature 7): `getSession` returns it so the actor middleware can
+        // refuse a blocked user, and a client can never set it (research R3).
+        blockedAt: { type: "date", required: false, input: false },
       },
       // Defence in depth for `tenantId: "consumers"`: only personal Microsoft accounts (research R2).
       // Runs when a user is created, signs in, and when an account is linked.
@@ -185,6 +189,7 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
       cookieCache: { enabled: false },
       additionalFields: {
         confirmedAt: { type: "date", required: false, input: false },
+        platform: { type: "string", required: false, input: false },
       },
     },
     account: {
@@ -283,13 +288,28 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
       },
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, ctx) => {
+            // A blocked user cannot get a session, by any way in, unless they are the
+            // administrator (feature 7 research R3, AC-11).
+            const who = db
+              .select({ email: userTable.email, blockedAt: userTable.blockedAt })
+              .from(userTable)
+              .where(eq(userTable.id, (session as { userId: string }).userId))
+              .get();
+            if (who?.blockedAt && !rules.isAdmin(who.email)) {
+              log.info({ outcome: "rejected", reason: "account_blocked" }, "sign-in");
+              throw new APIError("FORBIDDEN", {
+                code: "account_blocked",
+                message: "The account is blocked",
+              });
+            }
             const confirmed = (session as { confirmedAt?: unknown }).confirmedAt instanceof Date;
             return {
               data: {
                 ...session,
                 ipAddress: null,
                 userAgent: null,
+                platform: platformFrom(requestHeaders(ctx)),
                 // An unconfirmed session lives only as long as a handoff (data-model.md Session).
                 ...(confirmed ? {} : { expiresAt: new Date(Date.now() + handoffLifetimeMs) }),
               },
@@ -297,7 +317,16 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
           },
           after: markActive,
         },
-        update: { after: markActive },
+        update: {
+          // The refresh happens inside `getSession`, which may run without a request context. Then
+          // the platform stays as the session was created with (feature 7 research R10).
+          before: async (data, ctx) => {
+            const headers = requestHeaders(ctx);
+            if (!headers) return { data };
+            return { data: { ...data, platform: platformFrom(headers) } };
+          },
+          after: markActive,
+        },
       },
     },
     hooks: {
@@ -322,6 +351,13 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
   } satisfies BetterAuthOptions;
 
   return betterAuth(options);
+}
+
+/** The request's headers from a Better Auth hook's context, when it has one. */
+function requestHeaders(ctx: unknown): Headers | null {
+  const context = ctx as { headers?: unknown; request?: { headers?: unknown } } | null | undefined;
+  const headers = context?.headers ?? context?.request?.headers;
+  return headers instanceof Headers ? headers : null;
 }
 
 const noTokens = { accessToken: null, refreshToken: null, idToken: null };

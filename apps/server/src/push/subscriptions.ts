@@ -5,7 +5,7 @@ import {
   type Language,
   type PushStatus,
 } from "@muni/shared";
-import { and, count, eq, gt, inArray } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import type { AppEnv } from "../app.js";
 import { decide } from "../access/policy.js";
@@ -57,6 +57,8 @@ export function liveSubscriptionsFor(
         inArray(pushSubscription.userId, [...new Set(userIds)]),
         eq(pushSubscription.vapidKey, vapidKey),
         gt(session.expiresAt, new Date(now)),
+        // A blocked user gets no notification (feature 7 research R5).
+        isNull(user.blockedAt),
       ),
     )
     .all();

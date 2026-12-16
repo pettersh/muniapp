@@ -176,3 +176,36 @@ describe("invitations (feature 4 contracts/http-api.md)", () => {
     expect(page.tasks.map((task) => task.title)).toEqual(["Milk"]);
   });
 });
+
+describe("invitations of a blocked user (feature 7 FR-013)", () => {
+  it("cannot be opened, used to join or used to create an account while the creator is blocked, and work again after", async () => {
+    const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
+    const owner = await signedIn(t, kari);
+    const editor = await signedIn(t, ola);
+    const listId = await createList(owner);
+    const { token } = await invite(owner, listId);
+    const setBlocked = (at: Date | null) =>
+      t.db
+        .update(schema.user)
+        .set({ blockedAt: at })
+        .where(eq(schema.user.id, userId(t, kari.email)))
+        .run();
+
+    setBlocked(new Date());
+    expect((await lookup(editor, token)).body).toEqual({ status: "unavailable" });
+    expect((await accept(editor, token)).status).toBe(409);
+    const newcomer = t.browser();
+    const result = await newcomer.signIn(
+      { email: "nina@example.com", name: "Nina" },
+      { invitation: token, returnTo: "/invite" },
+    );
+    expect(result.location).toContain("error=not_invited");
+    expect(
+      t.db.select().from(schema.user).where(eq(schema.user.email, "nina@example.com")).get(),
+    ).toBeUndefined();
+
+    setBlocked(null);
+    expect((await lookup(editor, token)).body).toMatchObject({ status: "valid" });
+    expect((await accept(editor, token)).status).toBe(200);
+  });
+});

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addAllowlistBody,
+  adminResponse,
+  usageResponse,
+  signInErrorMessageKey,
   allowlistEmail,
   completedPage,
   completedQuery,
@@ -456,5 +459,89 @@ describe("push schemas (feature 6 contracts/push-api.md)", () => {
     };
     expect(pushPayload.parse(payload)).toEqual(payload);
     expect(pushPayload.safeParse({ ...payload, url: "https://evil.example" }).success).toBe(false);
+  });
+});
+
+describe("adminResponse (feature 7)", () => {
+  const user = {
+    id: "0b7d7f6e-6f3a-4d5e-9b52-2f3f1c0a7e11",
+    name: "Ada",
+    email: "ada@example.com",
+    methods: ["microsoft"],
+    signedUpAt: 1_700_000_000_000,
+    lastActiveAt: null,
+    listCount: 2,
+    isAdmin: false,
+    via: { kind: "invitation", inviterName: null },
+    blockedAt: null,
+  };
+
+  it("accepts the example, with a null inviter and a null last active", () => {
+    expect(adminResponse.safeParse({ users: [user] }).success).toBe(true);
+    expect(
+      adminResponse.safeParse({ users: [{ ...user, via: { kind: "allowlist" } }] }).success,
+    ).toBe(true);
+  });
+
+  it("refuses extra fields on a user, a via and the answer", () => {
+    expect(adminResponse.safeParse({ users: [{ ...user, listNames: [] }] }).success).toBe(false);
+    expect(
+      adminResponse.safeParse({ users: [{ ...user, via: { kind: "admin", extra: 1 } }] }).success,
+    ).toBe(false);
+    expect(adminResponse.safeParse({ users: [], extra: 1 }).success).toBe(false);
+  });
+
+  it("refuses a negative or fractional list count", () => {
+    expect(adminResponse.safeParse({ users: [{ ...user, listCount: -1 }] }).success).toBe(false);
+    expect(adminResponse.safeParse({ users: [{ ...user, listCount: 1.5 }] }).success).toBe(false);
+  });
+});
+
+describe("usageResponse (feature 7)", () => {
+  const day = (n: number) => ({ date: `2026-12-${String(n).padStart(2, "0")}`, count: n });
+  const stats = {
+    users: { total: 12, active: 11, blocked: 1 },
+    activeUsers: { day: 3, week: 8, month: 10 },
+    lists: 20,
+    openTasks: 40,
+    completedTasks: 90,
+    completedPerDay: [9, 10, 11, 12, 13, 14, 15].map(day),
+    features: { sharing: 5, myDay: 6, reminders: 2 },
+    devices: { ios: 4, android: 3, desktop: 2, other: 1 },
+  };
+
+  it("accepts the example", () => {
+    expect(usageResponse.safeParse({ stats }).success).toBe(true);
+  });
+
+  it("refuses extra fields on the answer and on the stats", () => {
+    expect(usageResponse.safeParse({ stats, extra: 1 }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats: { ...stats, extra: 1 } }).success).toBe(false);
+  });
+
+  it("needs exactly 7 days", () => {
+    const six = stats.completedPerDay.slice(1);
+    const eight = [day(8), ...stats.completedPerDay];
+    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: six } }).success).toBe(
+      false,
+    );
+    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: eight } }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses a negative count, a fraction and a date that is not YYYY-MM-DD", () => {
+    expect(usageResponse.safeParse({ stats: { ...stats, lists: -1 } }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats: { ...stats, openTasks: 0.5 } }).success).toBe(false);
+    const badDate = [{ date: "15/12/2026", count: 1 }, ...stats.completedPerDay.slice(1)];
+    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: badDate } }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("account_blocked", () => {
+  it("has its own message", () => {
+    expect(signInErrorMessageKey("account_blocked")).toBe("signIn.error.blocked");
   });
 });

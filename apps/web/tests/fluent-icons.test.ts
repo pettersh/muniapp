@@ -25,4 +25,8 @@ describe("fluent-icons.ts", () => {
     expect(fluentIcons.alert.length).toBeGreaterThan(0);
     expect(fluentIcons.alertOff.length).toBeGreaterThan(0);
   });
+
+  it("has the icon of Usage and health (feature 7 contracts/screens.md)", () => {
+    expect(fluentIcons.dataUsage.length).toBeGreaterThan(0);
+  });
 });

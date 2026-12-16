@@ -141,7 +141,11 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     c.res.headers.set("cache-control", "no-store");
   });
   app.use("/api/*", originCheck(options.appUrl ?? "http://localhost:8080"));
-  const actor = actorMiddleware(auth, rules);
+  const actor = actorMiddleware(
+    auth,
+    rules,
+    options.db && options.gate ? { db: options.db, gate: options.gate } : undefined,
+  );
   app.use("/api/*", async (c, next) => {
     if (isOpenAuthPath(c.req.path)) {
       c.set("actor", null);
@@ -169,7 +173,13 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   });
   registerSessionStatus(app, auth !== null, options.db);
   registerMe(app, { db: options.db, gate: options.gate });
-  registerAdmin(app, { allowlist: rules.allowlist });
+  registerAdmin(app, {
+    allowlist: rules.allowlist,
+    db: options.db,
+    gate: options.gate,
+    hub: liveHub,
+    rules,
+  });
   registerPush(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });
   registerPushSubscriptions(app, { db: options.db, gate: options.gate, push });
   registerPull(app, { db: options.db });

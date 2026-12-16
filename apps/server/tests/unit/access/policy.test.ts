@@ -40,6 +40,8 @@ const userTable: Record<(typeof userActions)[number], [user: Expected, admin: Ex
   "myDay.update": ["allow", "allow"],
   "reminder.update": ["allow", "allow"],
   "push.update": ["allow", "allow"],
+  // Feature 7: only the administrator may block and unblock.
+  "user.block": ["forbidden", "allow"],
 };
 
 const listId = "list-1";

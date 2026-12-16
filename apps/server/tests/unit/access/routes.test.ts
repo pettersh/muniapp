@@ -48,7 +48,8 @@ describe("every /api route declares its access (SV-03)", () => {
     const routes = declaredRoutes(buildApp());
     const access = (method: string, path: string) => {
       const found = routes.find((r) => r.method === method && r.path === path)?.access;
-      return typeof found === "object" ? found.list : found;
+      if (typeof found === "object") return "list" in found ? found.list : found.user;
+      return found;
     };
     expect(access("get", "/api/live")).toBe("signedIn");
     expect(access("post", "/api/lists/:listId/invitations")).toBe("member.invite");
@@ -65,6 +66,43 @@ describe("every /api route declares its access (SV-03)", () => {
       expect(access(method, "/api/admin/allowlist")).toBe("admin");
     }
     expect(access("delete", "/api/admin/allowlist/:id")).toBe("admin");
+  });
+
+  it("declares every route of feature 7 as contracts/access-layer.md says", () => {
+    const routes = declaredRoutes(buildApp());
+    const access = (method: string, path: string) => {
+      const found = routes.find((r) => r.method === method && r.path === path)?.access;
+      if (typeof found === "object") return "list" in found ? found.list : found.user;
+      return found;
+    };
+    expect(access("get", "/api/admin")).toBe("admin");
+    expect(access("get", "/api/admin/usage")).toBe("admin");
+    expect(access("put", "/api/admin/users/:userId/block")).toBe("user.block");
+    expect(access("delete", "/api/admin/users/:userId/block")).toBe("user.block");
+    const admin = routes.filter((r) => r.path.startsWith("/api/admin"));
+    expect(admin.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("runs a { user } route for the administrator only", async () => {
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      const who = c.req.header("x-who");
+      c.set("actor", who ? { userId: who, isAdmin: who === "admin" } : null);
+      return next();
+    });
+    protectedRoute(app, {
+      method: "put",
+      path: "/api/x",
+      access: { user: "user.block" },
+      handler: (c) => c.json({ ok: true }),
+    });
+    expect((await app.request("/api/x", { method: "PUT" })).status).toBe(401);
+    expect(
+      (await app.request("/api/x", { method: "PUT", headers: { "x-who": "ola" } })).status,
+    ).toBe(403);
+    expect(
+      (await app.request("/api/x", { method: "PUT", headers: { "x-who": "admin" } })).status,
+    ).toBe(200);
   });
 
   it("names a route added without a declaration", () => {

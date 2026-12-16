@@ -1,10 +1,14 @@
 import type { Context, Handler, Hono } from "hono";
 import type { AppEnv } from "../app.js";
-import { decide, type ListAction, type MembershipLookup } from "./policy.js";
+import { decide, type ListAction, type MembershipLookup, type UserAction } from "./policy.js";
 
 /** How a route is protected (contracts/access-layer.md, "Declaring routes"). */
 export type Access =
-  "public" | "signedIn" | "admin" | { list: ListAction; listId: (c: Context<AppEnv>) => string };
+  | "public"
+  | "signedIn"
+  | "admin"
+  | { list: ListAction; listId: (c: Context<AppEnv>) => string }
+  | { user: UserAction };
 
 export type Method = "get" | "post" | "put" | "patch" | "delete" | "all";
 
@@ -56,9 +60,11 @@ export function protectedRoute(
         ? decide(actor, "profile.update")
         : access === "admin"
           ? decide(actor, "admin.view")
-          : membership
-            ? decide(actor, access.list, { listId: access.listId(c), lookup: membership })
-            : decide(actor, access.list);
+          : "user" in access
+            ? decide(actor, access.user)
+            : membership
+              ? decide(actor, access.list, { listId: access.listId(c), lookup: membership })
+              : decide(actor, access.list);
     if (decision.allow) return next();
     return decision.reason === "not_signed_in"
       ? c.json({ error: "not_signed_in" }, 401)

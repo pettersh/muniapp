@@ -528,3 +528,69 @@ describe("signing in through an invitation (feature 4 FR-006, FR-007, research R
     );
   });
 });
+
+describe("a blocked user cannot sign in (feature 7 FR-010, AC-11)", () => {
+  const adminIdentity = { email: "admin@example.com", name: "Ada Admin" };
+
+  function setBlocked(t: TestApp, email: string, blocked: boolean) {
+    t.db
+      .update(schema.user)
+      .set({ blockedAt: blocked ? new Date() : null })
+      .where(eq(schema.user.email, email))
+      .run();
+  }
+
+  it("redirects to /sign-in?error=account_blocked and makes no user or session, and works again after unblocking", async () => {
+    const t = createTestApp(fake());
+    await t.browser().signIn(kari);
+    const before = rows(t);
+    t.db.delete(schema.session).run();
+    const kariId = t.db.select().from(schema.user).get()!.id;
+    setBlocked(t, kari.email, true);
+
+    const refused = await t.browser().signIn(kari);
+    expect(signInError(refused.location)).toBe("account_blocked");
+    expect(rows(t)).toEqual({ ...before, sessions: 0 });
+
+    setBlocked(t, kari.email, false);
+    const again = await t.browser().signIn(kari);
+    expect(again.location).toBe("/");
+    expect(t.db.select().from(schema.user).get()!.id).toBe(kariId);
+    expect(rows(t).users).toBe(1);
+  });
+
+  it("refuses a blocked user who is on the allowlist and who carries an invitation", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "kari@example.com jon@example.com" });
+    const owner = t.browser();
+    await owner.signIn(kari);
+    const listId = await createList(owner);
+    const { token } = await invite(owner, listId);
+    const jon = { email: "jon@example.com", name: "Jon" };
+    await t.browser().signIn(jon);
+    t.db.delete(schema.session).run();
+    setBlocked(t, jon.email, true);
+    const result = await t.browser().signIn(jon, { invitation: token });
+    expect(signInError(result.location)).toBe("account_blocked");
+    expect(rows(t).sessions).toBe(0);
+  });
+
+  it("lets the administrator sign in even with blocked_at set", async () => {
+    const t = createTestApp(fake());
+    await t.browser().signIn(adminIdentity);
+    setBlocked(t, adminIdentity.email, true);
+    const browser = t.browser();
+    const result = await browser.signIn(adminIdentity);
+    expect(result.location).toBe("/");
+    expect((await browser.request("/api/me")).status).toBe(200);
+  });
+
+  it("logs the outcome and no address", async () => {
+    const t = createTestApp(fake());
+    await t.browser().signIn(kari);
+    setBlocked(t, kari.email, true);
+    await t.browser().signIn(kari);
+    const text = t.logLines.join("\n");
+    expect(text).toContain("account_blocked");
+    expect(text).not.toContain(kari.email);
+  });
+});

@@ -229,9 +229,18 @@ export function handoffPlugin({ db, gate, logger }: HandoffOptions) {
         remove(handoff.id);
         clearCookie(ctx);
         if (!user) return refuse(ctx, 400, { error: "handoff_expired" });
-        const session = await ctx.context.internalAdapter.createSession(user.id, false, {
-          confirmedAt: new Date(),
-        });
+        let session;
+        try {
+          session = await ctx.context.internalAdapter.createSession(user.id, false, {
+            confirmedAt: new Date(),
+          });
+        } catch (error) {
+          // The session hook refuses a blocked user (feature 7 research R3).
+          if ((error as { body?: { code?: unknown } }).body?.code === "account_blocked") {
+            return refuse(ctx, 403, { error: "account_blocked" });
+          }
+          throw error;
+        }
         if (!session) return refuse(ctx, 503, { error: "unavailable" });
         await setSessionCookie(ctx, { session, user });
         log.info({ outcome: "redeemed" }, "sign-in handoff");
@@ -247,7 +256,7 @@ export function removeExpiredHandoffs(db: Db, gate: WriteGate): void {
 }
 
 /** A refusal with a status. Better Auth keeps the status set with `setStatus`. */
-function refuse(ctx: Endpoint, status: 400 | 401 | 503, body: Record<string, unknown>) {
+function refuse(ctx: Endpoint, status: 400 | 401 | 403 | 503, body: Record<string, unknown>) {
   ctx.setStatus(status);
   return ctx.json(body);
 }

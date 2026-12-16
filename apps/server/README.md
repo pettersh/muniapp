@@ -22,6 +22,7 @@ Reminders and push (feature 6) are one `reminder` row per user and task, changed
 | [src/health.ts](src/health.ts) | Readiness and liveness for `/health` |
 | [src/auth/](src/auth/) | Better Auth with Microsoft, the allowlist, and the sign-in handoff for the installed iPhone app ([contract](../../specs/002-sign-in-and-access/contracts/http-api.md)) |
 | [src/access/](src/access/) | The access layer: the role table, the route registry, the actor and the origin check ([contract](../../specs/002-sign-in-and-access/contracts/access-layer.md)) |
+| [src/admin/](src/admin/) | The admin page's logic: the users with their way in (`users.ts`), blocking and unblocking (`block.ts`) and the usage figures (`stats.ts`) |
 | [src/api/](src/api/) | The `/api` routes: session status, me, admin and completed tasks |
 | [src/push/](src/push/) | Sending web push (`send.ts`), the subscription routes `/api/push`, payloads, and the list notices |
 | [src/reminders/](src/reminders/) | The timer that sends due reminders (`sender.ts`) |

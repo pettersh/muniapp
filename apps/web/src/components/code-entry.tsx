@@ -73,6 +73,10 @@ export function CodeEntry({ onSignedIn }: { onSignedIn: (returnTo: string) => vo
     } catch (failure) {
       if (failure instanceof ApiError && failure.body?.error === "wrong_code") {
         setError(t("codeEntry.wrongCode", { count: failure.body.attemptsLeft ?? 0 }));
+      } else if (failure instanceof ApiError && failure.body?.error === "account_blocked") {
+        endSignIn();
+        setExpired(true);
+        setError(t("signIn.error.blocked"));
       } else if (failure instanceof ApiError) {
         endSignIn();
         setExpired(true);

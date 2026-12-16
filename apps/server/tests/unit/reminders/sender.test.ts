@@ -129,6 +129,33 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("the reminder sender and a blocked user (feature 7 research R5)", () => {
+  it("settles a due reminder of a blocked user as skipped, and sends no request", async () => {
+    const s = setup();
+    addSubscription(s.db, s.kari);
+    s.remind(s.kari, s.taskId, t0);
+    s.db
+      .update(schema.user)
+      .set({ blockedAt: new Date(t0) })
+      .where(eq(schema.user.id, s.kari))
+      .run();
+    await s.sender.run();
+    expect(s.push.sent).toEqual([]);
+    expect(s.reminderOf(s.kari).outcome).toBe("skipped");
+
+    // Unblocked: the settled reminder is not sent, and a later one is.
+    s.db.update(schema.user).set({ blockedAt: null }).where(eq(schema.user.id, s.kari)).run();
+    s.setNow(t0 + 5 * minute);
+    await s.sender.run();
+    expect(s.push.sent).toEqual([]);
+    s.remind(s.kari, s.taskId, t0 + 6 * minute);
+    s.setNow(t0 + 6 * minute);
+    await s.sender.run();
+    expect(s.push.sent).toHaveLength(1);
+    expect(s.reminderOf(s.kari).outcome).toBe("sent");
+  });
+});
+
 describe("the reminder sender (feature 6 research R6)", () => {
   it("does nothing while this instance may not write", async () => {
     const s = setup({ gateOpen: false });

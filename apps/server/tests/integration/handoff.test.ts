@@ -89,6 +89,22 @@ describe("the sign-in handoff (contracts/http-api.md, research R3)", () => {
     expect(sessions(t)[0]!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 89 * 24 * 3600 * 1000);
   });
 
+  it("answers 403 account_blocked when the redeem finds the user blocked (feature 7 FR-010)", async () => {
+    const t = createTestApp(fake());
+    const { app, result } = await signInThroughSheet(t);
+    const code = codeFrom(await result.response.text());
+    // Blocked after the code was shown, with the handoff still in the database.
+    t.db.update(schema.user).set({ blockedAt: new Date() }).run();
+    const redeem = await app.request("/api/auth/handoff/redeem", {
+      method: "POST",
+      json: { code },
+    });
+    expect(redeem.status).toBe(403);
+    expect(await redeem.json()).toEqual({ error: "account_blocked" });
+    expect(sessions(t)).toHaveLength(0);
+    expect((await app.request("/api/me")).status).toBe(401);
+  });
+
   it("renders the code page in the language of Accept-Language", async () => {
     const t = createTestApp(fake());
     const app = t.browser();

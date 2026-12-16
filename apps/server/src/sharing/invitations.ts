@@ -42,14 +42,16 @@ export type InvitationState = "active" | "used" | "revoked" | "expired" | "unava
 
 /**
  * The state of an invitation at `now` (data-model.md "States"). An invitation whose list is
- * deleted is unavailable, whatever its own state.
+ * deleted, or whose creator is blocked (feature 7 research R6), is unavailable, whatever its own
+ * state.
  */
 export function invitationState(
   row: Pick<InvitationRecord, "usedAt" | "revokedAt" | "expiresAt">,
   listDeletedAt: number | null,
   now: number,
+  creatorBlockedAt: number | null = null,
 ): InvitationState {
-  if (listDeletedAt !== null) return "unavailable";
+  if (listDeletedAt !== null || creatorBlockedAt !== null) return "unavailable";
   if (row.usedAt !== null) return "used";
   if (row.revokedAt !== null) return "revoked";
   if (row.expiresAt <= now) return "expired";
@@ -72,13 +74,26 @@ export function findInvitation(
       ? eq(invitation.tokenHash, hashToken(where.token))
       : eq(invitation.id, where.id);
   const found = db
-    .select({ row: invitation, listDeletedAt: list.deletedAt })
+    .select({
+      row: invitation,
+      listDeletedAt: list.deletedAt,
+      creatorBlockedAt: user.blockedAt,
+    })
     .from(invitation)
     .innerJoin(list, eq(list.id, invitation.listId))
+    .leftJoin(user, eq(user.id, invitation.createdBy))
     .where(condition)
     .get();
   if (!found) return undefined;
-  return { row: found.row, state: invitationState(found.row, found.listDeletedAt, now) };
+  return {
+    row: found.row,
+    state: invitationState(
+      found.row,
+      found.listDeletedAt,
+      now,
+      found.creatorBlockedAt?.getTime() ?? null,
+    ),
+  };
 }
 
 /**

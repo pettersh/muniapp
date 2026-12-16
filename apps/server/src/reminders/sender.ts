@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { list, reminder, task } from "../db/schema.js";
+import { list, reminder, task, user } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
 import type { LiveHub } from "../live/hub.js";
 import type { Logger } from "../logger.js";
@@ -240,7 +240,13 @@ export class ReminderSender {
             const listRecord = taskRecord
               ? tx.select().from(list).where(eq(list.id, taskRecord.listId)).get()
               : undefined;
+            const owner = tx
+              .select({ blockedAt: user.blockedAt })
+              .from(user)
+              .where(eq(user.id, row.userId))
+              .get();
             const gone =
+              owner?.blockedAt != null ||
               !taskRecord ||
               !listRecord ||
               taskRecord.deletedAt !== null ||

@@ -23,6 +23,7 @@ export const users = {
   bo: { email: "bo@example.com", name: "Bo Strand" },
   rita: { email: "rita@example.com", name: "Rita Holm" },
   sam: { email: "sam@example.com", name: "Sam Berg" },
+  bea: { email: "bea@example.com", name: "Bea Aas" },
 } satisfies Record<string, TestUser>;
 
 /**
@@ -30,6 +31,16 @@ export const users = {
  * callback lands in the same browser, so no code is needed.
  */
 export async function signIn(page: Page, user: TestUser): Promise<void> {
+  await signInAtMicrosoft(page, user);
+  // The home page's profile header names the user (feature 3b FR-001).
+  await expect(page.getByRole("button", { name: `Account menu, ${user.name}` })).toBeVisible();
+}
+
+/**
+ * The same sign-in, up to the callback: the page then shows whatever the app answers, which is the
+ * home page, or a refusal such as the blocked message (feature 7 FR-010).
+ */
+export async function signInAtMicrosoft(page: Page, user: TestUser): Promise<void> {
   await page.goto("/sign-in");
   // Better Auth allows 3 sign-ins per 10 seconds from one address; the tests sign in more often
   // than that, so a refused attempt waits and tries again.
@@ -46,8 +57,6 @@ export async function signIn(page: Page, user: TestUser): Promise<void> {
   await page.getByLabel("Email").fill(user.email);
   await page.getByLabel("Name").fill(user.name);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  // The home page's profile header names the user (feature 3b FR-001).
-  await expect(page.getByRole("button", { name: `Account menu, ${user.name}` })).toBeVisible();
 }
 
 /** A new browser context (another device) signed in as `user`, with English as its language. */

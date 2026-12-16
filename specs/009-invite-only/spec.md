@@ -160,7 +160,7 @@ Petter's sister wants to try Muni, but he has no list to share with her yet. On 
 - **A person with an open request is added to the allowlist, or gets an invitation to Muni**: when they next sign in, they get an account through that way in, and their request is withdrawn.
 - **The backer deletes the list, leaves it, is removed from it or deletes their account while the request is open**: the request stays in the queue, marked "The invitation's list is no longer available". If approved, the person gets an account but joins no list.
 - **The backer is blocked while the request is open**: the request stays, with the warning that the backer is blocked (feature 7).
-- **Two administrators, one after another** (the administrator changes in configuration): open requests stay in the queue for the new administrator.
+- **Two administrators, one after another** (the administrator changes in configuration): open requests stay in the queue for the new administrator. The former administrator's invitations to Muni stop working, since only the administrator may let people in.
 - **The administrator has notifications off**: requests still arrive, and the count on the admin page link in Settings shows them.
 - **A blocked user signs in**: they are told that their account is blocked (feature 7), and are not offered a request.
 - **A person whose account was deleted** (AC-05) signs in again: they have no account, and are treated as a new person.
@@ -184,7 +184,7 @@ Petter's sister wants to try Muni, but he has no list to share with her yet. On 
 **Requests backed by an owner**
 
 - **FR-005**: A person who already has an account, or whose email address is on the allowlist, MUST join a list from a valid list invitation as before, with no request (SH-02).
-- **FR-006**: A person without an account and not on the allowlist who signs in from a valid list invitation MUST be offered to ask to join, with an optional message of up to 280 characters. Sending it MUST create a request backed by the invitation's owner, and MUST use up the link. "No thanks" MUST leave the link unused.
+- **FR-006**: A person without an account and not on the allowlist who signs in from a valid list invitation MUST be offered to ask to join, with an optional message of up to 280 characters. Sending it MUST create a request backed by the invitation's owner, and MUST use up the link. "No thanks" MUST leave the link unused. If the person withdraws their request, the link MUST work again until it runs out. A declined or expired request leaves the link used up.
 - **FR-007**: The owner MUST see a used invitation with an open request as "Waiting for approval" in the members view. Revoking it MUST withdraw the request.
 - **FR-008**: When a backed request is approved, the person's account MUST be created, and they MUST become an editor of the list if the list and the backer's ownership still exist. The account MUST record that they got in by a request backed by the owner (AD-03).
 
@@ -195,7 +195,14 @@ Petter's sister wants to try Muni, but he has no list to share with her yet. On 
 - **FR-011**: Each request MUST show the name and email address from the person's sign-in, their message, when they asked, when it expires, and how they came, without the list's name (AD-05).
 - **FR-012**: A request not decided within 14 days MUST expire.
 - **FR-013**: The backer MUST get a push notification when their request is approved, declined or expires.
-- **FR-014**: A requester MUST see the state of their request, waiting, approved, declined, withdrawn or expired, when they open the link or sign in. While it waits, they MUST be able to withdraw it. Declined and expired MUST be shown for 30 days after the decision. Muni MUST NOT send email.
+- **FR-014**: When a requester opens the link or signs in, they MUST see the state of their request:
+  - **waiting**: they see this, and MUST be able to withdraw the request;
+  - **approved**: they are signed in, and see that they have access;
+  - **declined** or **expired**: they see the outcome, for 30 days after it;
+  - **withdrawn by the owner**: they are told that the invitation no longer works;
+  - **withdrawn by themselves**: they can ask again.
+
+  Muni MUST NOT send email.
 - **FR-015**: A person MUST have at most one open request. After a decline or expiry, they MUST NOT be able to send a new request for 30 days.
 - **FR-016**: A request's name, email address, sign-in identity and message MUST be cleared when it is approved, declined, withdrawn or expires. After a decline or expiry, only a one-way fingerprint of the sign-in identity MUST be kept, for 30 days, to apply FR-014 and FR-015, and then cleared (NF-13, ADR-027).
 - **FR-017**: When the administrator approves, and the person's email address already belongs to an account, Muni MUST NOT create a second account.
@@ -243,7 +250,8 @@ Petter's sister wants to try Muni, but he has no list to share with her yet. On 
 ### Key Entities
 
 - **Request to join**: a person without an account asking to join. Holds their name, email address and sign-in identity from Microsoft, an optional message, the list invitation it came through if any, its state (open, approved, declined, withdrawn, expired), when it was made, and when and by whom it was decided. Personal data is cleared once it is decided (FR-016). Matches JoinRequest in section 10 of the requirements.
-- **Invitation**: from feature 4. A list invitation to a person without an account now leads to a request. An invitation without a list is the administrator's invitation to Muni (AD-10).
+- **Invitation**: from feature 4. A list invitation to a person without an account now leads to a request.
+- **Invitation to Muni**: the administrator's one-time link that is not tied to a list (AD-10). It follows the rules of a list invitation, and is kept apart from list invitations (see the [plan's research R11](research.md#r11-the-invitation-to-muni-its-own-table-joined-through-the-pass)).
 - **Installation settings**: the user limit, whether requests without a backer are on, and the "Run by" text. Set by the administrator.
 - **User**: from features 2 to 7. Records how the user got in, now also by approved request with its backer, or by the administrator's invitation.
 - **Allowlist entry**: from feature 4. Unchanged; still a direct way in.

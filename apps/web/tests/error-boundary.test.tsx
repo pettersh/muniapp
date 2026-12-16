@@ -1,5 +1,5 @@
 import { translations } from "@muni/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("the error boundary", () => {
-  it("shows the error page, focuses its heading and offers Reload", () => {
+  it("shows the error page, focuses its heading and offers Reload", async () => {
     languageIs(["en"]);
     render(
       <ErrorBoundary>
@@ -41,7 +41,7 @@ describe("the error boundary", () => {
     );
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe(translations.en["errorPage.heading"]);
-    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByText(translations.en["errorPage.text"])).toBeTruthy();
     expect(screen.getByRole("button", { name: translations.en["errorPage.reload"] })).toBeTruthy();
   });

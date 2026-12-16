@@ -344,8 +344,8 @@ describe("the install card in Settings (feature 8 US2, US3, US4)", () => {
     expect(within(dialog).getByText(en["install.guide.intro"])).toBeTruthy();
     await userEvent.click(within(dialog).getByRole("button", { name: en["install.guide.gotIt"] }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // Focus returns to the button that opened it.
-    expect(document.activeElement).toBe(button);
+    // Focus returns to the button that opened it, a moment after the dialog has gone.
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   it("shows no entry in the installed app", async () => {

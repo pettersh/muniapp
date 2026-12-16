@@ -89,7 +89,7 @@ describe("the iPhone guide (feature 8 US3, research R3)", () => {
 
   it("moves focus into the dialog", async () => {
     const dialog = await openGuide(agents.safari26);
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 
   it.each([

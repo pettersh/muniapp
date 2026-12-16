@@ -79,7 +79,7 @@ describe("the allowlist on the admin page (feature 4 US6, ADR-024)", () => {
   it("is followed at the next sign-in, without a restart (SC-009)", async () => {
     const t = createTestApp(fake(), { allowedEmails: "" });
     const administrator = await signedIn(t, admin);
-    expect(signInError((await t.browser().signIn(nina)).location)).toBe("not_invited");
+    expect(signInError((await t.browser().signIn(nina)).location)).toBe("join_needed");
     await add(administrator, nina.email);
     expect(signInError((await t.browser().signIn(nina)).location)).toBeNull();
   });
@@ -94,7 +94,7 @@ describe("the allowlist on the admin page (feature 4 US6, ADR-024)", () => {
       await administrator.request(`/api/admin/allowlist/${id}`, { method: "DELETE" });
     }
     expect(signInError((await t.browser().signIn(kari)).location)).toBeNull();
-    expect(signInError((await t.browser().signIn(nina)).location)).toBe("not_invited");
+    expect(signInError((await t.browser().signIn(nina)).location)).toBe("join_needed");
   });
 
   it("logs the outcome and the count, never an address (FR-047)", async () => {
@@ -105,5 +105,27 @@ describe("the allowlist on the admin page (feature 4 US6, ADR-024)", () => {
     const lines = t.logLines.filter((line) => line.includes('"allowlist"'));
     expect(lines.length).toBeGreaterThanOrEqual(2);
     expect(t.logLines.join("\n")).not.toContain("siri@example.com");
+  });
+
+  it("warns at the user limit with the numbers, and adds nothing until confirmed (feature 7b FR-024)", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "" });
+    const administrator = await signedIn(t, admin);
+    await administrator.request("/api/admin/settings", { method: "PATCH", json: { userLimit: 1 } });
+    const refused = await add(administrator, "siri@example.com");
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "over_limit", users: 1, limit: 1 });
+    expect(await entries(administrator)).toEqual([]);
+    const confirmed = await administrator.request("/api/admin/allowlist", {
+      method: "POST",
+      json: { email: "siri@example.com", confirmOverLimit: true },
+    });
+    expect(confirmed.status).toBe(201);
+    expect(await entries(administrator)).toHaveLength(1);
+  });
+
+  it("adds below the limit with no flag, as before feature 7b", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "" });
+    const administrator = await signedIn(t, admin);
+    expect((await add(administrator, "siri@example.com")).status).toBe(201);
   });
 });

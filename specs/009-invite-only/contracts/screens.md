@@ -63,7 +63,7 @@ This works as feature 4's `/invite`:
 ## Settings
 
 - **"About this Muni"**, a new card at the bottom: "Muni is by invitation only. «adminName» is the administrator, and approves new people." It also shows the "Run by" text, if set. It uses `GET /api/about`. Offline, it shows the last answer it got, or leaves the name out.
-- **The link to the admin page**, for the administrator: "Admin", with a badge for `openJoinRequests` when it is above 0. The link's accessible name then ends with ", «n» requests to join".
+- **The link to the admin page**, for the administrator: "Admin", with a badge for `openJoinRequests` when it is above 0. The link's accessible name then ends with ", «n» requests to join". The link is in the profile menu, not on the Settings page, so the badge is there (changed while building).
 
 ## The admin page
 

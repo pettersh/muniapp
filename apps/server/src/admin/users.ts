@@ -74,7 +74,14 @@ export function readAdminUsers(
               kind: "invitation",
               inviterName: row.invitedBy ? (names.get(row.invitedBy) ?? null) : null,
             }
-          : { kind: "allowlist" };
+          : row.registeredVia === "request"
+            ? {
+                kind: "request",
+                backerName: row.invitedBy ? (names.get(row.invitedBy) ?? null) : null,
+              }
+            : row.registeredVia === "muni_invitation"
+              ? { kind: "muniInvitation" }
+              : { kind: "allowlist" };
     return {
       id: row.id,
       name: row.name,

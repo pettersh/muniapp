@@ -31,6 +31,9 @@ export type ListAction = (typeof listActions)[number];
  * signed-in user may change their own reminders and their own devices for notifications, and only
  * those (feature 6 contracts/access-layer.md). `user.block` comes in feature 7: only the
  * administrator may block and unblock a user (feature 7 contracts/access-layer.md).
+ * `joinRequest.decide`, `muniInvitation.manage` and `installation.update` come in feature 7b: only
+ * the administrator may decide requests to join, manage invitations to Muni and change the
+ * invite-only settings (feature 7b contracts/access-layer.md).
  */
 export const userActions = [
   "profile.update",
@@ -42,6 +45,9 @@ export const userActions = [
   "reminder.update",
   "push.update",
   "user.block",
+  "joinRequest.decide",
+  "muniInvitation.manage",
+  "installation.update",
 ] as const;
 
 export type UserAction = (typeof userActions)[number];
@@ -102,6 +108,9 @@ export function decide(
       return allow;
     case "admin.view":
     case "user.block":
+    case "joinRequest.decide":
+    case "muniInvitation.manage":
+    case "installation.update":
       return actor.isAdmin ? allow : forbidden;
     default: {
       if (!target) return forbidden;
@@ -109,4 +118,23 @@ export function decide(
       return role !== null && listRules[action].includes(role) ? allow : forbidden;
     }
   }
+}
+
+/**
+ * A person without an account who holds a valid join pass (feature 7b contracts/access-layer.md
+ * "The requester"). Never an actor: every route that needs one still answers `not_signed_in`.
+ */
+export type Requester = { fingerprint: string; own: boolean } | null;
+
+/**
+ * What a requester may do. `joinRequest.own` covers reading, making and withdrawing their own
+ * request, found only by their fingerprint. `join.accept` joins through an invitation to Muni, which
+ * creates an account and a session, so it needs a pass that is the browser's own (research R4).
+ */
+export type RequesterAction = "joinRequest.own" | "join.accept";
+
+export function decideRequester(requester: Requester, action: RequesterAction): Decision {
+  if (requester === null) return notSignedIn;
+  if (action === "join.accept" && !requester.own) return forbidden;
+  return allow;
 }

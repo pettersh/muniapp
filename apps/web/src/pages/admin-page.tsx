@@ -1,5 +1,5 @@
-import type { AdminUser } from "@muni/shared";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AdminRequestsResponse, AdminUser } from "@muni/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ListBox,
@@ -10,15 +10,21 @@ import {
   Label,
 } from "react-aria-components";
 import { useTranslation } from "react-i18next";
-import { ApiError, getAdmin, OfflineError, useOffline } from "../api";
+import { useSearchParams } from "react-router";
+import { ApiError, getAdmin, getJoinRequests, OfflineError, useOffline } from "../api";
 import { AdminUserRow } from "../components/admin-user-row";
 import { Allowlist } from "../components/allowlist";
+import { announce } from "../components/announcer";
 import { Icon } from "../components/icon";
+import { InviteOnlySettings } from "../components/invite-only-settings";
+import { JoinRequestCard } from "../components/join-request-card";
+import { MuniInvitations } from "../components/muni-invitations";
 import { Page } from "../components/page";
+import { useSession } from "../session";
 
 type State =
   | { kind: "loading" }
-  | { kind: "ok"; users: AdminUser[] }
+  | { kind: "ok"; users: AdminUser[]; requests: AdminRequestsResponse }
   | { kind: "forbidden" }
   | { kind: "offline" }
   | { kind: "failed" };
@@ -38,25 +44,83 @@ export function AdminPage() {
   const offline = useOffline();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [sort, setSort] = useState<Sort>("newest");
+  const [params] = useSearchParams();
+  const { reload: reloadSession } = useSession();
+  const requestHeading = useRef<HTMLHeadingElement>(null);
+  // The heading to move focus to once the list has changed after a decision.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const linked = params.get("request");
+  const [linkedDone, setLinkedDone] = useState(false);
 
-  const load = useCallback(async () => {
-    setState({ kind: "loading" });
-    try {
-      setState({ kind: "ok", users: (await getAdmin()).users });
-    } catch (failure) {
-      setState(
-        failure instanceof OfflineError
-          ? { kind: "offline" }
-          : failure instanceof ApiError && failure.status === 403
-            ? { kind: "forbidden" }
-            : { kind: "failed" },
-      );
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setState({ kind: "loading" });
+    // Both answers are read, and the first failure that says something decides: a 403 for anyone
+    // but the administrator, offline when the device is, otherwise a failure.
+    const [admin, requests] = await Promise.allSettled([getAdmin(), getJoinRequests()]);
+    if (admin.status === "fulfilled" && requests.status === "fulfilled") {
+      setState({ kind: "ok", users: admin.value.users, requests: requests.value });
+      return;
     }
+    const failures = [admin, requests].flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    setState(
+      failures.some((f) => f instanceof ApiError && f.status === 403)
+        ? { kind: "forbidden" }
+        : failures.some((f) => f instanceof OfflineError)
+          ? { kind: "offline" }
+          : { kind: "failed" },
+    );
   }, []);
 
   useEffect(() => {
     void load();
   }, [load, offline]);
+
+  // `/admin?request=<id>` scrolls to that card and focuses its heading (a notification opens it),
+  // or says the request was already decided (feature 7b contracts/screens.md).
+  const requests = state.kind === "ok" ? state.requests.requests : null;
+  useEffect(() => {
+    if (!linked || !requests || linkedDone) return;
+    setLinkedDone(true);
+    const heading = document.getElementById(`request-heading-${linked}`);
+    if (heading) {
+      heading.scrollIntoView?.({ block: "start" });
+      heading.focus();
+    } else {
+      announce(t("admin.requests.decided"));
+      setLinkedDone(true);
+    }
+  }, [linked, requests, linkedDone, t]);
+
+  // After a decision, focus goes to the next card's heading, or to the section's heading.
+  useEffect(() => {
+    if (!focusId) return;
+    (focusId === "section"
+      ? requestHeading.current
+      : document.getElementById(`request-heading-${focusId}`)
+    )?.focus();
+    setFocusId(null);
+  }, [focusId, requests]);
+
+  const decided = (id: string) => {
+    if (state.kind !== "ok") return;
+    const list = state.requests.requests;
+    const at = list.findIndex((request) => request.id === id);
+    const next = list[at + 1] ?? list[at - 1];
+    const remaining = list.filter((request) => request.id !== id);
+    const wasUnbacked = list[at]?.via.kind === "none";
+    setState({
+      ...state,
+      requests: {
+        requests: remaining,
+        unbackedOpen: Math.max(0, state.requests.unbackedOpen - (wasUnbacked ? 1 : 0)),
+      },
+    });
+    setFocusId(next ? next.id : "section");
+    // The badge on the Admin link follows.
+    void reloadSession();
+    // An approval adds a user to the lists below.
+    void load(true);
+  };
 
   const users = state.kind === "ok" ? state.users : null;
   const sorted = useMemo(() => {
@@ -79,7 +143,10 @@ export function AdminPage() {
   const replace = (updated: AdminUser) =>
     setState((current) =>
       current.kind === "ok"
-        ? { kind: "ok", users: current.users.map((u) => (u.id === updated.id ? updated : u)) }
+        ? {
+            ...current,
+            users: current.users.map((u) => (u.id === updated.id ? updated : u)),
+          }
         : current,
     );
 
@@ -101,6 +168,39 @@ export function AdminPage() {
 
       {state.kind === "ok" ? (
         <>
+          <section className="card" aria-labelledby="admin-requests-heading">
+            <h2
+              id="admin-requests-heading"
+              ref={requestHeading}
+              tabIndex={-1}
+              className="section-heading"
+            >
+              <Icon name="personAdd" />
+              {t("admin.requests.heading", { count: state.requests.requests.length })}
+            </h2>
+            {state.requests.requests.length === 0 ? (
+              <p className="muted">{t("admin.requests.none")}</p>
+            ) : (
+              <ul className="request-list" aria-labelledby="admin-requests-heading">
+                {state.requests.requests.map((request) => (
+                  <JoinRequestCard
+                    key={request.id}
+                    request={request}
+                    onDecided={decided}
+                    onAlreadyDecided={() => void load(true)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <MuniInvitations />
+
+          <InviteOnlySettings
+            unbackedOpen={state.requests.unbackedOpen}
+            onChanged={() => void load(true)}
+          />
+
           <section className="card" aria-labelledby="admin-new-heading">
             <h2 id="admin-new-heading">
               {t("admin.new.heading")} ({fresh.length})

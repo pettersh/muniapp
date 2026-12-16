@@ -43,7 +43,13 @@ export const pushUnsubscribeBody = z.strictObject({
 });
 export type PushUnsubscribeBody = z.infer<typeof pushUnsubscribeBody>;
 
-export const pushPayloadKinds = ["reminder", "listRemoved", "listDeleted"] as const;
+export const pushPayloadKinds = [
+  "reminder",
+  "listRemoved",
+  "listDeleted",
+  "joinRequest",
+  "joinDecided",
+] as const;
 
 /** What the service worker receives, encrypted for the device (RFC 8291). */
 export const pushPayload = z.object({

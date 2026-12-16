@@ -58,7 +58,7 @@ Everyone else is refused with the code `join_needed`, after the hook sets the jo
 The hook does not get the Microsoft subject: Better Auth removes `id` from the user data before the hook runs. But `user.validateUserInfo` runs just before the create hook, in the same callback, and it gets `source.oauth.profile`. So:
 
 - `auth/sign-in-scope.ts` wraps each call to Better Auth's handler in a Node `AsyncLocalStorage` scope;
-- `validateUserInfo` stores the subject (`profile.sub`) and the endpoint context in that scope;
+- `validateUserInfo` stores the subject and the endpoint context in that scope. The subject is the profile's **`oid`**, not `sub`: Microsoft's `oid` is the account ID Better Auth looks the person up by (`accountSubject`), and the fake Microsoft gives a new random `sub` at every sign-in (found while building);
 - the create hook reads them, sets the pass through the endpoint context's `setCookie`, and throws.
 
 Better Auth's callback catches the `APIError` and redirects to the error URL, `/sign-in?error=join_needed`. Cookies set on the context before a thrown redirect are kept: the handoff's `handoffComplete` relies on the same thing.
@@ -100,7 +100,7 @@ The `user.create.after` hook that claimed a list invitation (feature 4 research 
 
 ## R4. Login CSRF: only an own pass creates an account
 
-**Decision**: A pass is `own` only when the callback landed in the cookie store that started the sign-in, as the handoff cookie shows, or when the app got it from the handoff (R3). Joining through an invitation to Muni (R11) creates an account and a session, and needs an `own` pass. Asking, withdrawing and reading the request work with any valid pass.
+**Decision**: A pass is `own` only when the callback landed in the cookie store that started the sign-in, as the handoff cookie shows, or when the app got it from the handoff (R3). For the callback to see the handoff cookie, its path is widened from `/api/auth/handoff` to `/api/auth` (changed while building; the cookie is still `HttpOnly` and only ever sent to this server). Joining through an invitation to Muni (R11) creates an account and a session, and needs an `own` pass. Asking, withdrawing and reading the request work with any valid pass.
 
 **Rationale**: An attacker can make a victim's browser finish the attacker's own Microsoft sign-in (login CSRF). Feature 2's handoff stops that from giving the victim a session. The same check keeps a pass from doing it. A request sent with the attacker's own pass is made in the attacker's own name, and gives the victim nothing, so it does not need the check.
 

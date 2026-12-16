@@ -40,6 +40,7 @@ export const signInErrorCodes = [
   "unavailable",
   "invitation_used",
   "account_blocked",
+  "join_needed",
 ] as const;
 
 export type SignInErrorCode = (typeof signInErrorCodes)[number];
@@ -65,7 +66,8 @@ export function signInErrorMessageKey(
   | "signIn.error.interrupted"
   | "signIn.error.unavailable"
   | "signIn.error.generic" {
-  if (code === "not_invited") return "signIn.error.notInvited";
+  // `join_needed` sends the sign-in page on to `/join`; the text is only a fallback (feature 7b).
+  if (code === "not_invited" || code === "join_needed") return "signIn.error.notInvited";
   if (code === "personal_accounts_only") return "signIn.error.personalAccountsOnly";
   if (code === "email_not_found") return "signIn.error.emailNotFound";
   if (code === "access_denied") return "signIn.error.cancelled";

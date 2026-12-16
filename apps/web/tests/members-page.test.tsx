@@ -217,3 +217,93 @@ describe("leaving and handing over (US4)", () => {
     expect(screen.queryByText(en["members.ownerLeave"])).toBeNull();
   });
 });
+
+describe("invitations waiting for approval (feature 7b US2, FR-007)", () => {
+  async function withWaiting(extra: Parameters<typeof listsApi>[0] = {}) {
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    await db.people.bulkPut(people.map((p) => ({ ...p, deleted: false })));
+    const waiting = {
+      id: "i2",
+      createdAt,
+      expiresAt: createdAt + 7 * day,
+      state: "waiting",
+      requesterName: "Nina <b>Newcomer</b>",
+    };
+    let revoked = false;
+    listsApi({
+      "GET /api/sync/pull": pullWithPeople(people),
+      [`GET /api/lists/${list.id}/invitations`]: () =>
+        Response.json({
+          invitations: revoked
+            ? []
+            : [waiting, { id: "i1", createdAt, expiresAt: createdAt + 7 * day }],
+        }),
+      [`DELETE /api/lists/${list.id}/invitations/i2`]: () => {
+        revoked = true;
+        return new Response(null, { status: 204 });
+      },
+      ...extra,
+    });
+    await renderApp(`/lists/${list.id}/members`);
+    return list;
+  }
+
+  it("shows the waiting entry with the name as plain text, beside the working one", async () => {
+    await withWaiting();
+    const list = await screen.findByRole("list", { name: en["members.invitations"] });
+    expect(within(list).getByText("Nina <b>Newcomer</b> · Waiting for approval")).toBeTruthy();
+    expect(list.querySelector("b")).toBeNull();
+    expect(within(list).getByText(/^Created /)).toBeTruthy();
+  });
+
+  it("names the revoke button after the person, asks first, and announces the withdrawal", async () => {
+    const list = await withWaiting();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Withdraw invitation for Nina <b>Newcomer</b>" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(en["members.waiting.confirmBody"])).toBeTruthy();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en["members.waiting.confirm"] }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["members.waiting.withdrawn"]),
+    );
+    expect(list.id).toBeTruthy();
+  });
+
+  it("lets Escape close the dialog and leaves the invitation alone", async () => {
+    await withWaiting();
+    await userEvent.click(await screen.findByRole("button", { name: /Withdraw invitation for/ }));
+    await screen.findByRole("alertdialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByText(/Waiting for approval/)).toBeTruthy();
+  });
+
+  it.each([["en"], ["nb"]])(
+    "has no axe violations with a waiting entry, in %s",
+    async (language) => {
+      const [{ list }] = await seed([{ name: "Groceries" }]);
+      await db.people.bulkPut(people.map((p) => ({ ...p, deleted: false })));
+      listsApi({
+        "GET /api/sync/pull": pullWithPeople(people),
+        [`GET /api/lists/${list.id}/invitations`]: () =>
+          Response.json({
+            invitations: [
+              {
+                id: "i2",
+                createdAt,
+                expiresAt: createdAt,
+                state: "waiting",
+                requesterName: "Nina",
+              },
+            ],
+          }),
+      });
+      await renderApp(`/lists/${list.id}/members`, [language]);
+      await screen.findByText(/Nina/);
+      expect(await expectNoAxeViolations()).toEqual([]);
+    },
+  );
+});

@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   primaryKey,
@@ -38,14 +39,20 @@ export const user = sqliteTable("user", {
     .$onUpdate(() => new Date())
     .notNull(),
   language: text("language"),
-  /** `admin`, `allowlist` or `invitation` (feature 4 data-model.md `user`). */
+  /**
+   * `admin`, `allowlist` or `invitation` (feature 4 data-model.md `user`); from feature 7b also
+   * `request` and `muni_invitation`.
+   */
   registeredVia: text("registered_via").notNull(),
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }),
   /** Set while the administrator has the user blocked (feature 7 data-model.md `user`). */
   blockedAt: integer("blocked_at", { mode: "timestamp_ms" }),
   /** The administrator who blocked the user; null when not blocked. */
   blockedBy: text("blocked_by").references((): AnySQLiteColumn => user.id),
-  /** The invitation's creator, for an account made through an invitation (AD-03). */
+  /**
+   * The invitation's creator, for an account made through an invitation (AD-03); the backer of an
+   * approved request, or the creator of an invitation to Muni (feature 7b research R15).
+   */
   invitedBy: text("invited_by").references((): AnySQLiteColumn => user.id),
   /** Set when the account is deleted; the row then holds no personal data (feature 4 R8). */
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
@@ -144,6 +151,12 @@ export const signInHandoff = sqliteTable("sign_in_handoff", {
   attempts: integer("attempts").notNull().default(0),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  /**
+   * The signed join pass for the app that started the sign-in, with `own` set (feature 7b
+   * data-model.md `sign_in_handoff`). Set only when the callback refused a person without an
+   * account and landed in another cookie store. Deleted with the handoff.
+   */
+  joinPass: text("join_pass"),
 });
 
 export type SignInHandoffRow = typeof signInHandoff.$inferSelect;
@@ -430,3 +443,82 @@ export const userBlock = sqliteTable(
 );
 
 export type UserBlockRow = typeof userBlock.$inferSelect;
+
+// Feature 7b: invite only and requests to join (specs/009-invite-only/data-model.md). None of these
+// tables is synced, and none of their rows is logged.
+
+/** The states of a request to join. */
+export const joinRequestStatuses = [
+  "open",
+  "approved",
+  "declined",
+  "withdrawn",
+  "expired",
+] as const;
+export type JoinRequestStatus = (typeof joinRequestStatuses)[number];
+
+/**
+ * A request to join (data-model.md `join_request`). The personal data is cleared when the request
+ * leaves `open`; the fingerprint is kept 30 days after a decline or expiry (FR-016).
+ */
+export const joinRequest = sqliteTable(
+  "join_request",
+  {
+    id: text("id").primaryKey(),
+    status: text("status", { enum: joinRequestStatuses }).notNull(),
+    name: text("name"),
+    email: text("email"),
+    provider: text("provider"),
+    externalId: text("external_id"),
+    identityFingerprint: text("identity_fingerprint"),
+    message: text("message"),
+    invitationId: text("invitation_id").references(() => invitation.id),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    decidedAt: integer("decided_at"),
+    decidedBy: text("decided_by").references(() => user.id),
+    userId: text("user_id").references(() => user.id),
+  },
+  (table) => [
+    uniqueIndex("join_request_open_identity_idx")
+      .on(table.identityFingerprint)
+      .where(sql`status = 'open'`),
+    index("join_request_identity_idx").on(table.identityFingerprint),
+    index("join_request_status_idx").on(table.status, table.createdAt),
+    index("join_request_invitation_idx").on(table.invitationId),
+  ],
+);
+
+export type JoinRequestRow = typeof joinRequest.$inferSelect;
+
+/** The administrator's invitation to Muni, not tied to a list (data-model.md `muni_invitation`). */
+export const muniInvitation = sqliteTable("muni_invitation", {
+  id: text("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => user.id),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  revokedAt: integer("revoked_at"),
+  usedAt: integer("used_at"),
+  usedBy: text("used_by").references(() => user.id),
+});
+
+export type MuniInvitationRow = typeof muniInvitation.$inferSelect;
+
+/** The administrator's settings for invite only, in exactly one row (data-model.md). */
+export const installationSettings = sqliteTable(
+  "installation_settings",
+  {
+    id: integer("id").primaryKey(),
+    userLimit: integer("user_limit").notNull(),
+    unbackedRequests: integer("unbacked_requests", { mode: "boolean" }).notNull(),
+    runBy: text("run_by"),
+    updatedAt: integer("updated_at").notNull(),
+    updatedBy: text("updated_by").references(() => user.id),
+  },
+  (table) => [check("installation_settings_one_row", sql`${table.id} = 1`)],
+);
+
+export type InstallationSettingsRow = typeof installationSettings.$inferSelect;

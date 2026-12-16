@@ -30,6 +30,7 @@ describe("GET /api/me (contracts/http-api.md)", () => {
       isAdmin: false,
       confirmDelete: true,
       picture: null,
+      openJoinRequests: null,
     });
   });
 

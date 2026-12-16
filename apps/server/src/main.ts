@@ -15,6 +15,7 @@ import { createStartRecords } from "./db/start-records.js";
 import { WriteGate } from "./db/write-gate.js";
 import { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
+import { runSweep } from "./join/sweep.js";
 import { PushSender } from "./push/send.js";
 import { ReminderSender } from "./reminders/sender.js";
 import { createLogger, type Logger } from "./logger.js";
@@ -147,6 +148,11 @@ async function main(): Promise<void> {
     // The reminder sender (ADR-026): a timer that runs only while this instance holds the lease.
     reminders = new ReminderSender({ db, gate: backup.gate, push, hub: liveHub, logger });
     reminders.start();
+    // The sweep of requests to join (feature 7b research R8): at start and every hour, only while
+    // this instance holds the lease. Notices go through the same push pool as reminders.
+    const sweep = () => runSweep({ db, gate: backup.gate, push, logger, rules }, logger);
+    void sweep();
+    setInterval(() => void sweep(), 60 * 60 * 1000).unref();
   } catch (error) {
     logger.error({ err: errorName(error), message: errorMessage(error) }, "failed to start");
     await shutdown("failed to start", 1);

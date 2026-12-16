@@ -89,7 +89,7 @@ Log: `{ outcome, joinedList }` under "join request decide". No ID, name or addre
 
 **Access**: `{ user: "joinRequest.decide" }`.
 
-**Body**: none.
+**Body**: none. The app sends `{}`, like every other change that has no body, since the server answers `415` to a change without a JSON content type.
 
 **Effect**: in one transaction:
 

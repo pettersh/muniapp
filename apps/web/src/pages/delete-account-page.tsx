@@ -19,15 +19,20 @@ export function DeleteAccountPage() {
   const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The deletion could not reach the server. Kept here too, since a background request that does
+  // reach it clears the app's offline flag, and the message would then vanish.
+  const [unreachable, setUnreachable] = useState(false);
 
   const remove = async () => {
     setProblem(null);
+    setUnreachable(false);
     setBusy(true);
     const result = await deleteAccount();
     if (!result.ok) {
       setBusy(false);
-      // Offline, the page already says that a connection is needed.
-      if (result.reason !== "offline") setProblem(t("deleteAccount.failed"));
+      // Offline, the page says that a connection is needed.
+      if (result.reason === "offline") setUnreachable(true);
+      else setProblem(t("deleteAccount.failed"));
       return;
     }
     await forgetAccount();
@@ -47,7 +52,9 @@ export function DeleteAccountPage() {
         <p>
           <strong>{t("deleteAccount.final")}</strong>
         </p>
-        {offline ? <p className="message">{t("deleteAccount.needsConnection")}</p> : null}
+        {offline || unreachable ? (
+          <p className="message">{t("deleteAccount.needsConnection")}</p>
+        ) : null}
         <label className="check-field">
           <input
             type="checkbox"

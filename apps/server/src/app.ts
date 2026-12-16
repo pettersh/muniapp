@@ -9,15 +9,18 @@ import { matchedRoutes } from "hono/route";
 import { actorMiddleware, type SessionInfo } from "./access/actor.js";
 import { originCheck } from "./access/origin-check.js";
 import type { Actor } from "./access/policy.js";
-import { protectedRoute } from "./access/routes.js";
+import { JoinPasses } from "./access/join-pass.js";
+import { protectedRoute, type JoinRequester } from "./access/routes.js";
 import { registerAccount } from "./account/delete.js";
 import { registerAdmin } from "./api/admin.js";
 import { registerCompleted } from "./api/completed.js";
+import { registerJoin } from "./api/join.js";
 import { registerMe } from "./api/me.js";
 import { registerSessionStatus } from "./api/session-status.js";
 import { liveLookup } from "./access/membership.js";
 import { AccessRules } from "./auth/access-rules.js";
 import { clientIpHeader, type Auth } from "./auth/auth.js";
+import { runInSignInScope } from "./auth/sign-in-scope.js";
 import type { Db } from "./db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "./db/write-gate.js";
 import type { Health } from "./health.js";
@@ -56,6 +59,11 @@ export interface AppOptions {
   /** For tests of the live stream. */
   liveTimings?: { pingMs?: number; sessionCheckMs?: number };
   /**
+   * Signs and reads join passes (feature 7b). By default made from Better Auth's secret, so it
+   * matches the passes the sign-in callback sets.
+   */
+  joinPasses?: JoinPasses | null;
+  /**
    * Sends web push (feature 6). `main.ts` creates it from the VAPID keys and shares it with the
    * reminder sender, so one pool limits every request. Default: push turned off.
    */
@@ -68,6 +76,10 @@ export type AppEnv = {
     log: Logger;
     actor: Actor;
     session: SessionInfo;
+    /** Signs and reads join passes (feature 7b), or null without sign-in. */
+    joinPasses: JoinPasses | null;
+    /** Set by `joinPass` routes: the person without an account, from their join pass. */
+    requester: JoinRequester | null;
     /** Set by a streaming route: the request log waits for it, to record the full duration. */
     streamEnded?: Promise<void>;
   };
@@ -97,6 +109,9 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const liveHub = options.liveHub ?? (options.db ? new LiveHub(liveLookup(options.db)) : null);
   const push = options.push ?? new PushSender({ mode: "not_configured" });
+  const joinPasses =
+    options.joinPasses ??
+    (typeof auth?.options.secret === "string" ? new JoinPasses(auth.options.secret) : null);
 
   app.onError((error, c) => {
     if (error instanceof WriteNotAllowedError) return c.json({ error: "unavailable" }, 503);
@@ -137,6 +152,8 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
 
   // Every /api response is private and changes with the session.
   app.use("/api/*", async (c, next) => {
+    c.set("joinPasses", joinPasses);
+    c.set("requester", null);
     await next();
     c.res.headers.set("cache-control", "no-store");
   });
@@ -162,7 +179,10 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     if (!isOpenAuthPath(c.req.path) && c.get("session").state === "unconfirmed") {
       return c.json({ error: "not_signed_in" }, 401);
     }
-    return auth.handler(withClientIp(c.req.raw));
+    // Each call runs in its own sign-in scope, where the callback hands the Microsoft subject to
+    // the user create hook (feature 7b research R2).
+    const request = withClientIp(c.req.raw);
+    return runInSignInScope(() => auth.handler(request));
   });
 
   protectedRoute(app, {
@@ -179,7 +199,10 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     gate: options.gate,
     hub: liveHub,
     rules,
+    push,
+    logger,
   });
+  registerJoin(app, { db: options.db, gate: options.gate, rules, push, logger });
   registerPush(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });
   registerPushSubscriptions(app, { db: options.db, gate: options.gate, push });
   registerPull(app, { db: options.db });

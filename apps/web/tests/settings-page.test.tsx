@@ -231,3 +231,55 @@ describe("the settings page (US4)", () => {
     },
   );
 });
+
+describe("About this Muni (feature 7b US1, FR-002)", () => {
+  it("says that Muni is by invitation only, who the administrator is, and the Run by text", async () => {
+    mockApi({
+      "GET /api/me": json(kari),
+      "GET /api/about": json({ runBy: "Run by the Hvammen family", adminName: "Petter" }),
+    });
+    await renderApp("/settings");
+    const card = (
+      await screen.findByRole("heading", { name: en["settings.about.heading"] })
+    ).closest("section")!;
+    expect(
+      await within(card).findByText(
+        "Muni is by invitation only. Petter is the administrator, and approves new people.",
+      ),
+    ).toBeTruthy();
+    expect(within(card).getByText("Run by the Hvammen family")).toBeTruthy();
+  });
+
+  it("leaves the name out when there is none, and shows the last answer offline", async () => {
+    localStorage.setItem("muni.about", JSON.stringify({ runBy: "Kept text", adminName: "Petter" }));
+    mockApi({ "GET /api/me": json(kari), "GET /api/about": () => "offline" });
+    await renderApp("/settings");
+    expect(
+      await screen.findByText(
+        "Muni is by invitation only. Petter is the administrator, and approves new people.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Kept text")).toBeTruthy();
+  });
+
+  it("says it without a name when nothing is known", async () => {
+    mockApi({
+      "GET /api/me": json(kari),
+      "GET /api/about": json({ runBy: null, adminName: null }),
+    });
+    await renderApp("/settings");
+    expect(
+      await screen.findByText("Muni is by invitation only. The administrator approves new people."),
+    ).toBeTruthy();
+  });
+
+  it.each([["en"], ["nb"]])("has no axe violations in %s", async (language) => {
+    mockApi({
+      "GET /api/me": json(kari),
+      "GET /api/about": json({ runBy: "Run by the Hvammen family", adminName: "Petter" }),
+    });
+    await renderApp("/settings", [language]);
+    await screen.findByText("Run by the Hvammen family");
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});

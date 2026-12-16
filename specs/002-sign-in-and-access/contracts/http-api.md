@@ -24,7 +24,7 @@ This adds to [feature 1's HTTP contract](../../001-deployable-skeleton/contracts
   | Cookie | Attributes | Lifetime |
   | --- | --- | --- |
   | `__Secure-better-auth.session_token` (`better-auth.session_token` on plain-HTTP localhost) | HttpOnly, Secure, SameSite=Lax, Path=/ | `Max-Age` 90 days, renewed when the session is refreshed |
-  | `__Secure-muni.handoff` | HttpOnly, Secure, SameSite=Lax, Path=/api/auth/handoff | `Max-Age` 600 |
+  | `__Secure-muni.handoff` | HttpOnly, Secure, SameSite=Lax, Path=/api/auth (widened from `/api/auth/handoff` in feature 7b, so the sign-in callback can see it) | `Max-Age` 600 |
 
 - **Caching and privacy**: every `/api` response is `Cache-Control: no-store`. The request log keeps only the route pattern, status and duration (feature 1). Paths with handoff IDs are logged by their pattern.
 

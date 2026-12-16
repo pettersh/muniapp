@@ -1,12 +1,25 @@
 import {
+  aboutResponse,
+  adminRequestsResponse,
   adminResponse,
   adminUser,
   allowlistEntry,
   allowlistResponse,
+  approveResponse,
+  createMuniInvitationResponse,
+  installationSettings,
+  muniInvitationListResponse,
   usageResponse,
+  type AboutResponse,
+  type AdminRequestsResponse,
   type AdminResponse,
   type AdminUser,
   type AllowlistEntry,
+  type ApproveResponse,
+  type CreateMuniInvitationResponse,
+  type InstallationSettings,
+  type MuniInvitationEntry,
+  type UpdateSettingsBody,
   type UsageStats,
 } from "@muni/shared";
 import { useSyncExternalStore } from "react";
@@ -114,10 +127,20 @@ export async function getAllowlist(): Promise<AllowlistEntry[]> {
   return allowlistResponse.parse(await api("/api/admin/allowlist")).entries;
 }
 
-/** Adds an address; an `ApiError` with status 409 means it is listed already. */
-export async function addToAllowlist(email: string): Promise<AllowlistEntry> {
+/**
+ * Adds an address. An `ApiError` with status 409 means it is listed already, or, with the body
+ * `{ error: "over_limit", users, limit }`, that Muni is at its user limit and the administrator
+ * must confirm (feature 7b FR-024).
+ */
+export async function addToAllowlist(
+  email: string,
+  confirmOverLimit = false,
+): Promise<AllowlistEntry> {
   return allowlistEntry.parse(
-    await api("/api/admin/allowlist", { method: "POST", json: { email } }),
+    await api("/api/admin/allowlist", {
+      method: "POST",
+      json: confirmOverLimit ? { email, confirmOverLimit: true } : { email },
+    }),
   );
 }
 
@@ -149,4 +172,80 @@ export async function unblockUser(id: string): Promise<AdminUser> {
 export async function getUsage(timeZone: string): Promise<UsageStats> {
   const query = new URLSearchParams({ timeZone });
   return usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`)).stats;
+}
+
+// Invite only (feature 7b). The public "About" answer, and the administrator's requests to join,
+// invitations to Muni and settings. Each call needs a connection (FR-033).
+
+/** The "Run by" text, and the administrator's name for a signed-in user. */
+export async function getAbout(): Promise<AboutResponse> {
+  return aboutResponse.parse(await api("/api/about", { redirectOnUnauthorized: false }));
+}
+
+/** The open requests to join, with their decision support. */
+export async function getJoinRequests(): Promise<AdminRequestsResponse> {
+  return adminRequestsResponse.parse(await api("/api/admin/requests"));
+}
+
+/**
+ * Approves a request. An `ApiError` with status 409 has `{ error: "over_limit", users, limit }`
+ * when Muni is at its limit and `confirmOverLimit` was not sent, or `{ error: "decided", status }`.
+ */
+export async function approveJoinRequest(
+  id: string,
+  confirmOverLimit = false,
+): Promise<ApproveResponse> {
+  return approveResponse.parse(
+    await api(`/api/admin/requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      json: confirmOverLimit ? { confirmOverLimit: true } : {},
+    }),
+  );
+}
+
+export async function declineJoinRequest(id: string): Promise<void> {
+  await api(`/api/admin/requests/${encodeURIComponent(id)}/decline`, { method: "POST", json: {} });
+}
+
+/** The invitations to Muni that still work, newest first. */
+export async function getMuniInvitations(): Promise<MuniInvitationEntry[]> {
+  return muniInvitationListResponse.parse(await api("/api/admin/invitations")).invitations;
+}
+
+/** Creates an invitation to Muni; the token is in the answer only. 409 `over_limit` as above. */
+export async function createMuniInvitation(
+  confirmOverLimit = false,
+): Promise<CreateMuniInvitationResponse> {
+  return createMuniInvitationResponse.parse(
+    await api("/api/admin/invitations", {
+      method: "POST",
+      json: confirmOverLimit ? { confirmOverLimit: true } : {},
+    }),
+  );
+}
+
+export async function revokeMuniInvitation(id: string): Promise<void> {
+  await api(`/api/admin/invitations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function getInstallationSettings(): Promise<InstallationSettings> {
+  return installationSettings.parse(await api("/api/admin/settings"));
+}
+
+export async function updateInstallationSettings(
+  changes: UpdateSettingsBody,
+): Promise<InstallationSettings> {
+  return installationSettings.parse(
+    await api("/api/admin/settings", { method: "PATCH", json: changes }),
+  );
+}
+
+/** The numbers in a `409 over_limit` answer, or null for any other error. */
+export function overLimitOf(error: unknown): { users: number; limit: number } | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const body = error.body;
+  if (body?.error !== "over_limit") return null;
+  return typeof body.users === "number" && typeof body.limit === "number"
+    ? { users: body.users, limit: body.limit }
+    : null;
 }

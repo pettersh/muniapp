@@ -49,10 +49,23 @@ describe("the members page (US1)", () => {
     await userEvent.click(await screen.findByRole("button", { name: en["members.invite"] }));
     await waitFor(() => expect(shared).toHaveLength(1));
     expect(shared[0]).toEqual({
-      text: en["members.shareText"].replace("{{name}}", "Groceries"),
+      // The text says that a person new to Muni is approved first (feature 7b FR-002).
+      text: `${en["members.shareText"].replace("{{name}}", "Groceries")} ${en["shareText.newPeople"]}`,
       url: `${window.location.origin}/invite#${token}`,
     });
     Reflect.deleteProperty(navigator, "share");
+  });
+
+  it("tells the owner that people new to Muni need the administrator's approval (feature 7b FR-002)", async () => {
+    const [{ list }] = await seed([{ name: "Groceries" }]);
+    listsApi({
+      [`GET /api/lists/${list.id}/invitations`]: () => Response.json({ invitations: [] }),
+    });
+    await renderApp(`/lists/${list.id}/members`);
+    expect(await screen.findByText(en["inviteOnly.approvalNeeded"])).toBeTruthy();
+    expect(screen.getByText(en["inviteOnly.approvalNeeded"]).closest("section")).toBe(
+      screen.getByRole("button", { name: en["members.invite"] }).closest("section"),
+    );
   });
 
   it("offers an editor no invite", async () => {

@@ -30,7 +30,9 @@ export function BarChart({
   const largest = Math.max(0, ...rows.map((row) => row.value));
   return (
     <figure className={columns ? "chart chart-columns" : "chart"} aria-labelledby={captionId}>
-      <figcaption id={captionId} className="chart-caption">{caption}</figcaption>
+      <figcaption id={captionId} className="chart-caption">
+        {caption}
+      </figcaption>
       <ul className="chart-rows">
         {rows.map((row) => (
           <li key={row.key} className="chart-row">

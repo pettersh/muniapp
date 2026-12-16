@@ -7,7 +7,7 @@ import {
   type InvitationListResponse,
   type InvitationLookupResponse,
 } from "@muni/shared";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import type { AppEnv } from "../app.js";
 import { membershipLookup } from "../access/membership.js";
@@ -17,8 +17,9 @@ import { validateJson } from "../api/validate.js";
 import type { Auth } from "../auth/auth.js";
 import { clearSessionCookie } from "../auth/session-cookie.js";
 import type { Db } from "../db/client.js";
-import { invitation, list, user, type InvitationRecord } from "../db/schema.js";
+import { invitation, joinRequest, list, user, type InvitationRecord } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
+import { closeRequest } from "../join/requests.js";
 import type { LiveHub } from "../live/hub.js";
 import type { Tx } from "../sync/rows.js";
 import { activeRole } from "./members.js";
@@ -159,7 +160,8 @@ export function registerInvitations(app: Hono<AppEnv>, deps: InvitationDeps): vo
     membership,
     handler: (c) => {
       if (!db) return c.json({ error: "forbidden" }, 403);
-      const rows = db
+      const now = Date.now();
+      const active = db
         .select({
           id: invitation.id,
           createdAt: invitation.createdAt,
@@ -171,11 +173,39 @@ export function registerInvitations(app: Hono<AppEnv>, deps: InvitationDeps): vo
             eq(invitation.listId, listIdOf(c)),
             isNull(invitation.usedAt),
             isNull(invitation.revokedAt),
-            gt(invitation.expiresAt, Date.now()),
+            gt(invitation.expiresAt, now),
           ),
         )
-        .orderBy(desc(invitation.createdAt), desc(invitation.id))
-        .all();
+        .all()
+        .map((row) => ({ ...row, state: "active" as const }));
+      // A used invitation whose request to join is still open is waiting for approval, with the
+      // name the person gave at sign-in (feature 7b research R6, FR-007).
+      const waiting = db
+        .select({
+          id: invitation.id,
+          createdAt: invitation.createdAt,
+          expiresAt: invitation.expiresAt,
+          requesterName: joinRequest.name,
+        })
+        .from(invitation)
+        .innerJoin(joinRequest, eq(joinRequest.invitationId, invitation.id))
+        .where(
+          and(
+            eq(invitation.listId, listIdOf(c)),
+            isNull(invitation.revokedAt),
+            eq(joinRequest.status, "open"),
+            gt(joinRequest.expiresAt, now),
+          ),
+        )
+        .all()
+        .map(({ requesterName, ...row }) => ({
+          ...row,
+          state: "waiting" as const,
+          ...(requesterName ? { requesterName } : {}),
+        }));
+      const rows = [...active, ...waiting].sort(
+        (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1),
+      );
       return c.json({ invitations: rows } satisfies InvitationListResponse);
     },
   });
@@ -196,12 +226,24 @@ export function registerInvitations(app: Hono<AppEnv>, deps: InvitationDeps): vo
       // Only an invitation to the list in the path (contracts/access-layer.md target rules).
       if (!row || row.listId !== listIdOf(c)) return c.json({ error: "not_found" }, 404);
       if (row.revokedAt === null) {
+        // Revoking an invitation with an open request withdraws the request in the same
+        // transaction, and the link stays revoked (feature 7b FR-007).
         gate.run(() =>
-          db
-            .update(invitation)
-            .set({ revokedAt: Date.now() })
-            .where(eq(invitation.id, invitationId))
-            .run(),
+          db.transaction((tx) => {
+            const now = Date.now();
+            tx.update(invitation)
+              .set({ revokedAt: now })
+              .where(eq(invitation.id, invitationId))
+              .run();
+            const open = tx
+              .select({ id: joinRequest.id })
+              .from(joinRequest)
+              .where(
+                and(eq(joinRequest.invitationId, invitationId), eq(joinRequest.status, "open")),
+              )
+              .get();
+            if (open) closeRequest(tx, open.id, "withdrawn", null, now);
+          }),
         );
       }
       c.get("log").info({ outcome: "revoked" }, "invitation");

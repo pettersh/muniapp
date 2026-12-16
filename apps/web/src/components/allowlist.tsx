@@ -16,11 +16,13 @@ import {
   ApiError,
   getAllowlist,
   OfflineError,
+  overLimitOf,
   removeFromAllowlist,
   useOffline,
 } from "../api";
 import { announce } from "./announcer";
 import { Icon } from "./icon";
+import { OverLimitDialog } from "./over-limit-dialog";
 
 /** Why an address was refused, as a translation key. */
 function refusal(email: string): string | null {
@@ -42,6 +44,9 @@ export function Allowlist() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<AllowlistEntry | null>(null);
+  // The numbers of a `409 over_limit`: the user limit is soft, so the administrator confirms first
+  // (feature 7b FR-024).
+  const [over, setOver] = useState<{ users: number; limit: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -62,8 +67,12 @@ export function Allowlist() {
       year: "numeric",
     }).format(ms);
 
-  const add = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
+    void add(false);
+  };
+
+  const add = async (confirmOverLimit: boolean) => {
     const problem = refusal(email);
     if (problem) {
       setError(t(problem));
@@ -71,12 +80,19 @@ export function Allowlist() {
     }
     setBusy(true);
     try {
-      const entry = await addToAllowlist(email);
+      const entry = await addToAllowlist(email, confirmOverLimit);
       setEmail("");
       setError(null);
+      setOver(null);
       announce(t("allowlist.added", { email: entry.email }));
       await load();
     } catch (failure) {
+      const numbers = overLimitOf(failure);
+      if (numbers) {
+        setOver(numbers);
+        return;
+      }
+      setOver(null);
       setError(
         t(
           failure instanceof OfflineError
@@ -116,11 +132,7 @@ export function Allowlist() {
       </h2>
       <p className="muted">{t("allowlist.description")}</p>
 
-      <Form
-        onSubmit={(event) => void add(event)}
-        validationBehavior="aria"
-        className="allowlist-add"
-      >
+      <Form onSubmit={submit} validationBehavior="aria" className="allowlist-add">
         <TextField
           value={email}
           onChange={setEmail}
@@ -187,6 +199,13 @@ export function Allowlist() {
           </div>
         </Dialog>
       </Modal>
+
+      <OverLimitDialog
+        numbers={over}
+        action="goOn"
+        onCancel={() => setOver(null)}
+        onConfirm={() => void add(true)}
+      />
     </section>
   );
 }

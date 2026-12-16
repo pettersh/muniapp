@@ -1,5 +1,5 @@
 import { invitationToken } from "@muni/shared";
-import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { betterAuth, type BetterAuthOptions, type GenericEndpointContext } from "better-auth";
 import {
   addOAuthServerContext,
   APIError,
@@ -7,18 +7,30 @@ import {
   getOAuthState,
 } from "better-auth/api";
 import { microsoft as microsoftProvider } from "better-auth/social-providers";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { JoinPasses, joinPassCookie, joinProvider, passFor } from "../access/join-pass.js";
 import type { Config } from "../config.js";
 import type { Db } from "../db/client.js";
-import { invitation, user as userTable } from "../db/schema.js";
+import { signInHandoff, user as userTable } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
 import type { Logger } from "../logger.js";
+import { findMuniInvitation } from "../join/muni-invitations.js";
+import { withdrawOpenRequestByFingerprint } from "../join/requests.js";
 import { findInvitation, usableBy } from "../sharing/invitations.js";
-import { normaliseEmail, type AccessRules, type NewAccountRoute } from "./access-rules.js";
+import { normaliseEmail, type AccessRules } from "./access-rules.js";
 import { gatedDrizzleAdapter } from "./gated-adapter.js";
-import { handoffLifetimeMs, handoffPlugin, sessionLifetimeSeconds } from "./handoff-plugin.js";
+import {
+  handoffById,
+  handoffCookieName,
+  handoffForCookie,
+  handoffLifetimeMs,
+  handoffPlugin,
+  sessionLifetimeSeconds,
+} from "./handoff-plugin.js";
+import { joinPlugin } from "./join-plugin.js";
 import { pictureFrom } from "./picture.js";
 import { platformFrom } from "./platform.js";
+import { signInScope } from "./sign-in-scope.js";
 
 /** Microsoft's fixed tenant for personal accounts (research R2). */
 export const personalAccountTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -58,8 +70,8 @@ export type Auth = NonNullable<ReturnType<typeof createAuth>>;
 /**
  * The Better Auth instance (research R1–R8, R17): Microsoft personal accounts only, name, email
  * and the user's own picture (ADR-025), no tokens stored, sessions 90 days from last use, every new
- * session unconfirmed until the sign-in handoff confirms it, and accounts only for the
- * administrator and the allowlist. Returns null when sign-in is not configured (research R11).
+ * session unconfirmed until the sign-in handoff confirms it, and accounts here only for the
+ * administrator and the allowlist: everyone else is refused with a join pass (feature 7b). Returns null when sign-in is not configured (research R11).
  */
 export function createAuth({ config, db, gate, logger, rules }: AuthDependencies) {
   if (config.signIn.mode !== "configured") return null;
@@ -97,28 +109,76 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
   });
   const withoutPicture = microsoftProvider({ ...microsoftOptions, disableProfilePhoto: true });
 
-  const invitationUsed = () => {
-    log.info({ outcome: "rejected", reason: "invitation_used" }, "sign-in");
+  const passes = new JoinPasses(secret);
+
+  /**
+   * Refuses a person who has no account and may not get one by the allowlist: sets their join pass,
+   * and throws `join_needed`, which sends them to `/join` (feature 7b research R1 to R4). No user,
+   * account or session row is written (FR-001). The pass holds the list invitation or invitation to
+   * Muni that this sign-in carried in Better Auth's server-trusted OAuth state, when it was usable.
+   * Nothing here logs a name, an address, a subject or the pass.
+   */
+  const refuseForJoin = async (name: string, email: string): Promise<APIError> => {
+    const { subject, endpoint } = signInScope();
+    if (subject && endpoint) {
+      const now = Date.now();
+      const state = await getOAuthState();
+      const listInvitation = state?.serverContext?.invitationId;
+      const muniInvitation = state?.serverContext?.muniInvitationId;
+      const invitationId =
+        typeof listInvitation === "string" && usableListInvitation(listInvitation, now)
+          ? listInvitation
+          : null;
+      const muniInvitationId =
+        typeof muniInvitation === "string" &&
+        findMuniInvitation(db, { id: muniInvitation }, rules, now)?.state === "active"
+          ? muniInvitation
+          : null;
+      const secure = endpoint.context.authCookies.sessionToken.attributes.secure ?? false;
+      const handoff = handoffIdOf(state?.callbackURL)
+        ? handoffById(db, handoffIdOf(state?.callbackURL)!, now)
+        : undefined;
+      // The callback landed in the cookie store that started the sign-in when it carries that
+      // handoff's cookie (research R4). The pass is then the browser's own.
+      const own =
+        handoff !== undefined &&
+        handoffForCookie(db, endpoint.getCookie(handoffCookieName(secure)), now)?.id === handoff.id;
+      const fields = { subject, name, email, invitationId, muniInvitationId };
+      const cookie = joinPassCookie(secure);
+      endpoint.setCookie(
+        cookie.name,
+        passes.sign(passFor({ ...fields, own }, now)),
+        cookie.attributes,
+      );
+      if (handoff && own) {
+        gate.run(() => db.delete(signInHandoff).where(eq(signInHandoff.id, handoff.id)).run());
+        endpoint.setCookie(handoffCookieName(secure), "", {
+          httpOnly: true,
+          secure,
+          sameSite: "lax",
+          path: "/api/auth",
+          maxAge: 0,
+        });
+      } else if (handoff) {
+        // Another cookie store, such as the iPhone Safari sheet: the app that started the sign-in
+        // gets its own pass through the handoff's status (research R3).
+        const joinPass = passes.sign(passFor({ ...fields, own: true }, now));
+        gate.run(() =>
+          db.update(signInHandoff).set({ joinPass }).where(eq(signInHandoff.id, handoff.id)).run(),
+        );
+      }
+    }
+    log.info({ outcome: "rejected", reason: "join_needed" }, "sign-in");
     return new APIError("FORBIDDEN", {
-      code: "invitation_used",
-      message: "The invitation has been used",
+      code: "join_needed",
+      message: "Muni is by invitation only",
     });
   };
 
-  /**
-   * The invitation carried through this sign-in in Better Auth's server-trusted OAuth state
-   * (feature 4 research R5): `usable` when it is still active and not claimed by another account,
-   * `used` when the sign-in carried one that no longer works, such as a link another new person
-   * claimed first.
-   */
-  const invitationInState = async () => {
-    const state = await getOAuthState();
-    const id = state?.serverContext?.invitationId;
-    if (typeof id !== "string") return { kind: "none" as const };
-    const found = findInvitation(db, { id }, Date.now());
-    return found && usableBy(found, null) && found.row.claimedBy === null
-      ? { kind: "usable" as const, row: found.row }
-      : { kind: "used" as const };
+  /** Whether a list invitation can still be asked from by a person without an account. */
+  const usableListInvitation = (id: string, now: number) => {
+    const found = findInvitation(db, { id }, now);
+    return found !== undefined && usableBy(found, null) && found.row.claimedBy === null;
   };
 
   const options = {
@@ -173,13 +233,19 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
       },
       // Defence in depth for `tenantId: "consumers"`: only personal Microsoft accounts (research R2).
       // Runs when a user is created, signs in, and when an account is linked.
-      validateUserInfo: ({ source }) => {
+      // It also hands the Microsoft subject (`oid`, Better Auth's account ID) and the callback's
+      // endpoint context to the create hook below through the sign-in scope: Better Auth removes
+      // the ID from the user data before that hook runs (feature 7b research R2).
+      validateUserInfo: ({ source }, ctx) => {
         if (source.method !== "oauth") return { error: "personal_accounts_only" };
-        const tid = (source.oauth?.profile as { tid?: unknown } | undefined)?.tid;
-        if (tid !== personalAccountTenant) {
+        const profile = source.oauth?.profile as { tid?: unknown; oid?: unknown } | undefined;
+        if (profile?.tid !== personalAccountTenant) {
           log.info({ outcome: "rejected", reason: "personal_accounts_only" }, "sign-in");
           return { error: "personal_accounts_only" };
         }
+        const scope = signInScope();
+        if (typeof profile.oid === "string" && profile.oid !== "") scope.subject = profile.oid;
+        scope.endpoint = ctx as GenericEndpointContext;
         return undefined;
       },
     },
@@ -201,27 +267,14 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
     databaseHooks: {
       user: {
         create: {
-          // Only the administrator, the allowlist and a valid invitation may create an account
-          // (research R5, feature 4 research R5).
+          // Only the administrator and the allowlist may create an account here. Everyone else is
+          // refused with `join_needed` and gets a join pass (feature 7b research R2). The other
+          // ways in, an approved request and the administrator's invitation to Muni, write the
+          // account themselves (contracts/access-layer.md "Who creates an account").
           before: async (user) => {
             const email = normaliseEmail(user.email);
-            let registeredVia: NewAccountRoute | null = rules.newAccountRoute(email);
-            let invitedBy: string | undefined;
-            if (!registeredVia) {
-              const viaInvitation = await invitationInState();
-              if (viaInvitation.kind === "usable") {
-                registeredVia = "invitation";
-                invitedBy = viaInvitation.row.createdBy;
-              }
-              if (viaInvitation.kind === "used") throw invitationUsed();
-            }
-            if (!registeredVia) {
-              log.info({ outcome: "rejected", reason: "not_invited" }, "sign-in");
-              throw new APIError("FORBIDDEN", {
-                code: "not_invited",
-                message: "An invitation is needed",
-              });
-            }
+            const registeredVia = rules.newAccountRoute(email);
+            if (!registeredVia) throw await refuseForJoin(user.name, email);
             log.info({ outcome: "account_created", registeredVia }, "sign-in");
             return {
               data: {
@@ -230,38 +283,16 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
                 image: pictureFrom(user.image),
                 emailVerified: true,
                 registeredVia,
-                ...(invitedBy ? { invitedBy } : {}),
               },
             };
           },
-          // An account made through an invitation claims it, so one link makes at most one
-          // account. When another account claimed it first, this one is removed again, and the
-          // person is told the invitation has been used (feature 4 research R5).
-          after: async (created) => {
-            const row = created as { id: string; registeredVia?: unknown };
-            if (row.registeredVia !== "invitation") return;
-            const state = await getOAuthState();
-            const invitationId = state?.serverContext?.invitationId;
-            const claimed =
-              typeof invitationId === "string" &&
-              gate.run(
-                () =>
-                  db
-                    .update(invitation)
-                    .set({ claimedBy: row.id })
-                    .where(
-                      and(
-                        eq(invitation.id, invitationId),
-                        isNull(invitation.claimedBy),
-                        isNull(invitation.usedAt),
-                        isNull(invitation.revokedAt),
-                      ),
-                    )
-                    .run().changes === 1,
-              );
-            if (claimed) return;
-            gate.run(() => db.delete(userTable).where(eq(userTable.id, row.id)).run());
-            throw invitationUsed();
+          // A person with an open request who gets an account another way, such as an address
+          // added to the allowlist, has the request withdrawn (spec edge case 3).
+          after: async () => {
+            const { subject } = signInScope();
+            if (!subject) return;
+            const fingerprint = passes.fingerprintOf(joinProvider, subject);
+            gate.run(() => withdrawOpenRequestByFingerprint(db, fingerprint, Date.now()));
           },
         },
         update: {
@@ -330,27 +361,52 @@ export function createAuth({ config, db, gate, logger, rules }: AuthDependencies
       },
     },
     hooks: {
-      // A person with an invitation link signs in with its token in `additionalData`. When the
-      // invitation can be used, its ID rides the OAuth state, where the client cannot change it.
-      // The token itself is taken out, so it is never stored in the state (feature 4 research R5).
+      // A person with an invitation link signs in with its token in `additionalData`: a list
+      // invitation (feature 4) or an invitation to Muni (feature 7b). When the invitation can be
+      // used, its ID rides the OAuth state, where the client cannot change it. The token itself
+      // is taken out, so it is never stored in the state (feature 4 research R5).
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-in/social") return;
         const additional = (ctx.body as { additionalData?: Record<string, unknown> } | undefined)
           ?.additionalData;
-        if (!additional || !("invitation" in additional)) return;
-        const token = invitationToken.safeParse(additional.invitation);
-        delete additional.invitation;
-        if (!token.success) return;
-        const found = findInvitation(db, { token: token.data }, Date.now());
-        if (found && usableBy(found, null) && found.row.claimedBy === null) {
-          await addOAuthServerContext({ invitationId: found.row.id });
+        if (!additional) return;
+        const now = Date.now();
+        const trusted: Record<string, string> = {};
+        if ("invitation" in additional) {
+          const token = invitationToken.safeParse(additional.invitation);
+          delete additional.invitation;
+          if (token.success) {
+            const found = findInvitation(db, { token: token.data }, now);
+            if (found && usableBy(found, null) && found.row.claimedBy === null) {
+              trusted.invitationId = found.row.id;
+            }
+          }
         }
+        if ("muniInvitation" in additional) {
+          const token = invitationToken.safeParse(additional.muniInvitation);
+          delete additional.muniInvitation;
+          if (token.success) {
+            const found = findMuniInvitation(db, { token: token.data }, rules, now);
+            if (found?.state === "active") trusted.muniInvitationId = found.row.id;
+          }
+        }
+        if (Object.keys(trusted).length > 0) await addOAuthServerContext(trusted);
       }),
     },
-    plugins: [handoffPlugin({ db, gate, logger })],
+    plugins: [handoffPlugin({ db, gate, logger }), joinPlugin({ db, gate, logger, rules, passes })],
   } satisfies BetterAuthOptions;
 
   return betterAuth(options);
+}
+
+/** The handoff's ID from the callback URL of a sign-in (`/api/auth/handoff/complete?h=…`). */
+function handoffIdOf(callbackURL: string | undefined): string | null {
+  if (!callbackURL) return null;
+  try {
+    return new URL(callbackURL, "http://muni.invalid").searchParams.get("h");
+  } catch {
+    return null;
+  }
 }
 
 /** The request's headers from a Better Auth hook's context, when it has one. */

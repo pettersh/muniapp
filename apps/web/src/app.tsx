@@ -23,6 +23,8 @@ import { MyDayPage } from "./pages/my-day-page";
 import { PlannedPage } from "./pages/planned-page";
 import { DeleteAccountPage } from "./pages/delete-account-page";
 import { InvitePage, InviteRoute } from "./pages/invite-page";
+import { JoinPage } from "./pages/join-page";
+import { WelcomePage, WelcomeRoute } from "./pages/welcome-page";
 import { MembersPage } from "./pages/members-page";
 import { ListPage } from "./pages/list-page";
 import { TaskPage } from "./pages/task-page";
@@ -149,6 +151,16 @@ export function App() {
               <SyncBanner />
               <Routes>
                 <Route path="/sign-in" element={<SignInPage />} />
+                {/* Outside the session guard: a person without an account has none (feature 7b). */}
+                <Route path="/join" element={<JoinPage />} />
+                <Route
+                  path="/welcome"
+                  element={
+                    <WelcomeRoute>
+                      <WelcomePage />
+                    </WelcomeRoute>
+                  }
+                />
                 <Route
                   path="/"
                   element={

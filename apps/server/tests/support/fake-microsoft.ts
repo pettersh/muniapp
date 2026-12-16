@@ -324,6 +324,7 @@ export class Browser {
   async startSignIn(
     returnTo = "/",
     invitation?: string,
+    extra: { muniInvitation?: string } = {},
   ): Promise<{ handoffId: string; microsoftUrl: URL }> {
     const start = await this.request("/api/auth/handoff/start", {
       method: "POST",
@@ -337,7 +338,14 @@ export class Browser {
         provider: "microsoft",
         callbackURL: `/api/auth/handoff/complete?h=${handoffId}`,
         errorCallbackURL: "/sign-in",
-        ...(invitation ? { additionalData: { invitation } } : {}),
+        ...(invitation || extra.muniInvitation
+          ? {
+              additionalData: {
+                ...(invitation ? { invitation } : {}),
+                ...(extra.muniInvitation ? { muniInvitation: extra.muniInvitation } : {}),
+              },
+            }
+          : {}),
       },
     });
     if (social.status !== 200) throw new Error(`sign-in/social answered ${social.status}`);
@@ -379,11 +387,17 @@ export class Browser {
    */
   async signIn(
     identity: FakeIdentity & { cancel?: boolean },
-    options: { returnTo?: string; callbackIn?: Browser; invitation?: string } = {},
+    options: {
+      returnTo?: string;
+      callbackIn?: Browser;
+      invitation?: string;
+      muniInvitation?: string;
+    } = {},
   ): Promise<FollowResult & { handoffId: string }> {
     const { handoffId, microsoftUrl } = await this.startSignIn(
       options.returnTo,
       options.invitation,
+      { muniInvitation: options.muniInvitation },
     );
     const callback = await this.approveAtMicrosoft(microsoftUrl, identity);
     const result = await (options.callbackIn ?? this).follow(callback);

@@ -130,8 +130,8 @@ describe("DELETE /api/me (feature 4 US5, FR-032 to FR-036)", () => {
     expect(page.lists).toEqual([]);
   });
 
-  it("refuses a person who came by invitation when they sign in again without one", async () => {
-    const t = createTestApp(fake(), { allowedEmails: "kari@example.com" });
+  it("refuses a person who got in through the allowlist, once deleted and off the list (feature 7b)", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "kari@example.com nina@example.com" });
     const owner = await signedIn(t, kari);
     const listId = await createList(owner);
     const { token } = await invite(owner, listId);
@@ -140,7 +140,13 @@ describe("DELETE /api/me (feature 4 US5, FR-032 to FR-036)", () => {
     await browser.signIn(newcomer, { invitation: token });
     expect((await accept(browser, token)).status).toBe(200);
     expect((await deleteMe(browser)).status).toBe(204);
+    t.db
+      .update(schema.allowedEmail)
+      .set({ email: null, deletedAt: Date.now() })
+      .where(eq(schema.allowedEmail.email, newcomer.email))
+      .run();
+    // A person without an account asks to join instead: no account is made (FR-001).
     const result = await t.browser().signIn(newcomer);
-    expect(signInError(result.location)).toBe("not_invited");
+    expect(signInError(result.location)).toBe("join_needed");
   });
 });

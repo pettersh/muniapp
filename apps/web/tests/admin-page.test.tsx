@@ -13,6 +13,13 @@ const added = new Intl.DateTimeFormat("en", {
 }).format(addedAt);
 
 const now = new Date(2026, 11, 15, 12).getTime();
+
+/** Feature 7b's sections: no requests, no links, default settings. */
+const sevenB = {
+  "GET /api/admin/requests": json({ requests: [], unbackedOpen: 0 }),
+  "GET /api/admin/invitations": json({ invitations: [] }),
+  "GET /api/admin/settings": json({ userLimit: 20, unbackedRequests: true, runBy: null, users: 2 }),
+};
 const day = 24 * 60 * 60 * 1000;
 
 function user(overrides: Partial<AdminUser> & { name: string }): AdminUser {
@@ -62,6 +69,7 @@ function adminServer(initial: AdminUser[] = Object.values(people)) {
     "GET /api/me": json({ ...kari, isAdmin: true }),
     "GET /api/admin": () => Response.json({ users }),
     "GET /api/admin/allowlist": json({ entries: [] }),
+    ...sevenB,
     ...Object.fromEntries(
       users.flatMap((u) => [
         [
@@ -179,7 +187,14 @@ describe("the admin page: users (feature 7 US1, US2, US4)", () => {
     expect(rowNames(newSection())).toEqual(["Nina Newcomer", "Orla Orphan"]);
     expect(within(newSection()).getByText(/Invited by a deleted user/)).toBeTruthy();
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.slice(0, 2)).toEqual(["New in the last 30 days (2)", "Users (5)"]);
+    // Feature 7b's three sections come first; feature 7's follow in their order.
+    expect(headings.slice(0, 5)).toEqual([
+      "Requests to join (0)",
+      en["admin.muniInvitations.heading"],
+      en["admin.settings.heading"],
+      "New in the last 30 days (2)",
+      "Users (5)",
+    ]);
   });
 
   it("says so when no user is new", async () => {
@@ -211,6 +226,7 @@ describe("the admin page: users (feature 7 US1, US2, US4)", () => {
   it("shows the offline notice, and loads when the device comes online", async () => {
     mockApi({
       "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin/requests": () => "offline",
       "GET /api/admin": () => "offline",
       "GET /api/admin/allowlist": json({ entries: [] }),
     });
@@ -219,6 +235,7 @@ describe("the admin page: users (feature 7 US1, US2, US4)", () => {
     expect(screen.queryByText(en["common.loading"])).toBeNull();
     mockApi({
       "GET /api/me": json({ ...kari, isAdmin: true }),
+      ...sevenB,
       "GET /api/admin": json({ users: [people.nina] }),
       "GET /api/admin/allowlist": json({ entries: [] }),
     });
@@ -232,6 +249,7 @@ describe("the admin page: users (feature 7 US1, US2, US4)", () => {
     let fail = true;
     mockApi({
       "GET /api/me": json({ ...kari, isAdmin: true }),
+      ...sevenB,
       "GET /api/admin": () =>
         fail
           ? Response.json({ error: "internal" }, { status: 500 })
@@ -316,6 +334,7 @@ describe("the admin page: blocking (feature 7 US3)", () => {
     const nina = server.users.find((u) => u.name === "Nina Newcomer")!;
     mockApi({
       "GET /api/me": json({ ...kari, isAdmin: true }),
+      ...sevenB,
       "GET /api/admin": () => Response.json({ users: server.users }),
       "GET /api/admin/allowlist": json({ entries: [] }),
       [`PUT /api/admin/users/${nina.id}/block`]: json({ error: "internal" }, 500),
@@ -352,6 +371,7 @@ function allowlistServer(initial: string[] = []) {
   const entries = initial.map((email, i) => ({ id: `a${i}`, email, addedAt }));
   const calls = mockApi({
     "GET /api/me": json({ ...kari, isAdmin: true }),
+    ...sevenB,
     "GET /api/admin": json({ users: [] }),
     "GET /api/admin/allowlist": () =>
       Response.json({ entries: [...entries].sort((a, b) => a.email.localeCompare(b.email)) }),
@@ -389,6 +409,7 @@ describe("the admin page (US6)", () => {
   it.each([["nb"], ["en"]])("has no axe violations in %s", async (language) => {
     mockApi({
       "GET /api/me": json({ ...kari, isAdmin: true }),
+      ...sevenB,
       "GET /api/admin": json({
         users: Object.values(people).map((p, i) => (i === 1 ? { ...p, blockedAt: now } : p)),
       }),
@@ -452,6 +473,7 @@ describe("the admin page (US6)", () => {
       let removed: string | null = null;
       const calls = mockApi({
         "GET /api/me": json({ ...kari, isAdmin: true }),
+        ...sevenB,
         "GET /api/admin": json({ users: [] }),
         "GET /api/admin/allowlist": () =>
           Response.json({
@@ -476,5 +498,391 @@ describe("the admin page (US6)", () => {
         ),
       );
     });
+  });
+});
+
+describe("invite-only settings (feature 7b US4, FR-004, FR-019, FR-023)", () => {
+  /** A server that keeps the settings the page saves. */
+  function settingsServer(
+    initial = { userLimit: 20, unbackedRequests: true, runBy: null as string | null },
+  ) {
+    let settings = { ...initial };
+    const calls = mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin": json({ users: [] }),
+      "GET /api/admin/allowlist": json({ entries: [] }),
+      "GET /api/admin/requests": json({ requests: [], unbackedOpen: 4 }),
+      "GET /api/admin/invitations": json({ invitations: [] }),
+      "GET /api/admin/settings": () => Response.json({ ...settings, users: 12 }),
+      "PATCH /api/admin/settings": (call: Call) => {
+        const body = call.body as Partial<typeof settings>;
+        settings = {
+          ...settings,
+          ...body,
+          runBy: body.runBy === "" ? null : (body.runBy ?? settings.runBy),
+        };
+        return Response.json({ ...settings, users: 12 });
+      },
+    });
+    return { calls };
+  }
+
+  const settingsSection = async () =>
+    (await screen.findByRole("heading", { level: 2, name: en["admin.settings.heading"] })).closest(
+      "section",
+    )!;
+
+  it("shows the limit with the users now, the switch with its count, and the Run by text", async () => {
+    settingsServer({ userLimit: 25, unbackedRequests: true, runBy: "Run by the Hvammen family" });
+    await renderApp("/admin");
+    const section = await settingsSection();
+    await waitFor(() =>
+      expect(
+        (within(section).getByLabelText(en["admin.settings.userLimit"]) as HTMLInputElement).value,
+      ).toBe("25"),
+    );
+    expect(within(section).getByText("12 users now")).toBeTruthy();
+    expect(within(section).getByText("4 of 10 such requests waiting.")).toBeTruthy();
+    expect(
+      (within(section).getByLabelText(en["admin.settings.runBy"]) as HTMLInputElement).value,
+    ).toBe("Run by the Hvammen family");
+    expect(
+      within(section).getByRole("switch", { name: en["admin.settings.unbacked"] }),
+    ).toHaveProperty("checked", true);
+  });
+
+  it("saves the user limit with Save, and refuses 0 and 1001", async () => {
+    const { calls } = settingsServer();
+    await renderApp("/admin");
+    const section = await settingsSection();
+    const field = await within(section).findByLabelText(en["admin.settings.userLimit"]);
+    for (const bad of ["0", "1001", "abc", ""]) {
+      await userEvent.clear(field);
+      if (bad) await userEvent.type(field, bad);
+      await userEvent.click(
+        within(section).getAllByRole("button", { name: en["common.save"] })[0]!,
+      );
+      expect(await within(section).findByText(en["admin.settings.userLimitInvalid"])).toBeTruthy();
+    }
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    await userEvent.clear(field);
+    await userEvent.type(field, "30");
+    await userEvent.click(within(section).getAllByRole("button", { name: en["common.save"] })[0]!);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ userLimit: 30 }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.settings.saved"]),
+    );
+  });
+
+  it("saves the switch at once and announces the result", async () => {
+    const { calls } = settingsServer();
+    await renderApp("/admin");
+    const section = await settingsSection();
+    const toggle = await within(section).findByRole("switch", {
+      name: en["admin.settings.unbacked"],
+    });
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ unbackedRequests: false }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.settings.unbackedOff"]),
+    );
+    expect(toggle).toHaveProperty("checked", false);
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.settings.unbackedOn"]),
+    );
+  });
+
+  it("saves, clears and refuses a too long Run by text", async () => {
+    const { calls } = settingsServer({ userLimit: 20, unbackedRequests: true, runBy: "Old" });
+    await renderApp("/admin");
+    const section = await settingsSection();
+    const field = await within(section).findByLabelText(en["admin.settings.runBy"]);
+    await waitFor(() => expect((field as HTMLInputElement).value).toBe("Old"));
+    const save = () => within(section).getAllByRole("button", { name: en["common.save"] })[1]!;
+    await userEvent.clear(field);
+    await userEvent.type(field, "a".repeat(81));
+    await userEvent.click(save());
+    expect(await within(section).findByText(en["admin.settings.runByTooLong"])).toBeTruthy();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    await userEvent.clear(field);
+    await userEvent.type(field, "  New text  ");
+    await userEvent.click(save());
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ runBy: "New text" }),
+    );
+    await userEvent.clear(field);
+    await userEvent.click(save());
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "PATCH").at(-1)?.body).toEqual({ runBy: "" }),
+    );
+  });
+
+  it("says a connection is needed when saving offline", async () => {
+    settingsServer();
+    mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin": json({ users: [] }),
+      "GET /api/admin/allowlist": json({ entries: [] }),
+      "GET /api/admin/requests": json({ requests: [], unbackedOpen: 0 }),
+      "GET /api/admin/invitations": json({ invitations: [] }),
+      "GET /api/admin/settings": json({
+        userLimit: 20,
+        unbackedRequests: true,
+        runBy: null,
+        users: 2,
+      }),
+      "PATCH /api/admin/settings": () => "offline",
+    });
+    await renderApp("/admin");
+    const section = await settingsSection();
+    await userEvent.click(
+      await within(section).findByRole("switch", { name: en["admin.settings.unbacked"] }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.offline"]),
+    );
+  });
+
+  it.each([["en"], ["nb"]])("has no axe violations in %s", async (language) => {
+    settingsServer();
+    await renderApp("/admin", [language]);
+    await screen.findByRole("heading", {
+      level: 2,
+      name: translations[language as "en" | "nb"]["admin.settings.heading"],
+    });
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("invitations to Muni (feature 7b US5, FR-025, FR-028)", () => {
+  // Built, not written out, so the secret scan does not take a test value for a key.
+  const token = "Ab1_".repeat(10) + "Cd2";
+  const created = {
+    id: "6f1c0000-0000-4000-8000-0000000000aa",
+    createdAt: now - day,
+    expiresAt: now + 6 * day,
+  };
+
+  function linksServer(options: { overLimit?: boolean } = {}) {
+    let links = [created];
+    let first = true;
+    const calls = mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true, displayName: "Petter" }),
+      "GET /api/admin": json({ users: [] }),
+      "GET /api/admin/allowlist": json({ entries: [] }),
+      "GET /api/admin/requests": json({ requests: [], unbackedOpen: 0 }),
+      "GET /api/admin/settings": json({
+        userLimit: 20,
+        unbackedRequests: true,
+        runBy: null,
+        users: 2,
+      }),
+      "GET /api/admin/invitations": () => Response.json({ invitations: links }),
+      "POST /api/admin/invitations": (call: Call) => {
+        if (
+          options.overLimit &&
+          first &&
+          !(call.body as { confirmOverLimit?: boolean }).confirmOverLimit
+        ) {
+          first = false;
+          return Response.json({ error: "over_limit", users: 20, limit: 20 }, { status: 409 });
+        }
+        links = [
+          { id: "6f1c0000-0000-4000-8000-0000000000bb", createdAt: now, expiresAt: now + 7 * day },
+          ...links,
+        ];
+        return Response.json(
+          { id: links[0]!.id, token, expiresAt: links[0]!.expiresAt },
+          { status: 201 },
+        );
+      },
+      [`DELETE /api/admin/invitations/${created.id}`]: () => {
+        links = links.filter((l) => l.id !== created.id);
+        return new Response(null, { status: 204 });
+      },
+    });
+    return { calls, links: () => links };
+  }
+
+  const section = async () =>
+    (
+      await screen.findByRole("heading", { level: 2, name: en["admin.muniInvitations.heading"] })
+    ).closest("section")!;
+
+  it("lists the links that still work, with when each was made and expires", async () => {
+    linksServer();
+    await renderApp("/admin");
+    const s = await section();
+    const short = (ms: number) =>
+      new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(ms);
+    expect(
+      await within(s).findByText(
+        `Created ${short(created.createdAt)}, expires ${short(created.expiresAt)}`,
+      ),
+    ).toBeTruthy();
+    expect(within(s).getByText(en["admin.muniInvitations.description"])).toBeTruthy();
+  });
+
+  it("creates a link and opens the share menu with the administrator's name and the link", async () => {
+    const shared: ShareData[] = [];
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        shared.push(data);
+      },
+    });
+    linksServer();
+    await renderApp("/admin");
+    const s = await section();
+    await userEvent.click(
+      await within(s).findByRole("button", { name: en["admin.muniInvitations.create"] }),
+    );
+    await waitFor(() => expect(shared).toHaveLength(1));
+    expect(shared[0]).toEqual({
+      text: `Petter has invited you to Muni, a shared to-do app: ${window.location.origin}/welcome#${token}`,
+    });
+    Reflect.deleteProperty(navigator, "share");
+  });
+
+  it('copies the link and says "Link copied" without a share menu', async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void written.push(text) },
+    });
+    linksServer();
+    await renderApp("/admin");
+    const s = await section();
+    await userEvent.click(
+      await within(s).findByRole("button", { name: en["admin.muniInvitations.create"] }),
+    );
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toContain(`/welcome#${token}`);
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.muniInvitations.copied"]),
+    );
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("asks to confirm over the limit, and creates the link after Go on", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+    const { calls } = linksServer({ overLimit: true });
+    await renderApp("/admin");
+    const s = await section();
+    await userEvent.click(
+      await within(s).findByRole("button", { name: en["admin.muniInvitations.create"] }),
+    );
+    const dialog = await screen.findByRole("alertdialog", { name: en["admin.overLimit.title"] });
+    expect(
+      within(dialog).getByText("Muni has 20 users, and its limit is 20. Go on anyway?"),
+    ).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: en["admin.overLimit.goOn"] }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "POST")[1]?.body).toEqual({ confirmOverLimit: true });
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("revokes after asking, and announces it", async () => {
+    const { links } = linksServer();
+    await renderApp("/admin");
+    const s = await section();
+    await userEvent.click(
+      await within(s).findByRole("button", { name: /^Revoke the link created / }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: en["admin.muniInvitations.revoke.confirmTitle"],
+    });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en["admin.muniInvitations.revoke.confirm"] }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(en["admin.muniInvitations.revoked"]),
+    );
+    expect(links()).toEqual([]);
+    expect(await within(s).findByText(en["admin.muniInvitations.none"])).toBeTruthy();
+  });
+
+  it.each([["en"], ["nb"]])("has no axe violations in %s", async (language) => {
+    linksServer();
+    await renderApp("/admin", [language]);
+    await screen.findByRole("heading", {
+      level: 2,
+      name: translations[language as "en" | "nb"]["admin.muniInvitations.heading"],
+    });
+    await screen.findByRole("button", { name: /^(Revoke|Trekk tilbake) / });
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("the allowlist at the user limit (feature 7b FR-024)", () => {
+  it("shows the over-limit dialog on 409, and sends the address again after Go on", async () => {
+    let first = true;
+    const calls = mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin": json({ users: [] }),
+      ...sevenB,
+      "GET /api/admin/allowlist": json({ entries: [] }),
+      "POST /api/admin/allowlist": (call: Call) => {
+        if (first && !(call.body as { confirmOverLimit?: boolean }).confirmOverLimit) {
+          first = false;
+          return Response.json({ error: "over_limit", users: 20, limit: 20 }, { status: 409 });
+        }
+        return Response.json({ id: "a9", email: "nina@example.com", addedAt }, { status: 201 });
+      },
+    });
+    await renderApp("/admin");
+    await screen.findByText(en["allowlist.none"]);
+    await userEvent.type(field(), "nina@example.com{Enter}");
+    const dialog = await screen.findByRole("alertdialog", { name: en["admin.overLimit.title"] });
+    await userEvent.click(within(dialog).getByRole("button", { name: en["admin.overLimit.goOn"] }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "POST")[1]?.body).toEqual({
+      email: "nina@example.com",
+      confirmOverLimit: true,
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("announcer").textContent).toBe(
+        "nina@example.com was added to the allowlist.",
+      ),
+    );
+  });
+});
+
+describe("how users got in, with the new ways (feature 7b R15)", () => {
+  it("words a request with and without a backer, and an invitation to Muni, in both languages", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    const users = [
+      user({ name: "Asked Backed", via: { kind: "request", backerName: "Kari" } }),
+      user({ name: "Asked Alone", via: { kind: "request", backerName: null } }),
+      user({ name: "Invited Muni", via: { kind: "muniInvitation" } }),
+    ];
+    mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin": json({ users }),
+      ...sevenB,
+      "GET /api/admin/allowlist": json({ entries: [] }),
+    });
+    const { unmount } = await renderApp("/admin");
+    expect(await screen.findByText(/Asked to join, invited by Kari/)).toBeTruthy();
+    expect(screen.getByText(/Asked to join$/)).toBeTruthy();
+    expect(screen.getByText(/Invited to Muni/)).toBeTruthy();
+    unmount();
+    mockApi({
+      "GET /api/me": json({ ...kari, isAdmin: true }),
+      "GET /api/admin": json({ users }),
+      ...sevenB,
+      "GET /api/admin/allowlist": json({ entries: [] }),
+    });
+    await renderApp("/admin", ["nb"]);
+    expect(await screen.findByText(/Ba om å bli med, invitert av Kari/)).toBeTruthy();
+    expect(screen.getByText(/Invitert til Muni/)).toBeTruthy();
   });
 });

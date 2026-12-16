@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decide,
+  decideRequester,
   listActions,
   userActions,
   type Action,
@@ -42,6 +43,10 @@ const userTable: Record<(typeof userActions)[number], [user: Expected, admin: Ex
   "push.update": ["allow", "allow"],
   // Feature 7: only the administrator may block and unblock.
   "user.block": ["forbidden", "allow"],
+  // Feature 7b: only the administrator lets new people in (contracts/access-layer.md).
+  "joinRequest.decide": ["forbidden", "allow"],
+  "muniInvitation.manage": ["forbidden", "allow"],
+  "installation.update": ["forbidden", "allow"],
 };
 
 const listId = "list-1";
@@ -119,4 +124,33 @@ describe("a removed member counts as a non-member (feature 4 contracts/access-la
       expect(decide(actor, action as Action)).toEqual({ allow: true });
     },
   );
+});
+
+describe("the requester (feature 7b contracts/access-layer.md)", () => {
+  const requester = { fingerprint: "fp", own: false };
+  const own = { fingerprint: "fp", own: true };
+
+  it("no requester: not_signed_in for both actions", () => {
+    expect(decideRequester(null, "joinRequest.own")).toEqual({
+      allow: false,
+      reason: "not_signed_in",
+    });
+    expect(decideRequester(null, "join.accept")).toEqual({
+      allow: false,
+      reason: "not_signed_in",
+    });
+  });
+
+  it("a requester may read, make and withdraw their own request", () => {
+    expect(decideRequester(requester, "joinRequest.own")).toEqual({ allow: true });
+    expect(decideRequester(own, "joinRequest.own")).toEqual({ allow: true });
+  });
+
+  it("only an own pass may join (research R4)", () => {
+    expect(decideRequester(requester, "join.accept")).toEqual({
+      allow: false,
+      reason: "forbidden",
+    });
+    expect(decideRequester(own, "join.accept")).toEqual({ allow: true });
+  });
 });

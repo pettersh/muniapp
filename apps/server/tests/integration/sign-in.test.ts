@@ -9,6 +9,7 @@ import {
   useFakeMicrosoft,
   type TestApp,
 } from "../support/fake-microsoft.js";
+import { passOf } from "../support/join.js";
 import { createList, invite } from "../support/sharing.js";
 
 const fake = useFakeMicrosoft();
@@ -201,11 +202,40 @@ describe("sign in with a Microsoft account (US1)", () => {
 });
 
 describe("only invited people get an account (US2)", () => {
-  it("turns away an address that is neither administrator nor allowlisted, and stores nothing (scenario 2.1, SC-002)", async () => {
+  it("turns away an address that is neither administrator nor allowlisted, with a join pass and no rows (FR-001, SC-001)", async () => {
     const t = createTestApp(fake());
-    const result = await t.browser().signIn({ email: "ola@example.com", name: "Ola" });
-    expect(signInError(result.location)).toBe("not_invited");
+    const browser = t.browser();
+    const result = await browser.signIn({ email: "ola@example.com", name: "Ola" });
+    expect(signInError(result.location)).toBe("join_needed");
     expect(rows(t)).toEqual({ users: 0, accounts: 0, sessions: 0 });
+    expect(browser.sessionCookie()).toBeUndefined();
+    // The pass holds what Microsoft confirmed, and is the browser's own (feature 7b research R1).
+    expect(passOf(browser)).toMatchObject({
+      s: oidFor("ola@example.com"),
+      n: "Ola",
+      e: "ola@example.com",
+      i: null,
+      m: null,
+      o: true,
+    });
+    const cookie = result.setCookies.find((c) => c.startsWith("muni.join="));
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).toMatch(/Path=\/api(;|$)/);
+    expect(cookie).toMatch(/Max-Age=1800/);
+    // The same-store handoff is used up.
+    expect(t.db.select().from(schema.signInHandoff).all()).toEqual([]);
+    expect(browser.cookies.has("muni.handoff")).toBe(false);
+  });
+
+  it("logs the refusal as an outcome, with no address, name or subject", async () => {
+    const t = createTestApp(fake());
+    await t.browser().signIn({ email: "ola@example.com", name: "Ola Secret" });
+    const text = t.logLines.join("\n");
+    expect(text).toContain("join_needed");
+    for (const secret of ["ola@example.com", "Ola Secret", oidFor("ola@example.com")]) {
+      expect(text).not.toContain(secret);
+    }
   });
 
   it("registers the administrator who is not on the allowlist as admin (scenario 2.2)", async () => {
@@ -252,7 +282,7 @@ describe("only invited people get an account (US2)", () => {
 
   it("lets only the administrator in when the allowlist is empty", async () => {
     const t = createTestApp(fake(), { allowedEmails: "" });
-    expect(signInError((await t.browser().signIn(kari)).location)).toBe("not_invited");
+    expect(signInError((await t.browser().signIn(kari)).location)).toBe("join_needed");
     expect((await t.browser().signIn({ email: "admin@example.com" })).location).toBe("/");
     expect(rows(t).users).toBe(1);
   });
@@ -414,9 +444,8 @@ describe("the user's picture at sign-in (feature 3b US5, ADR-025)", () => {
   });
 });
 
-describe("signing in through an invitation (feature 4 FR-006, FR-007, research R5)", () => {
+describe("signing in through an invitation (feature 7b: it leads to a request, not an account)", () => {
   const newcomer = { email: "nina@example.com", name: "Nina Newcomer" };
-  const another = { email: "jon@example.com", name: "Jon Another" };
 
   async function ownerWithLink(t: TestApp) {
     const owner = t.browser();
@@ -426,106 +455,79 @@ describe("signing in through an invitation (feature 4 FR-006, FR-007, research R
     return { owner, listId, ...created };
   }
 
-  it("creates an account for a person with a valid link, and claims the link", async () => {
+  it("refuses a person with a valid link, makes no account, and carries the link in the pass (FR-001, FR-006)", async () => {
     const t = createTestApp(fake());
+    const { token, id } = await ownerWithLink(t);
+    const before = rows(t);
+    const browser = t.browser();
+    const result = await browser.signIn(newcomer, { invitation: token, returnTo: "/invite" });
+    expect(signInError(result.location)).toBe("join_needed");
+    expect(rows(t)).toEqual(before);
+    expect(passOf(browser)).toMatchObject({ e: newcomer.email, i: id, m: null, o: true });
+    // The link is left as it was: no claim, not used (FR-006 "No thanks" leaves it usable).
+    expect(
+      t.db.select().from(schema.invitation).where(eq(schema.invitation.id, id)).get(),
+    ).toMatchObject({ claimedBy: null, usedAt: null });
+    // The token is never stored, not even in the OAuth state, and never in the pass.
+    expect(JSON.stringify(t.db.select().from(schema.verification).all())).not.toContain(token);
+    expect(browser.cookies.get("muni.join")?.value).not.toContain(token);
+  });
+
+  it("carries no invitation in the pass for an unusable token, a used link or a deleted list", async () => {
+    const t = createTestApp(fake());
+    const { token, id, listId } = await ownerWithLink(t);
+    for (const invitation of ["C".repeat(43), "nonsense"]) {
+      const browser = t.browser();
+      const result = await browser.signIn(newcomer, { invitation });
+      expect(signInError(result.location)).toBe("join_needed");
+      expect(passOf(browser)?.i).toBeNull();
+    }
+    t.db
+      .update(schema.invitation)
+      .set({ usedAt: Date.now() })
+      .where(eq(schema.invitation.id, id))
+      .run();
+    const used = t.browser();
+    await used.signIn(newcomer, { invitation: token });
+    expect(passOf(used)?.i).toBeNull();
+    t.db.update(schema.invitation).set({ usedAt: null }).where(eq(schema.invitation.id, id)).run();
+    t.db.update(schema.list).set({ deletedAt: Date.now() }).where(eq(schema.list.id, listId)).run();
+    const gone = t.browser();
+    await gone.signIn(newcomer, { invitation: token });
+    expect(passOf(gone)?.i).toBeNull();
+    expect(rows(t).users).toBe(1);
+  });
+
+  it("signs an allowlisted person in at once, and leaves the invitation for the app (FR-005)", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "kari@example.com nina@example.com" });
     const { token, id } = await ownerWithLink(t);
     const browser = t.browser();
     const result = await browser.signIn(newcomer, { invitation: token, returnTo: "/invite" });
     expect(result.location).toBe("/invite");
-    const user = t.db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.email, newcomer.email))
-      .get()!;
-    const kariId = t.db.select().from(schema.user).where(eq(schema.user.email, kari.email)).get()!
-      .id;
-    expect(user).toMatchObject({ registeredVia: "invitation", invitedBy: kariId });
-    const row = t.db.select().from(schema.invitation).where(eq(schema.invitation.id, id)).get()!;
-    expect(row).toMatchObject({ claimedBy: user.id, usedAt: null });
-    // The token is never stored, not even in the OAuth state.
-    const stored = JSON.stringify(t.db.select().from(schema.verification).all());
-    expect(stored).not.toContain(token);
-    // Joining is a separate step.
-    const res = await browser.request("/api/invitations/lookup", {
-      method: "POST",
-      json: { token },
-    });
-    expect(await res.json()).toMatchObject({ status: "valid" });
-  });
-
-  it("turns a person away with an unusable token, or a link to a deleted list", async () => {
-    const t = createTestApp(fake());
-    const { token, listId } = await ownerWithLink(t);
     expect(
-      signInError((await t.browser().signIn(newcomer, { invitation: "C".repeat(43) })).location),
-    ).toBe("not_invited");
-    expect(
-      signInError((await t.browser().signIn(newcomer, { invitation: "nonsense" })).location),
-    ).toBe("not_invited");
-    t.db.update(schema.list).set({ deletedAt: Date.now() }).where(eq(schema.list.id, listId)).run();
-    expect(signInError((await t.browser().signIn(newcomer, { invitation: token })).location)).toBe(
-      "not_invited",
-    );
-    expect(rows(t).users).toBe(1);
-  });
-
-  it("lets only one of two new people racing for one link make an account", async () => {
-    const t = createTestApp(fake());
-    const { token } = await ownerWithLink(t);
-    const first = t.browser();
-    const second = t.browser();
-    // Both start before either finishes, so both carry the invitation in their state.
-    const a = await first.startSignIn("/invite", token);
-    const b = await second.startSignIn("/invite", token);
-    const callbackA = await first.approveAtMicrosoft(a.microsoftUrl, newcomer);
-    const callbackB = await second.approveAtMicrosoft(b.microsoftUrl, another);
-    const [resultA, resultB] = await Promise.all([
-      first.follow(callbackA),
-      second.follow(callbackB),
-    ]);
-    const errors = [signInError(resultA.location), signInError(resultB.location)];
-    expect(errors.sort()).toEqual(["invitation_used", null]);
-    expect(rows(t).users).toBe(2);
-  });
-
-  it("gives unavailable to someone else once a new account has claimed the link", async () => {
-    const t = createTestApp(fake());
-    const { token } = await ownerWithLink(t);
-    await t.browser().signIn(newcomer, { invitation: token });
-    const ola = t.browser();
-    await ola.signIn({ email: "ola@example.com", name: "Ola" }, {});
-    const existing = t.browser();
-    await existing.signIn({ email: "admin@example.com" });
-    const res = await existing.request("/api/invitations/lookup", {
-      method: "POST",
-      json: { token },
-    });
-    expect(await res.json()).toEqual({ status: "unavailable" });
-  });
-
-  it("deletes a new account that declines, and clears the claim", async () => {
-    const t = createTestApp(fake());
-    const { token, id } = await ownerWithLink(t);
-    const browser = t.browser();
-    await browser.signIn(newcomer, { invitation: token });
-    const res = await browser.request("/api/invitations/decline", {
-      method: "POST",
-      json: { token },
-    });
-    expect(await res.json()).toEqual({ accountDeleted: true });
-    expect(res.headers.getSetCookie().some((c) => /session_token=;/.test(c))).toBe(true);
+      t.db.select().from(schema.user).where(eq(schema.user.email, newcomer.email)).get(),
+    ).toMatchObject({ registeredVia: "allowlist" });
     expect(
       t.db.select().from(schema.invitation).where(eq(schema.invitation.id, id)).get(),
     ).toMatchObject({ claimedBy: null, usedAt: null });
+    expect(passOf(browser)).toBeNull();
+    const lookup = await browser.request("/api/invitations/lookup", {
+      method: "POST",
+      json: { token },
+    });
+    expect(await lookup.json()).toMatchObject({ status: "valid" });
+  });
+
+  it("lets the administrator and a person with an account sign in with an invitation as before", async () => {
+    const t = createTestApp(fake());
+    const { token } = await ownerWithLink(t);
+    const admin = t.browser();
     expect(
-      t.db.select().from(schema.user).where(eq(schema.user.email, newcomer.email)).get(),
-    ).toBeUndefined();
-    expect((await browser.request("/api/me")).status).toBe(401);
-    // The link still works for someone else.
-    const next = t.browser();
-    expect((await next.signIn(another, { invitation: token, returnTo: "/invite" })).location).toBe(
-      "/invite",
-    );
+      (await admin.signIn({ email: "admin@example.com" }, { invitation: token })).location,
+    ).toBe("/");
+    const owner = t.browser();
+    expect((await owner.signIn(kari, { invitation: token })).location).toBe("/");
+    expect(passOf(admin)).toBeNull();
   });
 });
 

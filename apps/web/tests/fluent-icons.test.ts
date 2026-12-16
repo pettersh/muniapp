@@ -29,4 +29,8 @@ describe("fluent-icons.ts", () => {
   it("has the icon of Usage and health (feature 7 contracts/screens.md)", () => {
     expect(fluentIcons.dataUsage.length).toBeGreaterThan(0);
   });
+
+  it("has the icon of a warning in the decision support (feature 7b contracts/screens.md)", () => {
+    expect(fluentIcons.warning.length).toBeGreaterThan(0);
+  });
 });

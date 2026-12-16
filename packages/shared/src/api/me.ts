@@ -52,6 +52,11 @@ export const meResponse = z.object({
    * ever sent to the user themselves. A `me` stored on the device before 3b has none.
    */
   picture: profilePicture.nullable().default(null),
+  /**
+   * Open requests to join that have not run out, for the administrator; null for everyone else
+   * (feature 7b contracts/join-api.md). A `me` stored before 7b has none.
+   */
+  openJoinRequests: z.number().int().nonnegative().nullable().default(null),
 });
 
 export type MeResponse = z.infer<typeof meResponse>;

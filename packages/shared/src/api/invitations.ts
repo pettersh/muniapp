@@ -19,15 +19,21 @@ export const createInvitationResponse = z.object({
 });
 export type CreateInvitationResponse = z.infer<typeof createInvitationResponse>;
 
-/** One active invitation, as the owner sees it. */
+/**
+ * One invitation, as the owner sees it. From feature 7b, a used invitation whose request to join is
+ * still open is `waiting`, with the name the person gave at sign-in (research R6). Older servers
+ * send no `state`, which reads as `active`.
+ */
 export const invitationEntry = z.object({
   id: z.string(),
   createdAt: z.number().int(),
   expiresAt: z.number().int(),
+  state: z.enum(["active", "waiting"]).default("active"),
+  requesterName: z.string().optional(),
 });
 export type InvitationEntry = z.infer<typeof invitationEntry>;
 
-/** Answer of `GET /api/lists/:listId/invitations`: active invitations, newest first. */
+/** Answer of `GET /api/lists/:listId/invitations`: active and waiting invitations, newest first. */
 export const invitationListResponse = z.object({ invitations: z.array(invitationEntry) });
 export type InvitationListResponse = z.infer<typeof invitationListResponse>;
 

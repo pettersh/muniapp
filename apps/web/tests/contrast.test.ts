@@ -109,3 +109,27 @@ describe.each(Object.entries(modes))("smart list colors in %s mode", (_mode, col
     },
   );
 });
+
+// Feature 7b (FR-035): the badge on the Admin link is text on the accent colour, and the verdict's
+// icons and words sit on the surface colour: the check in the accent colour, the warning in the
+// danger colour. Icons need 3:1 (WCAG 1.4.11) and the words 4.5:1.
+describe.each(Object.entries(modes))("the badge and the verdict in %s mode", (_mode, colors) => {
+  it("has at least 4.5:1 for the count on the badge", () => {
+    expect(contrast(colors["on-accent"]!, colors.accent!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has at least 3:1 for the check and the warning on the verdict's surface", () => {
+    expect(contrast(colors.accent!, colors.surface!)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.danger!, colors.surface!)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("has at least 4.5:1 for the verdict's words, in both colours, and for the notes", () => {
+    expect(contrast(colors.accent!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.danger!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.muted!, colors.surface!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has at least 3:1 for the quote's bar, which is a border", () => {
+    expect(contrast(colors.border!, colors.background!)).toBeGreaterThanOrEqual(3);
+  });
+});

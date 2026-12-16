@@ -18,6 +18,34 @@ export async function validateJson<T extends z.ZodType>(
       response: c.json({ error: "invalid", issues: [{ path: "", code: "invalid_json" }] }, 400),
     };
   }
+  return validateValue(c, schema, body);
+}
+
+/** Like `validateJson`, for a body that may be left out: an empty body is `{}`. */
+export async function validateOptionalJson<T extends z.ZodType>(
+  c: Context,
+  schema: T,
+): Promise<{ ok: true; data: z.output<T> } | { ok: false; response: Response }> {
+  const raw = await c.req.text();
+  let body: unknown = {};
+  if (raw.trim() !== "") {
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        response: c.json({ error: "invalid", issues: [{ path: "", code: "invalid_json" }] }, 400),
+      };
+    }
+  }
+  return validateValue(c, schema, body);
+}
+
+function validateValue<T extends z.ZodType>(
+  c: Context,
+  schema: T,
+  body: unknown,
+): { ok: true; data: z.output<T> } | { ok: false; response: Response } {
   const result = schema.safeParse(body);
   if (result.success) return { ok: true, data: result.data };
   const issues = result.error.issues.map((issue) => ({

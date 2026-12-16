@@ -67,9 +67,15 @@ export function AdminUserRow({
       ? t("admin.via.admin")
       : user.via.kind === "allowlist"
         ? t("admin.via.allowlist")
-        : user.via.inviterName === null
-          ? t("admin.via.invitationDeleted")
-          : t("admin.via.invitation", { name: user.via.inviterName });
+        : user.via.kind === "request"
+          ? user.via.backerName === null
+            ? t("admin.via.requestNoBacker")
+            : t("admin.via.request", { name: user.via.backerName })
+          : user.via.kind === "muniInvitation"
+            ? t("admin.via.muniInvitation")
+            : user.via.inviterName === null
+              ? t("admin.via.invitationDeleted")
+              : t("admin.via.invitation", { name: user.via.inviterName });
 
   const change = async () => {
     setBusy(true);

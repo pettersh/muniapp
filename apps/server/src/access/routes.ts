@@ -1,12 +1,25 @@
 import type { Context, Handler, Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import type { AppEnv } from "../app.js";
-import { decide, type ListAction, type MembershipLookup, type UserAction } from "./policy.js";
+import { joinPassCookieNames, joinProvider, type JoinPass, type JoinPasses } from "./join-pass.js";
+import {
+  decide,
+  decideRequester,
+  type ListAction,
+  type MembershipLookup,
+  type UserAction,
+} from "./policy.js";
 
-/** How a route is protected (contracts/access-layer.md, "Declaring routes"). */
+/**
+ * How a route is protected (contracts/access-layer.md, "Declaring routes"). `joinPass` comes in
+ * feature 7b: a person without an account with a valid join pass, who may reach only their own
+ * request (feature 7b contracts/access-layer.md).
+ */
 export type Access =
   | "public"
   | "signedIn"
   | "admin"
+  | "joinPass"
   | { list: ListAction; listId: (c: Context<AppEnv>) => string }
   | { user: UserAction };
 
@@ -54,6 +67,13 @@ export function protectedRoute(
 
   const guard: Handler<AppEnv> = async (c, next) => {
     if (access === "public") return next();
+    if (access === "joinPass") {
+      const requester = readRequester(c, Date.now());
+      c.set("requester", requester);
+      const decision = decideRequester(requester, "joinRequest.own");
+      if (decision.allow) return next();
+      return c.json({ error: "not_signed_in" }, 401);
+    }
     const actor = c.get("actor");
     const decision =
       access === "signedIn"
@@ -75,4 +95,34 @@ export function protectedRoute(
   handlers.add(handler);
   if (method === "all") app.all(path, guard, handler);
   else app.on(method.toUpperCase(), path, guard, handler);
+}
+
+/** A requester as the join routes see them: the checked pass and its fingerprint. */
+export interface JoinRequester {
+  pass: JoinPass;
+  fingerprint: string;
+  own: boolean;
+}
+
+/**
+ * The requester of this request, from the join pass cookie, or null when there is no valid pass
+ * (feature 7b research R1). A `__Secure-` cookie can only have been set over HTTPS, so both names
+ * are read.
+ */
+export function readRequester(c: Context<AppEnv>, now: number): JoinRequester | null {
+  return requesterFrom(
+    c.get("joinPasses") ?? null,
+    getCookie(c, joinPassCookieNames.secure) ?? getCookie(c, joinPassCookieNames.plain),
+    now,
+  );
+}
+
+export function requesterFrom(
+  passes: JoinPasses | null,
+  value: string | null | undefined,
+  now: number,
+): JoinRequester | null {
+  const pass = passes?.read(value, now) ?? null;
+  if (!pass || !passes) return null;
+  return { pass, fingerprint: passes.fingerprintOf(joinProvider, pass.s), own: pass.o };
 }

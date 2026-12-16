@@ -52,6 +52,7 @@ export const kari: MeResponse = {
   isAdmin: false,
   confirmDelete: true,
   picture: null,
+  openJoinRequests: null,
 };
 
 export const json =

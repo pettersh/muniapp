@@ -12,8 +12,14 @@ export const allowlistEmail = z
   .transform((value) => value.trim().toLowerCase())
   .pipe(z.email().max(allowlistEmailMaxLength));
 
-/** Body of `POST /api/admin/allowlist`. */
-export const addAllowlistBody = z.strictObject({ email: allowlistEmail });
+/**
+ * Body of `POST /api/admin/allowlist`. `confirmOverLimit` goes ahead when Muni is at its user limit
+ * (feature 7b FR-024); without it the server answers `409 over_limit` then.
+ */
+export const addAllowlistBody = z.strictObject({
+  email: allowlistEmail,
+  confirmOverLimit: z.boolean().optional(),
+});
 export type AddAllowlistBody = z.infer<typeof addAllowlistBody>;
 
 /** One address on the allowlist. */

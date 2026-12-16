@@ -11,6 +11,7 @@ import type { AppEnv } from "../app.js";
 import { protectedRoute } from "../access/routes.js";
 import type { Db } from "../db/client.js";
 import { user as userTable } from "../db/schema.js";
+import { openRequestCount } from "../join/signals.js";
 import type { WriteGate } from "../db/write-gate.js";
 import { validateJson } from "./validate.js";
 
@@ -18,6 +19,7 @@ function toMe(
   user: { id: string; name: string; email: string; language: string | null; image?: string | null },
   isAdmin: boolean,
   confirmDelete: boolean,
+  openJoinRequests: number | null = null,
 ): MeResponse {
   const language = languageSchema.safeParse(user.language);
   return {
@@ -30,6 +32,7 @@ function toMe(
     confirmDelete,
     // The user's own picture (ADR-025). This route only ever answers about the signed-in user.
     picture: profilePicture.safeParse(user.image).success ? user.image! : null,
+    openJoinRequests,
   };
 }
 
@@ -57,7 +60,9 @@ export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate 
       const { user } = c.get("session");
       const actor = c.get("actor");
       if (!user || !actor) return c.json({ error: "not_signed_in" }, 401);
-      return c.json(toMe(user, actor.isAdmin, confirmDeleteOf(deps.db, actor.userId)));
+      // The number of open requests to join, for the administrator only (feature 7b FR-010).
+      const open = actor.isAdmin && deps.db ? openRequestCount(deps.db, Date.now()) : null;
+      return c.json(toMe(user, actor.isAdmin, confirmDeleteOf(deps.db, actor.userId), open));
     },
   });
 
@@ -80,7 +85,8 @@ export function registerMe(app: Hono<AppEnv>, deps: { db?: Db; gate?: WriteGate 
       const user = db.select().from(userTable).where(eq(userTable.id, actor.userId)).get();
       if (!user) return c.json({ error: "not_signed_in" }, 401);
       c.get("log").info({ outcome: "profile_updated", fields: Object.keys(body.data) }, "profile");
-      return c.json(toMe(user, actor.isAdmin, user.confirmDelete));
+      const open = actor.isAdmin ? openRequestCount(db, Date.now()) : null;
+      return c.json(toMe(user, actor.isAdmin, user.confirmDelete, open));
     },
   });
 }

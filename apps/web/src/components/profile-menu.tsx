@@ -18,6 +18,9 @@ export function ProfileMenu({ me }: { me: MeResponse }) {
   const [close] = useState(() => () => setOpen(false));
   useBackButtonCloses(isOpen, close);
 
+  // The number of open requests to join, for the administrator (feature 7b FR-010).
+  const open = me.openJoinRequests ?? 0;
+
   // A chosen page replaces the menu's history entry, so "back" from it goes home.
   const replace = { replace: true };
 
@@ -51,9 +54,23 @@ export function ProfileMenu({ me }: { me: MeResponse }) {
             </li>
             {me.isAdmin ? (
               <li>
-                <Link href="/admin" routerOptions={replace} className="menu-link">
+                <Link
+                  href="/admin"
+                  routerOptions={replace}
+                  className="menu-link"
+                  aria-label={
+                    open > 0
+                      ? `${t("menu.admin")}, ${t("settings.about.requests", { count: open })}`
+                      : undefined
+                  }
+                >
                   <Icon name="personShield" />
                   {t("menu.admin")}
+                  {open > 0 ? (
+                    <span className="badge" aria-hidden="true">
+                      {open}
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             ) : null}

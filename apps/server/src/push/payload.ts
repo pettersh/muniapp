@@ -62,3 +62,47 @@ export function listDeletedPayload(
     lang: language,
   };
 }
+
+/**
+ * Told the administrator that a new request to join came in (feature 7b research R9, FR-009). No
+ * name, address or message: the page it opens shows them. Opens the admin page on the request.
+ */
+export function joinRequestPayload(requestId: string, language: Language): PushPayload {
+  return {
+    kind: "joinRequest",
+    title: translate(language, "notification.title"),
+    body: translate(language, "notification.joinRequest"),
+    tag: `joinRequest:${requestId}`,
+    url: `/admin?request=${requestId}`,
+    lang: language,
+  };
+}
+
+/** What happened to a backed request, for the backer's notification. */
+export type JoinOutcome = "approved" | "declined" | "expired";
+
+const joinOutcomeKeys = {
+  approved: "notification.joinApproved",
+  declined: "notification.joinDeclined",
+  expired: "notification.joinExpired",
+} as const;
+
+/**
+ * Told the backer how their guest's request ended (feature 7b research R9, FR-013). No name and no
+ * list name. Opens the list's members view, or the home page when the list is gone.
+ */
+export function joinDecidedPayload(
+  requestId: string,
+  outcome: JoinOutcome,
+  listId: string | null,
+  language: Language,
+): PushPayload {
+  return {
+    kind: "joinDecided",
+    title: translate(language, "notification.title"),
+    body: translate(language, joinOutcomeKeys[outcome]),
+    tag: `joinDecided:${requestId}`,
+    url: listId ? `/lists/${listId}/members` : "/",
+    lang: language,
+  };
+}

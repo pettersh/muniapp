@@ -94,3 +94,23 @@ describe("the profile menu (feature 3b US1, FR-003, FR-004)", () => {
     expect(await expectNoAxeViolations()).toEqual([]);
   });
 });
+
+describe("the badge on the Admin link (feature 7b FR-010)", () => {
+  it("shows the number of open requests, with the count in the link's name", async () => {
+    const { dialog } = await openMenu({ ...kari, isAdmin: true, openJoinRequests: 3 });
+    const link = within(dialog).getByRole("link", { name: "Admin, 3 requests to join" });
+    expect(link.querySelector(".badge")?.textContent).toBe("3");
+    expect(link.querySelector(".badge")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("says one request in the singular", async () => {
+    const { dialog } = await openMenu({ ...kari, isAdmin: true, openJoinRequests: 1 });
+    expect(within(dialog).getByRole("link", { name: "Admin, 1 request to join" })).toBeTruthy();
+  });
+
+  it("shows no badge without open requests", async () => {
+    const { dialog } = await openMenu({ ...kari, isAdmin: true, openJoinRequests: 0 });
+    const link = within(dialog).getByRole("link", { name: en["menu.admin"] });
+    expect(link.querySelector(".badge")).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { count } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../../src/db/schema.js";
 import { createTestApp, useFakeMicrosoft, type TestApp } from "../support/fake-microsoft.js";
+import { errorOf, passOf, passes } from "../support/join.js";
 
 const fake = useFakeMicrosoft();
 const kari = { email: "kari@example.com", name: "Kari Nordmann" };
@@ -41,7 +42,7 @@ describe("the sign-in handoff (contracts/http-api.md, research R3)", () => {
     expect((await browser.request("/api/me")).status).toBe(200);
   });
 
-  it("sets the handoff cookie on its own path for 10 minutes", async () => {
+  it("sets the handoff cookie on the auth path for 10 minutes", async () => {
     const t = createTestApp(fake());
     const browser = t.browser();
     const res = await browser.request("/api/auth/handoff/start", {
@@ -51,7 +52,7 @@ describe("the sign-in handoff (contracts/http-api.md, research R3)", () => {
     const cookie = res.headers.getSetCookie().find((c) => c.startsWith("muni.handoff="));
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
-    expect(cookie).toMatch(/Path=\/api\/auth\/handoff/);
+    expect(cookie).toMatch(/Path=\/api\/auth(;|$)/);
     expect(cookie).toMatch(/Max-Age=600/);
   });
 
@@ -250,5 +251,72 @@ describe("the sign-in handoff (contracts/http-api.md, research R3)", () => {
     const complete = await victim.follow(res.headers.get("location")!);
     expect(complete.location).toMatch(/^\/sign-in\?error=handoff_expired/);
     expect(sessions(t)).toHaveLength(0);
+  });
+});
+
+describe("the handoff's join state (feature 7b research R3, contracts/join-api.md)", () => {
+  const ola = { email: "ola@example.com", name: "Ola Nordmann" };
+
+  it("gives a refused person in the same cookie store an own pass, and uses the handoff up", async () => {
+    const t = createTestApp(fake());
+    const browser = t.browser();
+    const result = await browser.signIn(ola);
+    expect(errorOf(result.location)).toBe("join_needed");
+    expect(passOf(browser)).toMatchObject({ e: ola.email, o: true });
+    expect(handoffs(t)).toBe(0);
+    expect(browser.cookies.has("muni.handoff")).toBe(false);
+    expect(await (await browser.request("/api/auth/handoff/status")).json()).toEqual({
+      state: "none",
+    });
+  });
+
+  it("stores an own pass in the handoff when the callback lands in another cookie store", async () => {
+    const t = createTestApp(fake());
+    const app = t.browser();
+    const sheet = t.browser();
+    const result = await app.signIn(ola, { callbackIn: sheet });
+    expect(errorOf(result.location)).toBe("join_needed");
+    // The sheet's pass is not its own: it did not start the sign-in. No account was made.
+    expect(passOf(sheet)).toMatchObject({ e: ola.email, o: false });
+    expect(t.db.select().from(schema.user).all()).toEqual([]);
+    expect(t.db.select().from(schema.session).all()).toEqual([]);
+    const [handoff] = t.db.select().from(schema.signInHandoff).all();
+    expect(handoff?.userId).toBeNull();
+    expect(passes.read(handoff!.joinPass!, Date.now())).toMatchObject({ e: ola.email, o: true });
+    expect(passOf(app)).toBeNull();
+  });
+
+  it("answers join once to the app, sets its pass cookie, and then none", async () => {
+    const t = createTestApp(fake());
+    const app = t.browser();
+    await app.signIn(ola, { callbackIn: t.browser() });
+    const status = await app.request("/api/auth/handoff/status");
+    expect(await status.json()).toEqual({ state: "join" });
+    expect(status.headers.get("cache-control")).toBe("no-store");
+    expect(passOf(app)).toMatchObject({ e: ola.email, o: true });
+    expect(handoffs(t)).toBe(0);
+    expect(app.cookies.has("muni.handoff")).toBe(false);
+    expect(await (await app.request("/api/auth/handoff/status")).json()).toEqual({ state: "none" });
+    // The app can use its pass.
+    expect((await app.request("/api/join")).status).toBe(200);
+  });
+
+  it("gives the pass only to the browser that holds the handoff cookie", async () => {
+    const t = createTestApp(fake());
+    await t.browser().signIn(ola, { callbackIn: t.browser() });
+    const stranger = t.browser();
+    expect(await (await stranger.request("/api/auth/handoff/status")).json()).toEqual({
+      state: "none",
+    });
+    expect(passOf(stranger)).toBeNull();
+    expect(handoffs(t)).toBe(1);
+  });
+
+  it("holds no personal data after the handoff's 10 minutes", async () => {
+    const t = createTestApp(fake());
+    const app = t.browser();
+    await app.signIn(ola, { callbackIn: t.browser() });
+    vi.useFakeTimers({ now: Date.now() + 11 * 60 * 1000, toFake: ["Date"] });
+    expect(await (await app.request("/api/auth/handoff/status")).json()).toEqual({ state: "none" });
   });
 });

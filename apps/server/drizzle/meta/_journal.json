@@ -50,6 +50,13 @@
       "when": 1797373422434,
       "tag": "0006_admin_page",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797426848778,
+      "tag": "0007_invite_only",
+      "breakpoints": true
     }
   ]
 }

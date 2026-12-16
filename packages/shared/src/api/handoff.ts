@@ -27,8 +27,12 @@ export const handoffStartResponse = z.object({ handoffId: z.string() });
 
 export type HandoffStartResponse = z.infer<typeof handoffStartResponse>;
 
+/**
+ * `join` (feature 7b): the sign-in was refused because the person has no account, and the server
+ * has set this browser's join pass. The app opens `/join` (research R3).
+ */
 export const handoffStatusResponse = z.object({
-  state: z.enum(["waiting", "code_needed", "none"]),
+  state: z.enum(["waiting", "code_needed", "join", "none"]),
 });
 
 export type HandoffStatusResponse = z.infer<typeof handoffStatusResponse>;

@@ -18,6 +18,7 @@ import {
 } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { AboutCard } from "../components/about-card";
 import { Icon } from "../components/icon";
 import { NotificationsCard } from "../components/notifications-card";
 import { Page } from "../components/page";
@@ -305,6 +306,8 @@ export function SettingsPage() {
           {t("deleteAccount.title")}
         </Link>
       </section>
+
+      <AboutCard />
     </Page>
   );
 }

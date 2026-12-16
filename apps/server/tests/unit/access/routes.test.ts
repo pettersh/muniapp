@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { JoinPasses, passFor } from "../../../src/access/join-pass.js";
 import { declaredRoutes, isDeclaredHandler, protectedRoute } from "../../../src/access/routes.js";
 import { createApp, type AppEnv } from "../../../src/app.js";
 import { Health } from "../../../src/health.js";
@@ -129,5 +130,53 @@ describe("every /api route declares its access (SV-03)", () => {
     expect((await app.request("/api/lists/1", { headers: { "x-who": "ola" } })).status).toBe(403);
     expect((await app.request("/api/lists/1", { headers: { "x-who": "admin" } })).status).toBe(403);
     expect((await app.request("/api/lists/1", { headers: { "x-who": "kari" } })).status).toBe(200);
+  });
+
+  it("runs a joinPass route only with a valid pass, and never sets an actor (feature 7b)", async () => {
+    const passes = new JoinPasses("test".repeat(12));
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      c.set("actor", null);
+      c.set("joinPasses", passes);
+      c.set("requester", null);
+      return next();
+    });
+    protectedRoute(app, {
+      method: "get",
+      path: "/api/join",
+      access: "joinPass",
+      handler: (c) =>
+        c.json({
+          actor: c.get("actor"),
+          own: c.get("requester")?.own,
+          fp: c.get("requester")?.fingerprint,
+        }),
+    });
+    const pass = passFor(
+      {
+        subject: "s1",
+        name: "Ola",
+        email: "ola@example.com",
+        invitationId: null,
+        muniInvitationId: null,
+        own: false,
+      },
+      Date.now(),
+    );
+    const signed = passes.sign(pass);
+    const forged = new JoinPasses("other".repeat(10)).sign(pass);
+
+    expect((await app.request("/api/join")).status).toBe(401);
+    const refused = await app.request("/api/join", { headers: { cookie: `muni.join=${forged}` } });
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({ error: "not_signed_in" });
+
+    const ok = await app.request("/api/join", { headers: { cookie: `muni.join=${signed}` } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({
+      actor: null,
+      own: false,
+      fp: passes.fingerprintOf("microsoft", "s1"),
+    });
   });
 });

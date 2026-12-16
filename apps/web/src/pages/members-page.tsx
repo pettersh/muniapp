@@ -43,6 +43,7 @@ async function shareLink(text: string, url: string): Promise<"shared" | "copied"
 }
 
 type Confirm =
+  | { kind: "waiting"; invitationId: string; name: string }
   | { kind: "remove"; userId: string; name: string }
   | { kind: "makeOwner"; userId: string; name: string }
   | { kind: "leave" };
@@ -110,7 +111,11 @@ function MembersView({ list }: { list: ListRow }) {
       return;
     }
     const url = `${window.location.origin}/invite#${result.value.token}`;
-    const outcome = await shareLink(t("members.shareText", { name: list.name }), url);
+    // The text says that a person new to Muni is approved first (feature 7b FR-002).
+    const outcome = await shareLink(
+      `${t("members.shareText", { name: list.name })} ${t("shareText.newPeople")}`,
+      url,
+    );
     if (outcome === "copied") storeMessages.emit({ kind: "info", text: t("members.linkCopied") });
     if (outcome === "failed") storeMessages.emit({ kind: "info", text: t("members.shareFailed") });
     void loadInvitations();
@@ -133,7 +138,14 @@ function MembersView({ list }: { list: ListRow }) {
     setConfirm(null);
     setProblem(null);
     setBusy(true);
-    if (action.kind === "remove") {
+    if (action.kind === "waiting") {
+      // Revoking an invitation with an open request withdraws the request too (FR-007).
+      const result = await revokeInvitation(list.id, action.invitationId);
+      setBusy(false);
+      if (!result.ok) return say(result.reason);
+      announce(t("members.waiting.withdrawn"));
+      void loadInvitations();
+    } else if (action.kind === "remove") {
       const result = await removeMember(list.id, action.userId);
       setBusy(false);
       if (!result.ok) return say(result.reason);
@@ -192,6 +204,7 @@ function MembersView({ list }: { list: ListRow }) {
             {t("members.invite")}
           </h2>
           <p className="muted">{t("members.inviteHint")}</p>
+          <p className="muted invite-only-note">{t("inviteOnly.approvalNeeded")}</p>
           <Button className="button" onPress={() => void invite()} isPending={busy}>
             {t("members.invite")}
           </Button>
@@ -202,25 +215,49 @@ function MembersView({ list }: { list: ListRow }) {
             <p className="muted">{t("members.invitationsNone")}</p>
           ) : invitations ? (
             <ul className="invitations" aria-labelledby="invitations-heading">
-              {invitations.map((invitation) => (
-                <li key={invitation.id} className="invitation-row">
-                  <span>
-                    {t("members.invitationDates", {
-                      created: formatDate(invitation.createdAt),
-                      expires: formatDate(invitation.expiresAt),
-                    })}
-                  </span>
-                  <Button
-                    className="button button-secondary"
-                    aria-label={t("members.revokeLabel", {
-                      created: formatDate(invitation.createdAt),
-                    })}
-                    onPress={() => void revoke(invitation)}
-                  >
-                    {t("members.revoke")}
-                  </Button>
-                </li>
-              ))}
+              {invitations.map((invitation) =>
+                invitation.state === "waiting" ? (
+                  <li key={invitation.id} className="invitation-row">
+                    {/* The name is as the person gave it at sign-in: plain text, never a link. */}
+                    <span>
+                      {t("members.waiting.entry", { name: invitation.requesterName ?? "" })}
+                    </span>
+                    <Button
+                      className="button button-secondary"
+                      aria-label={t("members.waiting.revokeLabel", {
+                        name: invitation.requesterName ?? "",
+                      })}
+                      onPress={() =>
+                        setConfirm({
+                          kind: "waiting",
+                          invitationId: invitation.id,
+                          name: invitation.requesterName ?? "",
+                        })
+                      }
+                    >
+                      {t("members.revoke")}
+                    </Button>
+                  </li>
+                ) : (
+                  <li key={invitation.id} className="invitation-row">
+                    <span>
+                      {t("members.invitationDates", {
+                        created: formatDate(invitation.createdAt),
+                        expires: formatDate(invitation.expiresAt),
+                      })}
+                    </span>
+                    <Button
+                      className="button button-secondary"
+                      aria-label={t("members.revokeLabel", {
+                        created: formatDate(invitation.createdAt),
+                      })}
+                      onPress={() => void revoke(invitation)}
+                    >
+                      {t("members.revoke")}
+                    </Button>
+                  </li>
+                ),
+              )}
             </ul>
           ) : null}
         </section>

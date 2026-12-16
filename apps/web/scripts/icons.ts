@@ -43,6 +43,7 @@ const icons: Array<[string, "regular" | "filled"]> = [
   ["star", "filled"],
   ["star", "regular"],
   ["text_bullet_list_ltr", "regular"],
+  ["warning", "regular"],
   ["weather_sunny", "regular"],
 ];
 

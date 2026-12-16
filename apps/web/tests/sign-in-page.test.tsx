@@ -49,7 +49,14 @@ describe("the sign-in page (US1)", () => {
 
   it("has a message for every sign-in error code", () => {
     for (const code of signInErrorCodes) {
-      expect(code in messages || code === "wrong_code" || code === "unavailable", code).toBe(true);
+      // `join_needed` has no message: the page goes on to /join (feature 7b).
+      expect(
+        code in messages ||
+          code === "wrong_code" ||
+          code === "unavailable" ||
+          code === "join_needed",
+        code,
+      ).toBe(true);
     }
   });
 
@@ -199,4 +206,84 @@ describe("the sign-in page (US1)", () => {
       expect(await expectNoAxeViolations()).toEqual([]);
     },
   );
+});
+
+describe("invite only on the sign-in page (feature 7b US1, FR-002, FR-003)", () => {
+  it("always says that Muni is by invitation only", async () => {
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: null, adminName: null }),
+    });
+    await renderApp("/sign-in");
+    expect(await screen.findByText(en["inviteOnly.line"])).toBeTruthy();
+  });
+
+  it("says it also when About cannot be reached", async () => {
+    mockApi({ ...signedOut, ...available, "GET /api/about": () => "offline" });
+    await renderApp("/sign-in");
+    expect(await screen.findByText(en["inviteOnly.line"])).toBeTruthy();
+  });
+
+  it("shows the administrator's \"Run by\" text when it is set, and no administrator's name", async () => {
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: "Run by the Hvammen family", adminName: null }),
+    });
+    await renderApp("/sign-in");
+    expect(await screen.findByText("Run by the Hvammen family")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Petter");
+  });
+
+  it("goes on to /join, keeping nothing of the error, for join_needed", async () => {
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: null, adminName: null }),
+      "GET /api/join": json({ error: "not_signed_in" }, 401),
+    });
+    await renderApp("/sign-in?error=join_needed");
+    await waitFor(() => expect(current.location).toBe("/join"));
+    expect(current.location).not.toContain("error");
+  });
+
+  it("shows the changed text for an older not_invited link", async () => {
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: null, adminName: null }),
+    });
+    await renderApp("/sign-in?error=not_invited");
+    expect(
+      (await screen.findAllByRole("alert")).some(
+        (el) => el.textContent === "Muni is by invitation only. Sign in again to ask to join.",
+      ),
+    ).toBe(true);
+  });
+
+  it("opens /join when the handoff says join", async () => {
+    sessionStorage.setItem(signInProgressKey, "/");
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: null, adminName: null }),
+      "GET /api/auth/handoff/status": json({ state: "join" }),
+      "GET /api/join": json({ error: "not_signed_in" }, 401),
+    });
+    await renderApp("/sign-in");
+    await waitFor(() => expect(current.location).toBe("/join"));
+    expect(sessionStorage.getItem(signInProgressKey)).toBeNull();
+  });
+
+  it.each([["en"], ["nb"]])("has no axe violations in %s", async (language) => {
+    mockApi({
+      ...signedOut,
+      ...available,
+      "GET /api/about": json({ runBy: "Run by the Hvammen family", adminName: null }),
+    });
+    await renderApp("/sign-in", [language]);
+    await screen.findByText("Run by the Hvammen family");
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
 });

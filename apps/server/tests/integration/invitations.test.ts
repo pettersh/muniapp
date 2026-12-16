@@ -1,3 +1,4 @@
+import { passOf } from "../support/join.js";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../src/db/schema.js";
@@ -199,7 +200,9 @@ describe("invitations of a blocked user (feature 7 FR-013)", () => {
       { email: "nina@example.com", name: "Nina" },
       { invitation: token, returnTo: "/invite" },
     );
-    expect(result.location).toContain("error=not_invited");
+    // No account in any case (feature 7b), and the pass carries no invitation that is blocked.
+    expect(result.location).toContain("error=join_needed");
+    expect(passOf(newcomer)?.i).toBeNull();
     expect(
       t.db.select().from(schema.user).where(eq(schema.user.email, "nina@example.com")).get(),
     ).toBeUndefined();

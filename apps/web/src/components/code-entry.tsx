@@ -2,6 +2,7 @@ import { handoffRedeemRequest, handoffStatusResponse } from "@muni/shared";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Form, Input, Label, Text, TextField } from "react-aria-components";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { api, ApiError, OfflineError } from "../api";
 import { endSignIn, signInInProgress } from "../sign-in-flow";
 
@@ -12,6 +13,7 @@ import { endSignIn, signInInProgress } from "../sign-in-flow";
  */
 export function CodeEntry({ onSignedIn }: { onSignedIn: (returnTo: string) => void }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [needed, setNeeded] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +28,13 @@ export function CodeEntry({ onSignedIn }: { onSignedIn: (returnTo: string) => vo
         await api("/api/auth/handoff/status", { redirectOnUnauthorized: false }),
       );
       if (state === "code_needed") setNeeded(true);
+      if (state === "join") {
+        // The sign-in was refused because the person has no account: the server has set this
+        // browser's join pass, and the join page goes on from there (feature 7b research R3).
+        endSignIn();
+        void navigate("/join", { replace: true });
+        return;
+      }
       if (state === "none") {
         endSignIn();
         // The sign-in may have finished in this browser: go on if there is a session.
@@ -39,7 +48,7 @@ export function CodeEntry({ onSignedIn }: { onSignedIn: (returnTo: string) => vo
     } catch {
       // Offline or unavailable: try again the next time the app becomes visible.
     }
-  }, [onSignedIn]);
+  }, [onSignedIn, navigate]);
 
   useEffect(() => {
     void check();

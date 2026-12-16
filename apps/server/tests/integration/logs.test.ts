@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createTestApp, graph, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { sweepRequests } from "../../src/join/sweep.js";
+import { PushSender } from "../../src/push/send.js";
+import * as schema from "../../src/db/schema.js";
+import { createTestApp, graph, oidFor, useFakeMicrosoft } from "../support/fake-microsoft.js";
+import { askToJoin, signInRefused } from "../support/join.js";
 import { startFakePushService } from "../support/fake-push-service.js";
 import { openLive } from "../support/live.js";
 import {
@@ -88,7 +92,7 @@ describe("no personal data in the logs", () => {
     }
     expect(log).not.toMatch(/@example\.com/i);
     expect(log).not.toContain("data:image");
-    expect(log).toContain('"reason":"not_invited"');
+    expect(log).toContain('"reason":"join_needed"');
   });
 
   /**
@@ -373,6 +377,125 @@ describe("no personal data in the logs", () => {
     expect(log).toContain("account_blocked");
     for (const secret of secrets) {
       expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+  });
+});
+
+/**
+ * Feature 7b FR-032, SC-008: after refused sign-ins, requests, withdrawals, decisions, expiries,
+ * invitations to Muni and setting changes, the logs hold no name, address, message, Microsoft
+ * subject, fingerprint, token or list name.
+ */
+describe("no personal data in the logs: invite only (feature 7b)", () => {
+  it("logs none of what a requester or an invitation carries", async () => {
+    const t = createTestApp(fake(), { allowedEmails: "kari@example.com" });
+    const administrator = await signedIn(t, { email: "admin@example.com", name: "Ada Admin" });
+    const owner = await signedIn(t, { email: "kari@example.com", name: "Kari Nordmann" });
+    const listId = await createList(owner, "Holiday packing");
+    const link = await invite(owner, listId);
+
+    const secrets = new Set<string>([
+      "nina@example.com",
+      "Nina Newcomer",
+      "nils@example.com",
+      "Nils Newcomer",
+      "nora@example.com",
+      "Nora Newcomer",
+      "A secret message",
+      "Another secret message",
+      "Holiday packing",
+      "Run by a secret family",
+      link.token,
+      oidFor("nina@example.com"),
+      oidFor("nils@example.com"),
+      oidFor("nora@example.com"),
+    ]);
+
+    // A backed request, approved. The person's link is spent.
+    const nina = await signInRefused(
+      t,
+      { email: "nina@example.com", name: "Nina Newcomer" },
+      {
+        invitation: link.token,
+      },
+    );
+    await askToJoin(nina, "A secret message");
+    const [first] = t.db.select().from(schema.joinRequest).all();
+    secrets.add(first!.identityFingerprint!);
+    await administrator.request(`/api/admin/requests/${first!.id}/approve`, {
+      method: "POST",
+      json: {},
+    });
+
+    // A request without a backer, declined, and a withdrawn one.
+    const nils = await signInRefused(t, { email: "nils@example.com", name: "Nils Newcomer" });
+    await askToJoin(nils, "Another secret message");
+    const second = t.db
+      .select()
+      .from(schema.joinRequest)
+      .all()
+      .find((r) => r.status === "open")!;
+    secrets.add(second.identityFingerprint!);
+    await administrator.request(`/api/admin/requests/${second.id}/decline`, {
+      method: "POST",
+      json: {},
+    });
+    const nora = await signInRefused(t, { email: "nora@example.com", name: "Nora Newcomer" });
+    await askToJoin(nora, "A secret message");
+    secrets.add(
+      t.db
+        .select()
+        .from(schema.joinRequest)
+        .all()
+        .find((r) => r.status === "open")!.identityFingerprint!,
+    );
+    await nora.request("/api/join/request", { method: "DELETE" });
+    await nora.request("/api/join", { method: "DELETE" });
+
+    // An expiry, through the sweep.
+    const late = await signInRefused(t, { email: "nils@example.com", name: "Nils Newcomer" });
+    void late;
+    await sweepRequests(
+      {
+        db: t.db,
+        gate: t.gate,
+        push: new PushSender({ mode: "not_configured" }),
+        logger: t.logger,
+        rules: t.rules,
+      },
+      Date.now() + 40 * 24 * 3600 * 1000,
+    );
+
+    // An invitation to Muni, used; and the settings changed.
+    const created = await administrator.request("/api/admin/invitations", {
+      method: "POST",
+      json: {},
+    });
+    const muni = (await created.json()) as { token: string };
+    secrets.add(muni.token);
+    const joiner = await signInRefused(
+      t,
+      { email: "nora@example.com", name: "Nora Newcomer" },
+      {
+        muniInvitation: muni.token,
+      },
+    );
+    await joiner.request("/api/auth/join/accept", { method: "POST", json: {} });
+    await administrator.request("/api/admin/settings", {
+      method: "PATCH",
+      json: { runBy: "Run by a secret family", userLimit: 30 },
+    });
+    await administrator.request("/api/admin/settings");
+
+    const log = t.logLines.join("\n");
+    expect(t.logLines.length).toBeGreaterThan(20);
+    for (const secret of secrets) {
+      expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+    expect(log).not.toMatch(/@example\.com/i);
+    // The outcomes are there.
+    for (const outcome of ["join_needed", "created", "declined", "approved", "updated"]) {
+      expect(log, outcome).toContain(outcome);
     }
   });
 });

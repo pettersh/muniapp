@@ -15,6 +15,7 @@ import type { Db } from "../db/client.js";
 import { signInHandoff, type SignInHandoffRow } from "../db/schema.js";
 import type { WriteGate } from "../db/write-gate.js";
 import type { Logger } from "../logger.js";
+import { joinPassCookie } from "../access/join-pass.js";
 import { handoffPageCsp, renderHandoffPage } from "./handoff-page.js";
 
 /** How long a handoff lives (data-model.md SignInHandoff.expiresAt). */
@@ -24,9 +25,41 @@ export const maxCodeAttempts = 5;
 /** How long a confirmed session lives from its last refresh (research R4). */
 export const sessionLifetimeSeconds = 90 * 24 * 60 * 60;
 
-const cookiePath = "/api/auth/handoff";
+/**
+ * The handoff cookie is sent to every Better Auth path, not only `/api/auth/handoff`, so that the
+ * sign-in callback can tell whether it landed in the cookie store that started the sign-in. A
+ * refused callback needs that to make a join pass that is "own" (feature 7b research R4).
+ */
+const cookiePath = "/api/auth";
 
 type Endpoint = GenericEndpointContext;
+
+/** The handoff cookie's name: `__Secure-` over HTTPS (contracts/http-api.md). */
+export const handoffCookieName = (secure: boolean) =>
+  secure ? "__Secure-muni.handoff" : "muni.handoff";
+
+/**
+ * The handoff a cookie value names, when its secret matches and it has not expired. Reads only: the
+ * sign-in callback uses it to tell whether it landed in the cookie store that started the sign-in
+ * (feature 7b research R4).
+ */
+export function handoffForCookie(
+  db: Db,
+  value: string | undefined | null,
+  now = Date.now(),
+): SignInHandoffRow | undefined {
+  if (!value) return undefined;
+  const [id, secret] = value.split(".");
+  if (!id || !secret) return undefined;
+  const row = handoffById(db, id, now);
+  return row && sameHash(row.secretHash, sha256(secret)) ? row : undefined;
+}
+
+/** A handoff that has not expired, by ID. */
+export function handoffById(db: Db, id: string, now = Date.now()): SignInHandoffRow | undefined {
+  const row = db.select().from(signInHandoff).where(eq(signInHandoff.id, id)).get();
+  return row && row.expiresAt.getTime() > now ? row : undefined;
+}
 
 export interface HandoffOptions {
   db: Db;
@@ -57,9 +90,7 @@ export function handoffPlugin({ db, gate, logger }: HandoffOptions) {
     gate.run(() => db.delete(signInHandoff).where(lt(signInHandoff.expiresAt, new Date())).run());
 
   const cookieName = (ctx: Endpoint) =>
-    ctx.context.authCookies.sessionToken.attributes.secure
-      ? "__Secure-muni.handoff"
-      : "muni.handoff";
+    handoffCookieName(ctx.context.authCookies.sessionToken.attributes.secure ?? false);
   const cookieAttributes = (ctx: Endpoint) => ({
     httpOnly: true,
     secure: ctx.context.authCookies.sessionToken.attributes.secure ?? false,
@@ -181,10 +212,23 @@ export function handoffPlugin({ db, gate, logger }: HandoffOptions) {
         const handoff = fromCookie(ctx);
         const state: HandoffStatusResponse["state"] = !handoff
           ? "none"
-          : handoff.userId && handoff.codeHash
-            ? "code_needed"
-            : "waiting";
+          : handoff.joinPass
+            ? "join"
+            : handoff.userId && handoff.codeHash
+              ? "code_needed"
+              : "waiting";
         if (state === "none") clearCookie(ctx);
+        if (handoff && state === "join" && handoff.joinPass) {
+          // The sign-in was refused because the person has no account (feature 7b research R3).
+          // This browser holds the handoff cookie, so it gets the join pass, once. The handoff is
+          // deleted with the personal data it held.
+          const secure = ctx.context.authCookies.sessionToken.attributes.secure ?? false;
+          const cookie = joinPassCookie(secure);
+          ctx.setCookie(cookie.name, handoff.joinPass, cookie.attributes);
+          remove(handoff.id);
+          clearCookie(ctx);
+          log.info({ outcome: "join_pass_handed_over" }, "sign-in handoff");
+        }
         ctx.setHeader("cache-control", "no-store");
         return ctx.json({ state } satisfies HandoffStatusResponse);
       }),

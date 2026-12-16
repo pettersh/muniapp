@@ -28,7 +28,7 @@ param customDomain string = ''
 ])
 param domainStage string = 'none'
 
-@description('Gets the budget alerts.')
+@description('Gets the budget and health alerts.')
 param alertEmail string
 
 @description('Monthly budget, in the subscription\'s billing currency (HO-06).')
@@ -124,6 +124,17 @@ module containerApp 'modules/container-app.bicep' = {
     keyVaultUri: keyVault.outputs.keyVaultUri
     signInSecrets: signInSecrets
     secretsStamp: secretsStamp
+    tags: tags
+  }
+}
+
+module alerts 'modules/alerts.bicep' = {
+  name: 'alerts'
+  params: {
+    location: location
+    environmentName: environmentName
+    workspaceId: monitoring.outputs.workspaceId
+    alertEmail: alertEmail
     tags: tags
   }
 }

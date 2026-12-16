@@ -233,6 +233,7 @@ if [[ "${what_if}" == true ]]; then
   write_parameters "${domain_stages[-1]}"
   log "what-if for ${version} in ${resource_group}; nothing will be changed"
   log "sign-in: ${SIGN_IN_STATE}; push: ${PUSH_STATE}; Key Vault secrets referenced: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${SIGN_IN_SECRETS}")"
+  log "alerts: on, sent to the alert email address"
   az_ deployment group what-if --resource-group "${resource_group}" --name "${deployment_name}" \
     --template-file "${script_dir}/main.bicep" --parameters "@${work}/parameters.json" >&2 ||
     deploy_failed "what-if failed"
@@ -325,6 +326,7 @@ if [[ "${PUSH_STATE}" != "configured" ]]; then
   SECRETS_VAULT="${SECRETS_VAULT:-$(output keyVaultName)}"
   secrets_print_push_next_steps
 fi
+log "alerts: on, sent to the alert email address"
 if [[ "${json}" == true ]]; then
   jq -n --arg version "${version}" --arg url "${url}" --arg id "${verification_id}" \
     --arg signIn "${SIGN_IN_STATE}" \

@@ -161,3 +161,9 @@ deploy() {
   deploy --settings "${SETTINGS}" --version "sha-${HEAD_SHA}" --what-if
   [[ "${output}" != *"operator@example.com"* ]]
 }
+
+@test "the alerts line is printed, without the email address" {
+  deploy --settings "${SETTINGS}" --version "sha-${HEAD_SHA}" --what-if
+  [[ "${output}" == *"deploy: alerts: on, sent to the alert email address"* ]]
+  [[ "${output}" != *"operator@example.com"* ]]
+}

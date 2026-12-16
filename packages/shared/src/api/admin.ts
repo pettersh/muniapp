@@ -188,3 +188,11 @@ export const updateSettingsBody = z
     }
   });
 export type UpdateSettingsBody = z.input<typeof updateSettingsBody>;
+
+/** The problems `POST /api/admin/alert-test` can act out (feature 8 research R12). */
+export const alertTestKinds = ["replication", "late-reminder", "reminder-check", "server-errors"] as const;
+export type AlertTestKind = (typeof alertTestKinds)[number];
+
+/** Body of `POST /api/admin/alert-test`. */
+export const alertTestBody = z.strictObject({ alert: z.enum(alertTestKinds) });
+export type AlertTestBody = z.infer<typeof alertTestBody>;

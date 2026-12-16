@@ -3,6 +3,7 @@
 import type { Server } from "node:http";
 import { serve, type ServerType } from "@hono/node-server";
 import { liveLookup } from "./access/membership.js";
+import type { AlertTargets } from "./admin/alert-test.js";
 import { createApp } from "./app.js";
 import { AccessRules } from "./auth/access-rules.js";
 import { AllowlistStore } from "./auth/allowlist-store.js";
@@ -146,6 +147,7 @@ async function main(): Promise<void> {
       logger.warn("push is turned off: VAPID keys missing");
     }
     const push = new PushSender(config.push, { counters });
+    const alertTargets: AlertTargets = { watch, counters };
 
     const app = createApp({
       version: config.appVersion,
@@ -160,12 +162,14 @@ async function main(): Promise<void> {
       liveHub,
       push,
       counters,
+      alertTargets,
     });
     server = await listen(app.fetch, config.port);
     instruments().startDuration.record(Date.now() - began);
     // The reminder sender (ADR-026): a timer that runs only while this instance holds the lease.
     reminders = new ReminderSender({ db, gate: backup.gate, push, hub: liveHub, logger });
     reminders.start();
+    alertTargets.reminders = reminders;
     // The sweep of requests to join (feature 7b research R8): at start and every hour, only while
     // this instance holds the lease. Notices go through the same push pool as reminders.
     const sweep = () => runSweep({ db, gate: backup.gate, push, logger, rules }, logger);

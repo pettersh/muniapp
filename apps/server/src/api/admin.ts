@@ -1,5 +1,6 @@
 import {
   addAllowlistBody,
+  alertTestBody,
   approveRequestBody,
   confirmOverLimitBody,
   updateSettingsBody,
@@ -17,6 +18,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.js";
 import { protectedRoute } from "../access/routes.js";
+import { runAlertTest, type AlertTargets } from "../admin/alert-test.js";
 import { blockUser, unblockUser } from "../admin/block.js";
 import { readUsageStats } from "../admin/stats.js";
 import { readAdminUsers } from "../admin/users.js";
@@ -48,6 +50,8 @@ export interface AdminDeps {
   /** For the notification to a backer (feature 7b research R9). */
   push?: PushSender;
   logger?: Logger;
+  /** What the alert test acts on (feature 8). */
+  alertTargets?: AlertTargets;
 }
 
 const userIdParam = z.uuid();
@@ -269,6 +273,22 @@ export function registerAdmin(app: Hono<AppEnv>, deps: AdminDeps = { allowlist: 
       }
       afterDecision(result.notice, id.data, "declined");
       c.get("log").info({ outcome: "declined", joinedList: false }, "join request decide");
+      return c.body(null, 204);
+    },
+  });
+
+  // Proves the alerts (feature 8 research R12): the server records what a rule watches, as if the
+  // problem happened. The log holds the kind only.
+  protectedRoute(app, {
+    method: "post",
+    path: "/api/admin/alert-test",
+    access: "admin",
+    handler: async (c) => {
+      const body = await validateJson(c, alertTestBody);
+      if (!body.ok) return body.response;
+      const started = runAlertTest(body.data.alert, deps.alertTargets ?? {}, Date.now());
+      if (!started) return c.json({ error: "unavailable" }, 503);
+      c.get("log").info({ alert: body.data.alert }, "alert test");
       return c.body(null, 204);
     },
   });

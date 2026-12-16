@@ -3,6 +3,7 @@
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
 import { randomUUID } from "node:crypto";
 import type { PushSender } from "../../src/push/send.js";
+import type { AlertTargets } from "../../src/admin/alert-test.js";
 import type { HealthCounters } from "../../src/health/counters.js";
 import type { LiveHub } from "../../src/live/hub.js";
 import { afterAll, beforeAll, beforeEach } from "vitest";
@@ -92,6 +93,8 @@ export interface TestAppOptions {
   counters?: HealthCounters;
   /** The live hub, to read the number of open streams (feature 8). */
   liveHub?: LiveHub;
+  /** What the alert test acts on (feature 8). */
+  alertTargets?: AlertTargets;
 }
 
 /** Who added the seeded addresses: no user, since the tests start with none (ADR-024). */
@@ -149,6 +152,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     ADMIN_EMAIL: options.adminEmail ?? "admin@example.com",
   });
   const gate = options.gate ?? WriteGate.alwaysOpen();
+  const alertTargets: AlertTargets = options.alertTargets ?? {};
   seedAllowlist(database, options.allowedEmails ?? "kari@example.com");
   const rules = new AccessRules({
     adminEmail: config.access.adminEmail,
@@ -175,6 +179,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     push: options.push,
     counters: options.counters,
     liveHub: options.liveHub,
+    alertTargets,
   });
   return {
     app,
@@ -185,6 +190,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     sqlite: database.sqlite,
     logLines,
     logger,
+    alertTargets,
     gate,
     fake,
     /** A new browser with its own cookies and its own client address. */

@@ -33,6 +33,13 @@ describe("access to the admin routes, as each actor (feature 7 FR-019, SC-005)",
     ["GET /api/admin", "GET", () => "/api/admin", undefined, [200, 403, 401, 401]],
     ["GET /api/admin/usage", "GET", () => "/api/admin/usage", undefined, [200, 403, 401, 401]],
     [
+      "POST alert test",
+      "POST",
+      () => "/api/admin/alert-test",
+      { alert: "late-reminder" },
+      [204, 403, 401, 401],
+    ],
+    [
       "PUT block another user",
       "PUT",
       (id: string) => `/api/admin/users/${id}/block`,

@@ -12,6 +12,7 @@ import type { Actor } from "./access/policy.js";
 import { JoinPasses } from "./access/join-pass.js";
 import { protectedRoute, type JoinRequester } from "./access/routes.js";
 import { registerAccount } from "./account/delete.js";
+import type { AlertTargets } from "./admin/alert-test.js";
 import { registerAdmin } from "./api/admin.js";
 import { registerCompleted } from "./api/completed.js";
 import { registerJoin } from "./api/join.js";
@@ -72,6 +73,8 @@ export interface AppOptions {
   push?: PushSender;
   /** The error counters of the health section (feature 8). Default: none are kept. */
   counters?: HealthCounters;
+  /** What the alert test acts on (feature 8). `main.ts` fills in the reminder sender later. */
+  alertTargets?: AlertTargets;
 }
 
 export type AppEnv = {
@@ -209,6 +212,7 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     rules,
     push,
     logger,
+    alertTargets: options.alertTargets,
   });
   registerJoin(app, { db: options.db, gate: options.gate, rules, push, logger });
   registerPush(app, { db: options.db, gate: options.gate, hub: liveHub, push, logger });

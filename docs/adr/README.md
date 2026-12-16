@@ -35,3 +35,4 @@ New ADR: copy [template.md](template.md), give it the next free number and add i
 | [ADR-025](0025-profile-picture-from-the-sign-in-account.md) | Profile picture from the sign-in account | Accepted |
 | [ADR-026](0026-reminders-checked-by-the-always-running-server.md) | Reminders checked by the always-running server | Accepted |
 | [ADR-027](0027-invite-only-with-requests-approved-by-the-administrator.md) | Invite only, with requests approved by the administrator | Accepted |
+| [ADR-028](0028-reading-cost-from-azure-with-the-apps-identity.md) | Reading cost from Azure with the app's identity | Accepted |

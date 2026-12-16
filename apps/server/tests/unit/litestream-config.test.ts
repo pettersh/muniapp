@@ -36,6 +36,16 @@ describe("litestream.yml.template", () => {
     expect(config).toMatch(/snapshot:\n\s+interval: 24h\n\s+retention: 720h/);
   });
 
+  it("keeps copies for 30 days, in the template and in restore.sh (feature 8 FR-031)", () => {
+    const restore = fs.readFileSync(
+      new URL("../../../../infra/restore.sh", import.meta.url),
+      "utf8",
+    );
+    for (const text of [template, restore]) {
+      expect(text).toMatch(/snapshot:\n\s+interval: 24h\n\s+retention: 720h/);
+    }
+  });
+
   it("serves Litestream's metrics on the loopback address only (feature 8 research R7)", () => {
     const config = renderConfig(template, {
       ...values,

@@ -302,15 +302,15 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 10
 
-- [ ] T080 [P] [US10] Extend `apps/server/tests/unit/litestream-config.test.ts` so that it names FR-031, and checks `snapshot.retention: 720h` and `interval: 24h` in both `apps/server/litestream.yml.template` and the configuration in `infra/restore.sh`.
-- [ ] T081 [P] [US10] Extend `apps/server/tests/integration/account-delete.test.ts`, and `apps/server/tests/unit/account/` if it fits there. Deleting an account that owns a list alone leaves the list and its tasks with `deleted_at`, `name = ''` and `title = ''`, in the same transaction. A list passed to another member keeps its text. `PRAGMA secure_delete` reads `1` on an opened database.
-- [ ] T082 [P] [US10] Extend `apps/web/tests/delete-account-page.test.tsx` so that the confirmation says that copies are kept for up to 30 days, in both languages.
+- [X] T080 [P] [US10] Extend `apps/server/tests/unit/litestream-config.test.ts` so that it names FR-031, and checks `snapshot.retention: 720h` and `interval: 24h` in both `apps/server/litestream.yml.template` and the configuration in `infra/restore.sh`.
+- [X] T081 [P] [US10] Extend `apps/server/tests/integration/account-delete.test.ts`, and `apps/server/tests/unit/account/` if it fits there. Deleting an account that owns a list alone leaves the list and its tasks with `deleted_at`, `name = ''` and `title = ''`, in the same transaction. A list passed to another member keeps its text. `PRAGMA secure_delete` reads `1` on an opened database.
+- [X] T082 [P] [US10] Extend `apps/web/tests/delete-account-page.test.tsx` so that the confirmation says that copies are kept for up to 30 days, in both languages.
 
 ### Implementation for User Story 10
 
-- [ ] T083 [US10] Run `PRAGMA secure_delete = ON` in `openDatabase` in `apps/server/src/db/client.ts`.
-- [ ] T084 [US10] In `apps/server/src/account/delete.ts`, when a list is deleted because its owner deleted their account with no one left, set its `name` and its tasks' `title` to `''` in the same transaction. The rows stay with `deleted_at` (ADR-011). Check that the shared row schemas in `packages/shared/src/api/sync.ts` accept an empty name and title when `deleted_at` is set, and change them if they do not. Make T081 pass.
-- [ ] T085 [US10] Check that `apps/web/src/pages/delete-account-page.tsx` shows `deleteAccount.final` with the new sentence from T007. Make T082 pass.
+- [X] T083 [US10] Run `PRAGMA secure_delete = ON` in `openDatabase` in `apps/server/src/db/client.ts`.
+- [X] T084 [US10] In `apps/server/src/account/delete.ts`, when a list is deleted because its owner deleted their account with no one left, set its `name` and its tasks' `title` to `''` in the same transaction. The rows stay with `deleted_at` (ADR-011). Check that the shared row schemas in `packages/shared/src/api/sync.ts` accept an empty name and title when `deleted_at` is set, and change them if they do not. Make T081 pass.
+- [X] T085 [US10] Check that `apps/web/src/pages/delete-account-page.tsx` shows `deleteAccount.final` with the new sentence from T007. Make T082 pass.
 
 **Checkpoint**: All user stories are done.
 

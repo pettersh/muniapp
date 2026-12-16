@@ -30,6 +30,19 @@ describe("the delete-account page (feature 4 US5, FR-032)", () => {
     expect(deleteButton().hasAttribute("disabled")).toBe(false);
   });
 
+  it.each([
+    ["en", en, /up to 30 days/],
+    ["nb", nb, /30 dager/],
+  ] as const)(
+    "says that copies are kept for up to 30 days, in %s (feature 8 FR-031a)",
+    async (language, texts, pattern) => {
+      listsApi();
+      await renderApp("/settings/delete-account", [language]);
+      const final = await screen.findByText(texts["deleteAccount.final"]);
+      expect(final.textContent).toMatch(pattern);
+    },
+  );
+
   it("deletes the account, empties the device, and the sign-in page says so", async () => {
     const api = listsApi({
       "DELETE /api/me": () => new Response(null, { status: 204 }),

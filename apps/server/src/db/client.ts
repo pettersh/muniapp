@@ -19,6 +19,9 @@ export function openDatabase(databasePath: string): DatabaseHandle {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("busy_timeout = 5000");
   sqlite.pragma("foreign_keys = ON");
+  // Deleted and overwritten text is zeroed in the file, not left in free pages for a later daily
+  // snapshot to copy past the 30 days (feature 8 research R13, FR-031).
+  sqlite.pragma("secure_delete = ON");
   const db = drizzle({ client: sqlite, schema });
   return {
     sqlite,

@@ -102,6 +102,31 @@ export class VersionedWrites {
   }
 
   /**
+   * Deletes a list nobody is left in, and blanks its text: the list's `name` and each task's
+   * `title` become `''`, and the tasks get `deleted_at`. The rows stay (ADR-011), so devices still
+   * learn of the deletion, but the user's own words are gone from the database and from every
+   * later copy (feature 8 US10, FR-031, AC-05).
+   */
+  deleteListForGood(listId: string): void {
+    const version = this.version();
+    this.tx
+      .update(list)
+      .set({ name: "", deletedAt: this.now, updatedAt: this.now, version })
+      .where(eq(list.id, listId))
+      .run();
+    this.tx
+      .update(task)
+      .set({
+        title: "",
+        deletedAt: sql`coalesce(${task.deletedAt}, ${this.now})`,
+        updatedAt: this.now,
+        version,
+      })
+      .where(eq(task.listId, listId))
+      .run();
+  }
+
+  /**
    * Marks the user's My Day entries for the list's tasks deleted, when their membership ends
    * (feature 5 research R5, FR-021). Takes a version only when there is an entry to end.
    */

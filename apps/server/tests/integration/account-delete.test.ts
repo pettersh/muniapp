@@ -109,6 +109,49 @@ describe("DELETE /api/me (feature 4 US5, FR-032 to FR-036)", () => {
     });
   });
 
+  it("blanks the name and the titles of a list deleted with no one left, and keeps the rows (feature 8 FR-031)", async () => {
+    const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
+    const me = await signedIn(t, kari);
+    const editor = await signedIn(t, ola);
+    const mine = await createList(me, "Secret plans");
+    await push(me, [newTask(mine, "Surprise party"), newTask(mine, "Buy a gift")]);
+    const handedOn = await createList(me, "Shared plans");
+    const { token } = await invite(me, handedOn);
+    expect((await accept(editor, token)).status).toBe(200);
+    await push(me, [newTask(handedOn, "Keep this title")]);
+
+    expect((await deleteMe(me)).status).toBe(204);
+
+    const gone = t.db.select().from(schema.list).where(eq(schema.list.id, mine)).get()!;
+    expect(gone.name).toBe("");
+    expect(gone.deletedAt).not.toBeNull();
+    const tasks = t.db.select().from(schema.task).where(eq(schema.task.listId, mine)).all();
+    expect(tasks).toHaveLength(2);
+    for (const task of tasks) {
+      expect(task.title).toBe("");
+      expect(task.deletedAt).not.toBeNull();
+    }
+    // A list handed on keeps its text.
+    expect(t.db.select().from(schema.list).where(eq(schema.list.id, handedOn)).get()!.name).toBe(
+      "Shared plans",
+    );
+    expect(
+      t.db.select().from(schema.task).where(eq(schema.task.listId, handedOn)).get()!.title,
+    ).toBe("Keep this title");
+    // The words are gone from the whole database, not only from the rows.
+    for (const word of ["Secret plans", "Surprise party", "Buy a gift"]) {
+      const tables = t.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all() as Array<{ name: string }>;
+      for (const { name } of tables) {
+        expect(
+          JSON.stringify(t.sqlite.prepare(`SELECT * FROM "${name}"`).all()),
+          name,
+        ).not.toContain(word);
+      }
+    }
+  });
+
   it("says nothing about accounts that exist, or about other values", async () => {
     const t = createTestApp(fake(), { allowedEmails: sharingAllowlist });
     await signedIn(t, kari);

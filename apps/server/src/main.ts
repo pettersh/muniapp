@@ -25,7 +25,7 @@ import { ReminderSender } from "./reminders/sender.js";
 import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
-import { ReplicationWatch } from "./storage/replication-watch.js";
+import { ReplicationWatch, whenChanged } from "./storage/replication-watch.js";
 import { WriterLease } from "./storage/writer-lease.js";
 import { removeOldOutcomes } from "./sync/applied-changes.js";
 import { shutdownTelemetry } from "./telemetry.js";
@@ -87,7 +87,6 @@ async function main(): Promise<void> {
     logger,
   });
   const watch = config.backup.mode === "azure" ? new ReplicationWatch() : undefined;
-  backup.gate.setWriteListener(watch ? (now) => watch.wrote(now) : undefined);
   registerGauges({
     liveConnections: () => liveHub?.count() ?? 0,
     backupLag: () => watch?.lagSeconds() ?? null,
@@ -122,6 +121,16 @@ async function main(): Promise<void> {
     await backup.prepare();
     database = openDatabase(config.databasePath);
     runMigrations(database.db);
+    if (watch) {
+      // Only a write that changed a row is pending for Litestream (see `whenChanged`).
+      const changes = database.sqlite.prepare("SELECT total_changes()").pluck();
+      backup.gate.setWriteListener(
+        whenChanged(
+          () => changes.get() as number,
+          (now) => watch.wrote(now),
+        ),
+      );
+    }
     health.setRestored(database.sqlite);
     backup.startReplicating();
     watch?.start();

@@ -4,12 +4,14 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { metricNames } from "@muni/shared";
 import {
   parseLitestreamMetrics,
   ReplicationWatch,
   testLagSeconds,
+  whenChanged,
 } from "../../../src/storage/replication-watch.js";
 import { useMeter } from "../../../src/telemetry/metrics.js";
 
@@ -217,5 +219,42 @@ describe("ReplicationWatch (research R7)", () => {
       },
     });
     await expect(w.poll()).resolves.toBeUndefined();
+  });
+});
+
+describe("whenChanged", () => {
+  it("tells of a write only when the database's change count moved", () => {
+    let changes = 5;
+    const notify = vi.fn();
+    const listener = whenChanged(() => changes, notify);
+    listener(1);
+    expect(notify).not.toHaveBeenCalled();
+    changes = 6;
+    listener(2);
+    expect(notify).toHaveBeenCalledWith(2);
+    listener(3);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not count a clean-up that deletes nothing, so no backup lag is invented", () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("CREATE TABLE handoff (id TEXT PRIMARY KEY, expires_at INTEGER)");
+    const total = sqlite.prepare("SELECT total_changes()").pluck();
+    const w = watch();
+    const listener = whenChanged(
+      () => total.get() as number,
+      (at) => w.wrote(at),
+    );
+
+    sqlite.prepare("DELETE FROM handoff WHERE expires_at < ?").run(now);
+    listener(now);
+    now += 30 * 60_000;
+    expect(w.lagSeconds()).toBe(0);
+
+    sqlite.prepare("INSERT INTO handoff VALUES ('a', 1)").run();
+    listener(now);
+    now += 20 * 60_000;
+    expect(w.lagSeconds()).toBe(20 * 60);
+    sqlite.close();
   });
 });

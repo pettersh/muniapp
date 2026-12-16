@@ -32,6 +32,25 @@ export interface ReplicationWatchOptions {
   intervalMs?: number;
 }
 
+/**
+ * Turns the write gate's "a write committed" into "the database changed". A write that changes no
+ * row, such as a clean-up that deletes nothing, leaves nothing for Litestream to copy, so counting
+ * it as pending would raise "backups are behind" on an idle Muni. `totalChanges` is SQLite's
+ * `total_changes()` on the writing connection.
+ */
+export function whenChanged(
+  totalChanges: () => number,
+  notify: (now: number) => void,
+): (now: number) => void {
+  let seen = totalChanges();
+  return (now) => {
+    const current = totalChanges();
+    if (current === seen) return;
+    seen = current;
+    notify(now);
+  };
+}
+
 /** The counters of Litestream's metrics text, summed over their labels. */
 export function parseLitestreamMetrics(text: string): { puts: number; errors: number } {
   let puts = 0;

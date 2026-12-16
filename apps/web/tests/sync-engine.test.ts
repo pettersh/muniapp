@@ -1,6 +1,7 @@
 import type { PullResponse, PushResult, SyncChange } from "@muni/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setUnauthorizedHandler } from "../src/api";
+import { todayIso } from "../src/lists/dates";
 import {
   addToMyDay,
   createList,
@@ -411,7 +412,8 @@ describe("My Day in the sync engine (feature 5 US4)", () => {
     await ownedBy();
     const listId = await createList("Groceries");
     const taskId = await createTask(listId, "Milk");
-    const row = { taskId, date: "2026-12-14", addedAt: 5, updatedAt: 5, deletedAt: null };
+    // Today's date: the pull drops entries from before yesterday.
+    const row = { taskId, date: todayIso(), addedAt: 5, updatedAt: 5, deletedAt: null };
     fakeServer({ pages: [emptyPage({ myDay: [row], version: 9 })] });
     startSync();
     await idle();

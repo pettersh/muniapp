@@ -8,6 +8,7 @@ import {
   approveResponse,
   createMuniInvitationResponse,
   installationSettings,
+  lenient,
   muniInvitationListResponse,
   usageResponse,
   type AboutResponse,
@@ -23,6 +24,22 @@ import {
   type UsageResponse,
 } from "@muni/shared";
 import { useSyncExternalStore } from "react";
+
+/**
+ * The strict reply schemas, read leniently: a field a newer server adds is dropped, not an error,
+ * so a tab that still runs an older version keeps working after a deploy (see `lenient`).
+ */
+const reply = {
+  aboutResponse: lenient(aboutResponse),
+  adminRequestsResponse: lenient(adminRequestsResponse),
+  adminResponse: lenient(adminResponse),
+  adminUser: lenient(adminUser),
+  approveResponse: lenient(approveResponse),
+  createMuniInvitationResponse: lenient(createMuniInvitationResponse),
+  installationSettings: lenient(installationSettings),
+  muniInvitationListResponse: lenient(muniInvitationListResponse),
+  usageResponse: lenient(usageResponse),
+};
 
 /** The request failed before reaching the server: the device is offline (research R15). */
 export class OfflineError extends Error {
@@ -168,18 +185,18 @@ export async function removeFromAllowlist(id: string): Promise<void> {
 
 /** The users of the admin page. */
 export async function getAdmin(): Promise<AdminResponse> {
-  return adminResponse.parse(await api("/api/admin"));
+  return reply.adminResponse.parse(await api("/api/admin"));
 }
 
 /** Blocks a user, and answers the user as the page shows them. */
 export async function blockUser(id: string): Promise<AdminUser> {
-  return adminUser.parse(
+  return reply.adminUser.parse(
     await api(`/api/admin/users/${encodeURIComponent(id)}/block`, { method: "PUT", json: {} }),
   );
 }
 
 export async function unblockUser(id: string): Promise<AdminUser> {
-  return adminUser.parse(
+  return reply.adminUser.parse(
     await api(`/api/admin/users/${encodeURIComponent(id)}/block`, { method: "DELETE" }),
   );
 }
@@ -187,7 +204,7 @@ export async function unblockUser(id: string): Promise<AdminUser> {
 /** The statistics and the health figures, with completed tasks put on the dates of `timeZone`. */
 export async function getUsage(timeZone: string): Promise<UsageResponse> {
   const query = new URLSearchParams({ timeZone });
-  return usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`));
+  return reply.usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`));
 }
 
 // Invite only (feature 7b). The public "About" answer, and the administrator's requests to join,
@@ -195,12 +212,12 @@ export async function getUsage(timeZone: string): Promise<UsageResponse> {
 
 /** The "Run by" text, and the administrator's name for a signed-in user. */
 export async function getAbout(): Promise<AboutResponse> {
-  return aboutResponse.parse(await api("/api/about", { redirectOnUnauthorized: false }));
+  return reply.aboutResponse.parse(await api("/api/about", { redirectOnUnauthorized: false }));
 }
 
 /** The open requests to join, with their decision support. */
 export async function getJoinRequests(): Promise<AdminRequestsResponse> {
-  return adminRequestsResponse.parse(await api("/api/admin/requests"));
+  return reply.adminRequestsResponse.parse(await api("/api/admin/requests"));
 }
 
 /**
@@ -211,7 +228,7 @@ export async function approveJoinRequest(
   id: string,
   confirmOverLimit = false,
 ): Promise<ApproveResponse> {
-  return approveResponse.parse(
+  return reply.approveResponse.parse(
     await api(`/api/admin/requests/${encodeURIComponent(id)}/approve`, {
       method: "POST",
       json: confirmOverLimit ? { confirmOverLimit: true } : {},
@@ -225,14 +242,14 @@ export async function declineJoinRequest(id: string): Promise<void> {
 
 /** The invitations to Muni that still work, newest first. */
 export async function getMuniInvitations(): Promise<MuniInvitationEntry[]> {
-  return muniInvitationListResponse.parse(await api("/api/admin/invitations")).invitations;
+  return reply.muniInvitationListResponse.parse(await api("/api/admin/invitations")).invitations;
 }
 
 /** Creates an invitation to Muni; the token is in the answer only. 409 `over_limit` as above. */
 export async function createMuniInvitation(
   confirmOverLimit = false,
 ): Promise<CreateMuniInvitationResponse> {
-  return createMuniInvitationResponse.parse(
+  return reply.createMuniInvitationResponse.parse(
     await api("/api/admin/invitations", {
       method: "POST",
       json: confirmOverLimit ? { confirmOverLimit: true } : {},
@@ -245,13 +262,13 @@ export async function revokeMuniInvitation(id: string): Promise<void> {
 }
 
 export async function getInstallationSettings(): Promise<InstallationSettings> {
-  return installationSettings.parse(await api("/api/admin/settings"));
+  return reply.installationSettings.parse(await api("/api/admin/settings"));
 }
 
 export async function updateInstallationSettings(
   changes: UpdateSettingsBody,
 ): Promise<InstallationSettings> {
-  return installationSettings.parse(
+  return reply.installationSettings.parse(
     await api("/api/admin/settings", { method: "PATCH", json: changes }),
   );
 }

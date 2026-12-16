@@ -1,4 +1,4 @@
-import { aboutResponse, type AboutResponse } from "@muni/shared";
+import { aboutResponse, lenient, type AboutResponse } from "@muni/shared";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAbout } from "../api";
@@ -7,10 +7,13 @@ import { Icon } from "./icon";
 /** The last answer of `GET /api/about`, kept so "About this Muni" shows offline too. */
 export const aboutStorageKey = "muni.about";
 
+/** Read leniently, like the live answer: a field a newer version stored is dropped. */
+const storedSchema = lenient(aboutResponse);
+
 function storedAbout(): AboutResponse | null {
   try {
     const raw = localStorage.getItem(aboutStorageKey);
-    const parsed = raw ? aboutResponse.safeParse(JSON.parse(raw)) : null;
+    const parsed = raw ? storedSchema.safeParse(JSON.parse(raw)) : null;
     return parsed?.success ? parsed.data : null;
   } catch {
     return null;

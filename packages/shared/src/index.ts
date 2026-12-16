@@ -8,6 +8,7 @@ export * from "./api/handoff.js";
 export * from "./api/health.js";
 export * from "./api/invitations.js";
 export * from "./api/join.js";
+export * from "./api/lenient.js";
 export * from "./api/live.js";
 export * from "./api/me.js";
 export * from "./api/members.js";

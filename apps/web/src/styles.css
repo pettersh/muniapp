@@ -1969,9 +1969,11 @@ p {
   margin: 0;
 }
 
-.health-lines {
+/* Under .health-rows dd, so its align-items: center does not win: the lines end at the right. */
+.health-rows .health-lines {
   flex-direction: column;
   align-items: flex-end;
+  text-align: end;
   gap: 0.125rem;
 }
 

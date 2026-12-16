@@ -102,6 +102,13 @@ describe("the Usage and health page (feature 7 US5, FR-025 to FR-031)", () => {
     expect(screen.getByText(en["health.summary.ok"])).toBeTruthy();
   });
 
+  it("still shows the figures when a newer server adds fields", async () => {
+    server(json({ stats: { ...stats, added: 1 }, health: { ...health, added: {} }, added: [] }));
+    await renderApp("/admin/usage");
+    expect(await screen.findByRole("figure", { name: en["usage.users"] })).toBeTruthy();
+    expect(screen.getByText(en["health.summary.ok"])).toBeTruthy();
+  });
+
   it("shows 1 user and empty bars for an installation with only the administrator", async () => {
     const empty: UsageStats = {
       users: { total: 1, active: 1, blocked: 0 },

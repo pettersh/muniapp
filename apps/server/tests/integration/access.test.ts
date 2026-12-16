@@ -39,6 +39,9 @@ function exercise(route: RouteDeclaration): { path: string; method: string; json
     const body = subscriptionBody();
     return { path, method, json: method === "PUT" ? body : { endpoint: body.endpoint } };
   }
+  // Feature 8: the alert test takes the kind of problem to act out.
+  if (route.path === "/api/admin/alert-test")
+    return { path, method, json: { alert: "late-reminder" } };
   if (method === "POST") {
     const change = { id: randomUUID(), type: "settings.update", confirmDelete: true };
     return { path, method, json: { changes: [change] } };
@@ -54,6 +57,7 @@ function expected(route: RouteDeclaration, who: Who): number[] {
   // Saving a subscription needs the server's keys, which this app has not (FR-037).
   if (route.path === "/api/push/subscription") return route.method === "put" ? [409] : [204];
   if (route.access === "signedIn") return [200];
+  if (route.path === "/api/admin/alert-test") return who === "admin" ? [204] : [403];
   if (route.access === "admin") return who === "admin" ? [200] : [403];
   // Feature 7: the administrator passes `user.block`, and finds no such user.
   if ("user" in route.access) return who === "admin" ? [404] : [403];

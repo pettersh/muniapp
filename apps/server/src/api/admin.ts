@@ -10,6 +10,7 @@ import {
   type ApproveResponse,
   type CreateMuniInvitationResponse,
   type DecidedError,
+  type InstallationHealth,
   type MuniInvitationListResponse,
   type OverLimitError,
   type UsageResponse,
@@ -52,6 +53,8 @@ export interface AdminDeps {
   logger?: Logger;
   /** What the alert test acts on (feature 8). */
   alertTargets?: AlertTargets;
+  /** The health section's figures (feature 8), for the usage answer. */
+  health?: (now: number) => InstallationHealth;
 }
 
 const userIdParam = z.uuid();
@@ -91,10 +94,12 @@ export function registerAdmin(app: Hono<AppEnv>, deps: AdminDeps = { allowlist: 
         return c.json({ error: "invalid" }, 400);
       }
       if (!db) return c.json({ error: "unavailable" }, 503);
-      const stats = db.transaction((tx) => readUsageStats(tx, Date.now(), timeZone));
+      if (!deps.health) return c.json({ error: "unavailable" }, 503);
+      const now = Date.now();
+      const stats = db.transaction((tx) => readUsageStats(tx, now, timeZone));
       c.header("cache-control", "no-store");
       c.get("log").info({ outcome: "ok" }, "admin");
-      return c.json({ stats } satisfies UsageResponse);
+      return c.json({ stats, health: deps.health(now) } satisfies UsageResponse);
     },
   });
 

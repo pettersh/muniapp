@@ -124,7 +124,15 @@ module containerApp 'modules/container-app.bicep' = {
     keyVaultUri: keyVault.outputs.keyVaultUri
     signInSecrets: signInSecrets
     secretsStamp: secretsStamp
+    costBudgetId: budget.outputs.id
     tags: tags
+  }
+}
+
+module costReader 'modules/cost-reader.bicep' = {
+  name: 'cost-reader'
+  params: {
+    principalId: identity.outputs.principalId
   }
 }
 

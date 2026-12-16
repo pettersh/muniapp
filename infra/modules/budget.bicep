@@ -1,5 +1,5 @@
 // A monthly budget on the resource group that emails the operator at 80 % and 100 % of actual
-// cost (HO-06). The amount is in the subscription's billing currency.
+// cost, and at a forecast of 100 % (HO-06, feature 8). The amount is in the subscription's billing currency.
 
 @description('Budget name.')
 param budgetName string
@@ -38,6 +38,17 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
         thresholdType: 'Actual'
         contactEmails: contactEmails
       }
+      // Azure gives `forecastSpend` only when the budget has a forecast notification (feature 8
+      // research R10). It also warns before the money is spent.
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: contactEmails
+      }
     }
   }
 }
+
+output id string = budget.id

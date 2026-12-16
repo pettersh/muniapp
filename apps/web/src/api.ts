@@ -20,7 +20,7 @@ import {
   type InstallationSettings,
   type MuniInvitationEntry,
   type UpdateSettingsBody,
-  type UsageStats,
+  type UsageResponse,
 } from "@muni/shared";
 import { useSyncExternalStore } from "react";
 
@@ -168,10 +168,10 @@ export async function unblockUser(id: string): Promise<AdminUser> {
   );
 }
 
-/** The statistics, with completed tasks put on the dates of `timeZone`. */
-export async function getUsage(timeZone: string): Promise<UsageStats> {
+/** The statistics and the health figures, with completed tasks put on the dates of `timeZone`. */
+export async function getUsage(timeZone: string): Promise<UsageResponse> {
   const query = new URLSearchParams({ timeZone });
-  return usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`)).stats;
+  return usageResponse.parse(await api(`/api/admin/usage?${query.toString()}`));
 }
 
 // Invite only (feature 7b). The public "About" answer, and the administrator's requests to join,

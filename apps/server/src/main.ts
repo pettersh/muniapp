@@ -19,6 +19,8 @@ import { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
 import { runSweep } from "./join/sweep.js";
 import { PushSender } from "./push/send.js";
+import { CostReader } from "./health/cost-reader.js";
+import { databaseSize } from "./health/figures.js";
 import { ReminderSender } from "./reminders/sender.js";
 import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
@@ -79,6 +81,11 @@ async function main(): Promise<void> {
   // The error counters of the health section, from the start of this instance (feature 8).
   const counters = new HealthCounters(began);
   // How far behind the backup is: only with a backup to watch (research R7).
+  const costReader = new CostReader({
+    budgetId: config.costBudgetId,
+    clientId: config.backup.mode === "azure" ? config.backup.clientId : undefined,
+    logger,
+  });
   const watch = config.backup.mode === "azure" ? new ReplicationWatch() : undefined;
   backup.gate.setWriteListener(watch ? (now) => watch.wrote(now) : undefined);
   registerGauges({
@@ -94,6 +101,7 @@ async function main(): Promise<void> {
     liveHub?.closeAll();
     await reminders?.stop();
     watch?.stop();
+    costReader.stop();
     if (server) {
       const closed = new Promise<void>((resolve) => server?.close(() => resolve()));
       (server as Server).closeAllConnections();
@@ -148,6 +156,7 @@ async function main(): Promise<void> {
     }
     const push = new PushSender(config.push, { counters });
     const alertTargets: AlertTargets = { watch, counters };
+    costReader.start();
 
     const app = createApp({
       version: config.appVersion,
@@ -163,6 +172,13 @@ async function main(): Promise<void> {
       push,
       counters,
       alertTargets,
+      healthSources: {
+        startedAt: began,
+        databaseBytes: () => databaseSize(database!.sqlite, config.databasePath),
+        watch,
+        liveConnections: () => liveHub?.count() ?? 0,
+        cost: () => costReader.current(),
+      },
     });
     server = await listen(app.fetch, config.port);
     instruments().startDuration.record(Date.now() - began);

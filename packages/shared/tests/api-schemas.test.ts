@@ -509,34 +509,54 @@ describe("usageResponse (feature 7)", () => {
     features: { sharing: 5, myDay: 6, reminders: 2 },
     devices: { ios: 4, android: 3, desktop: 2, other: 1 },
   };
+  const health = {
+    release: "muniapp-2026-12-16_1200",
+    startedAt: 1_765_800_000_000,
+    databaseBytes: 3_400_000,
+    backup: { state: "on", lastCopyAt: null, lagSeconds: 0, lastErrorAt: null },
+    reminders: { lastCheckAt: null, late: 0, missed: 0 },
+    errors: { server: 0, client: 0, pushFailed: 0, countedSince: null },
+    liveConnections: 1,
+    cost: { state: "not_configured" },
+    assessment: { warnings: [] },
+  };
 
   it("accepts the example", () => {
-    expect(usageResponse.safeParse({ stats }).success).toBe(true);
+    expect(usageResponse.safeParse({ stats, health }).success).toBe(true);
+  });
+
+  it("needs the health figures, and refuses extra ones", () => {
+    expect(usageResponse.safeParse({ stats }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats, health: { ...health, user: "x" } }).success).toBe(
+      false,
+    );
   });
 
   it("refuses extra fields on the answer and on the stats", () => {
-    expect(usageResponse.safeParse({ stats, extra: 1 }).success).toBe(false);
-    expect(usageResponse.safeParse({ stats: { ...stats, extra: 1 } }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats, health, extra: 1 }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats: { ...stats, extra: 1 }, health }).success).toBe(false);
   });
 
   it("needs exactly 7 days", () => {
     const six = stats.completedPerDay.slice(1);
     const eight = [day(8), ...stats.completedPerDay];
-    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: six } }).success).toBe(
-      false,
-    );
-    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: eight } }).success).toBe(
-      false,
-    );
+    expect(
+      usageResponse.safeParse({ stats: { ...stats, completedPerDay: six }, health }).success,
+    ).toBe(false);
+    expect(
+      usageResponse.safeParse({ stats: { ...stats, completedPerDay: eight }, health }).success,
+    ).toBe(false);
   });
 
   it("refuses a negative count, a fraction and a date that is not YYYY-MM-DD", () => {
-    expect(usageResponse.safeParse({ stats: { ...stats, lists: -1 } }).success).toBe(false);
-    expect(usageResponse.safeParse({ stats: { ...stats, openTasks: 0.5 } }).success).toBe(false);
-    const badDate = [{ date: "15/12/2026", count: 1 }, ...stats.completedPerDay.slice(1)];
-    expect(usageResponse.safeParse({ stats: { ...stats, completedPerDay: badDate } }).success).toBe(
+    expect(usageResponse.safeParse({ stats: { ...stats, lists: -1 }, health }).success).toBe(false);
+    expect(usageResponse.safeParse({ stats: { ...stats, openTasks: 0.5 }, health }).success).toBe(
       false,
     );
+    const badDate = [{ date: "15/12/2026", count: 1 }, ...stats.completedPerDay.slice(1)];
+    expect(
+      usageResponse.safeParse({ stats: { ...stats, completedPerDay: badDate }, health }).success,
+    ).toBe(false);
   });
 });
 

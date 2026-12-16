@@ -303,6 +303,43 @@ describe("GET /api/admin/usage (feature 7 US5)", () => {
       expect(text).not.toContain(secret);
     }
   });
+
+  it("holds the health figures, with no user or device ID, subscription or resource group (FR-027)", async () => {
+    const budget =
+      "/subscriptions/00000000-0000-4000-8000-000000000000/resourceGroups/rg-secret/providers/Microsoft.Consumption/budgets/budget-muni-prod";
+    const t = createTestApp(fake(), {
+      allowedEmails: sharingAllowlist,
+      healthSources: {
+        cost: () => ({
+          state: "ok",
+          spent: 4,
+          forecast: null,
+          budget: 100,
+          currency: "NOK",
+          readAt: 1,
+        }),
+      },
+    });
+    const administrator = await signedIn(t, admin);
+    await signedIn(t, kari);
+    const res = await administrator.request("/api/admin/usage");
+    const text = await res.text();
+    const { health } = usageResponse.parse(JSON.parse(text));
+    expect(health.release).toBe("test");
+    expect(health.cost.state).toBe("ok");
+    expect(health.backup.state).toBe("off");
+    for (const secret of [
+      kari.name,
+      kari.email,
+      admin.email,
+      userId(t, kari.email),
+      budget,
+      "rg-secret",
+    ]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+  });
 });
 
 describe("last active and the device platform (feature 7 R8, R10)", () => {

@@ -1,14 +1,15 @@
-import type { UsageStats } from "@muni/shared";
+import type { UsageResponse, UsageStats } from "@muni/shared";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "react-aria-components";
 import { useTranslation } from "react-i18next";
 import { ApiError, getUsage, OfflineError, useOffline } from "../api";
 import { BarChart } from "../components/bar-chart";
+import { HealthSection } from "../components/health-section";
 import { Page } from "../components/page";
 
 type State =
   | { kind: "loading" }
-  | { kind: "ok"; stats: UsageStats }
+  | { kind: "ok"; usage: UsageResponse }
   | { kind: "forbidden" }
   | { kind: "offline" }
   | { kind: "failed" };
@@ -27,7 +28,7 @@ export function UsagePage() {
     setState({ kind: "loading" });
     try {
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      setState({ kind: "ok", stats: await getUsage(timeZone) });
+      setState({ kind: "ok", usage: await getUsage(timeZone) });
     } catch (failure) {
       setState(
         failure instanceof OfflineError
@@ -61,7 +62,12 @@ export function UsagePage() {
           {t("admin.retry")}
         </Button>
       ) : null}
-      {state.kind === "ok" ? <Figures stats={state.stats} n={n} /> : null}
+      {state.kind === "ok" ? (
+        <>
+          <Figures stats={state.usage.stats} n={n} />
+          <HealthSection health={state.usage.health} />
+        </>
+      ) : null}
     </Page>
   );
 }

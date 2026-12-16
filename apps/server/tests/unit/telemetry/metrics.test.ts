@@ -55,9 +55,9 @@ describe("the instruments (research R11)", () => {
     const metrics = await collect();
     const live = metrics.find((m) => m.descriptor.name === metricNames.liveConnections);
     expect(live?.dataPoints[0]?.value).toBe(4);
-    expect(metrics.find((m) => m.descriptor.name === metricNames.backupLag)?.dataPoints ?? []).toEqual(
-      [],
-    );
+    expect(
+      metrics.find((m) => m.descriptor.name === metricNames.backupLag)?.dataPoints ?? [],
+    ).toEqual([]);
   });
 
   it("gives the status class", () => {

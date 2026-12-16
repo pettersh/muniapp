@@ -3,6 +3,7 @@
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
 import { randomUUID } from "node:crypto";
 import type { PushSender } from "../../src/push/send.js";
+import type { AppOptions } from "../../src/app.js";
 import type { AlertTargets } from "../../src/admin/alert-test.js";
 import type { HealthCounters } from "../../src/health/counters.js";
 import type { LiveHub } from "../../src/live/hub.js";
@@ -95,6 +96,8 @@ export interface TestAppOptions {
   liveHub?: LiveHub;
   /** What the alert test acts on (feature 8). */
   alertTargets?: AlertTargets;
+  /** The sources of the health section (feature 8). */
+  healthSources?: AppOptions["healthSources"];
 }
 
 /** Who added the seeded addresses: no user, since the tests start with none (ADR-024). */
@@ -180,6 +183,7 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     counters: options.counters,
     liveHub: options.liveHub,
     alertTargets,
+    healthSources: options.healthSources,
   });
   return {
     app,

@@ -7,6 +7,10 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const logLevels = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 
+/** A budget's resource ID, as the template sets it (feature 8 research R10). */
+const budgetIdPattern =
+  /^\/subscriptions\/[0-9a-fA-F-]{36}\/resourceGroups\/[\w.()-]{1,90}\/providers\/Microsoft\.Consumption\/budgets\/[\w.-]{1,63}$/;
+
 const environment = z.object({
   PORT: optional(z.coerce.number().int().min(1).max(65535)),
   APP_VERSION: optional(z.string()),
@@ -17,6 +21,7 @@ const environment = z.object({
   AZURE_STORAGE_ENDPOINT: optional(z.url()),
   AZURE_STORAGE_ACCOUNT_KEY: optional(z.string()),
   AZURE_CLIENT_ID: optional(z.string()),
+  COST_BUDGET_ID: optional(z.string().regex(budgetIdPattern)),
   APPLICATIONINSIGHTS_CONNECTION_STRING: optional(z.string()),
   OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.url()),
   OTEL_SERVICE_NAME: optional(z.string()),
@@ -84,6 +89,8 @@ export interface AzureBackupConfig {
 export interface Config {
   port: number;
   appVersion: string;
+  /** The budget the cost is read from, or null (feature 8 research R10). */
+  costBudgetId: string | null;
   databasePath: string;
   backup: { mode: "none" } | ({ mode: "azure" } & AzureBackupConfig);
   telemetry: {
@@ -167,6 +174,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: e.PORT ?? 8080,
     appVersion: e.APP_VERSION ?? "dev",
+    costBudgetId: e.COST_BUDGET_ID ?? null,
     databasePath: path.resolve(e.DATABASE_PATH ?? "./data/muni.db"),
     backup,
     telemetry: {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { installationHealth } from "./health.js";
 import { invitationToken } from "./invitations.js";
 import { joinAssessment, joinSignals, runByText, userLimitMax, userLimitMin } from "./join.js";
 
@@ -60,7 +61,7 @@ export const usageStats = z.strictObject({
 export type UsageStats = z.infer<typeof usageStats>;
 
 /** Answer of `GET /api/admin/usage`. Feature 8 adds `health` beside `stats`. */
-export const usageResponse = z.strictObject({ stats: usageStats });
+export const usageResponse = z.strictObject({ stats: usageStats, health: installationHealth });
 export type UsageResponse = z.infer<typeof usageResponse>;
 
 /** The four values of `session.platform` (data-model.md). */

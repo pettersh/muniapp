@@ -58,6 +58,9 @@ param signInSecrets array = []
 #disable-next-line secure-secrets-in-params // A hash of names and update times, not a secret
 param secretsStamp string = ''
 
+@description('Resource ID of the budget the app reads the cost from (feature 8 research R10).')
+param costBudgetId string
+
 param tags object = {}
 
 // Built-in role: Storage Blob Data Contributor.
@@ -209,6 +212,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               { name: 'AZURE_STORAGE_ACCOUNT', value: storageAccountName }
               { name: 'AZURE_STORAGE_CONTAINER', value: storageContainerName }
               { name: 'AZURE_CLIENT_ID', value: identityClientId }
+              { name: 'COST_BUDGET_ID', value: costBudgetId }
               { name: 'DATABASE_PATH', value: '/data/muni.db' }
               { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
               { name: 'OTEL_SERVICE_NAME', value: 'muni' }

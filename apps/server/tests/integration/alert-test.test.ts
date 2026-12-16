@@ -88,7 +88,10 @@ describe("POST /api/admin/alert-test", () => {
     const t = createTestApp(fake());
     const browser = await signedIn(t, admin);
     for (const alert of ["replication", "reminder-check"]) {
-      const res = await browser.request("/api/admin/alert-test", { method: "POST", json: { alert } });
+      const res = await browser.request("/api/admin/alert-test", {
+        method: "POST",
+        json: { alert },
+      });
       expect(res.status, alert).toBe(503);
     }
   });

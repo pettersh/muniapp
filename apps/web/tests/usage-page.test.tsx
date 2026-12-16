@@ -1,4 +1,4 @@
-import { translations, type UsageStats } from "@muni/shared";
+import { translations, type InstallationHealth, type UsageStats } from "@muni/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -20,8 +20,20 @@ const stats: UsageStats = {
   devices: { ios: 4, android: 3, desktop: 2, other: 1 },
 };
 
+const health: InstallationHealth = {
+  release: "muniapp-2026-12-16_1200",
+  startedAt: Date.now() - 3 * 60 * 60 * 1000,
+  databaseBytes: 3_400_000,
+  backup: { state: "on", lastCopyAt: Date.now() - 120_000, lagSeconds: 0, lastErrorAt: null },
+  reminders: { lastCheckAt: Date.now() - 30_000, late: 0, missed: 0 },
+  errors: { server: 0, client: 0, pushFailed: 0, countedSince: null },
+  liveConnections: 2,
+  cost: { state: "not_configured" },
+  assessment: { warnings: [] },
+};
+
 const admin = { ...kari, isAdmin: true };
-const server = (answer: () => Response | "offline" = json({ stats })) =>
+const server = (answer: () => Response | "offline" = json({ stats, health })) =>
   mockApi({ "GET /api/me": json(admin), "GET /api/admin/usage": answer });
 
 describe("the Usage and health page (feature 7 US5, FR-025 to FR-031)", () => {
@@ -79,6 +91,17 @@ describe("the Usage and health page (feature 7 US5, FR-025 to FR-031)", () => {
     expect(screen.queryAllByRole("link", { name: /list/i })).toHaveLength(0);
   });
 
+  it("shows the health section below the usage figures", async () => {
+    server();
+    await renderApp("/admin/usage");
+    const devices = await screen.findByRole("figure", { name: "Signed-in devices (10)" });
+    const heading = screen.getByRole("heading", { level: 2, name: en["health.heading"] });
+    expect(
+      devices.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText(en["health.summary.ok"])).toBeTruthy();
+  });
+
   it("shows 1 user and empty bars for an installation with only the administrator", async () => {
     const empty: UsageStats = {
       users: { total: 1, active: 1, blocked: 0 },
@@ -90,7 +113,7 @@ describe("the Usage and health page (feature 7 US5, FR-025 to FR-031)", () => {
       features: { sharing: 0, myDay: 0, reminders: 0 },
       devices: { ios: 0, android: 0, desktop: 0, other: 0 },
     };
-    server(json({ stats: empty }));
+    server(json({ stats: empty, health }));
     const { container } = await renderApp("/admin/usage");
     await screen.findByRole("figure", { name: en["usage.users"] });
     expect(screen.getByText("1 active, 0 blocked")).toBeTruthy();

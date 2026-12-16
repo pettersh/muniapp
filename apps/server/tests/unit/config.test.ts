@@ -240,3 +240,26 @@ describe("push configuration (feature 6 contracts/deploy-command.md)", () => {
     },
   );
 });
+
+describe("COST_BUDGET_ID (feature 8 research R10)", () => {
+  const id =
+    "/subscriptions/00000000-0000-4000-8000-000000000000/resourceGroups/rg-muni/providers/Microsoft.Consumption/budgets/budget-muni-prod";
+
+  it("is accepted unset, empty or as a budget resource ID", () => {
+    expect(loadConfig({}).costBudgetId).toBeNull();
+    expect(loadConfig({ COST_BUDGET_ID: "" }).costBudgetId).toBeNull();
+    expect(loadConfig({ COST_BUDGET_ID: id }).costBudgetId).toBe(id);
+  });
+
+  it("stops the server for a wrong value, naming the variable and never the value", () => {
+    const wrong = "/subscriptions/not-an-id/secret-value";
+    let message = "";
+    try {
+      loadConfig({ COST_BUDGET_ID: wrong });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe("Invalid configuration: COST_BUDGET_ID is invalid");
+    expect(message).not.toContain("secret-value");
+  });
+});

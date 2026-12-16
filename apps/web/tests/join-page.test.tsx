@@ -1,7 +1,8 @@
 import { translations, type JoinState } from "@muni/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { agents, fakeAppleDevice, offerInstall, resetInstallTest } from "./install-support";
 import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "./support";
 
 const en = translations.en;
@@ -310,5 +311,22 @@ describe("the join page (feature 7b contracts/screens.md)", () => {
       expect(await expectNoAxeViolations(), `${name} in ${language}`).toEqual([]);
       unmount();
     }
+  });
+});
+
+describe("no install prompts on /join (feature 8 FR-009, US4)", () => {
+  beforeEach(() => resetInstallTest());
+  afterEach(() => resetInstallTest());
+
+  it.each([
+    ["prompt", () => offerInstall()],
+    ["apple", () => fakeAppleDevice(agents.safari26)],
+  ])("shows nothing about installing in mode %s", async (_, setUp) => {
+    setUp();
+    joinServer(states.askNone!);
+    await renderApp("/join");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

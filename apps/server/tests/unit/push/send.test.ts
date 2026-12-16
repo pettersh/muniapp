@@ -1,5 +1,13 @@
-import type { PushPayload } from "@muni/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { metricNames, type PushPayload } from "@muni/shared";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { HealthCounters } from "../../../src/health/counters.js";
+import { useMeter } from "../../../src/telemetry/metrics.js";
 import { generateVAPIDKeys } from "web-push";
 import {
   PushSender,
@@ -135,5 +143,53 @@ describe("sending web push (feature 6 contracts/push-api.md)", () => {
       "failed",
       "failed",
     ]);
+  });
+});
+
+describe("counting failed push (feature 8 FR-015, data-model.md Health counters)", () => {
+  let collect: () => Promise<Array<{ result: unknown; value: number }>>;
+
+  beforeEach(() => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 3_600_000 });
+    useMeter(new MeterProvider({ readers: [reader] }).getMeter("muni"));
+    collect = async () => {
+      await reader.forceFlush();
+      const metric = exporter
+        .getMetrics()
+        .at(-1)
+        ?.scopeMetrics.flatMap((scope) => scope.metrics)
+        .find((m) => m.descriptor.name === metricNames.pushFailed);
+      return (metric?.dataPoints ?? []).map((point) => ({
+        result: point.attributes["push.result"],
+        value: Number(point.value),
+      }));
+    };
+  });
+  afterEach(() => useMeter(undefined));
+
+  it("adds each failed and rejected result to the measurement and the counter, and no other", async () => {
+    service = await startFakePushService();
+    const counters = new HealthCounters();
+    const sender = new PushSender(configured, { counters });
+    await sender.send([
+      message(service.endpoint("201")),
+      message(service.endpoint("410")),
+      message(service.endpoint("500")),
+      message(service.endpoint("500")),
+      message(service.endpoint("413")),
+    ]);
+    const points = await collect();
+    expect(points).toContainEqual({ result: "failed", value: 2 });
+    expect(points).toContainEqual({ result: "rejected", value: 1 });
+    expect(points).toHaveLength(2);
+    expect(counters.sum("pushFailed")).toBe(3);
+  });
+
+  it("counts a network error as failed", async () => {
+    const counters = new HealthCounters();
+    const sender = new PushSender(configured, { counters, timeoutMs: 500 });
+    await sender.send([message("http://127.0.0.1:1/never")]);
+    expect(counters.sum("pushFailed")).toBe(1);
   });
 });

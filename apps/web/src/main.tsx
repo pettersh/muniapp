@@ -4,9 +4,13 @@ import { I18nextProvider } from "react-i18next";
 import { BrowserRouter } from "react-router";
 import { App } from "./app";
 import { createI18n } from "./i18n";
+import { setInstalledText, startInstallEvents } from "./install/prompt-event";
 import { startOfflineSupport } from "./pwa";
 import { storedLanguage } from "./session";
 import "./styles.css";
+
+// Before anything is awaited, so that an early `beforeinstallprompt` is not lost (feature 8 R2).
+startInstallEvents();
 
 // The last known account language first, then the device's (research R15).
 const stored = storedLanguage();
@@ -15,6 +19,7 @@ const i18n = await createI18n([
   ...(navigator.languages ?? [navigator.language]),
 ]);
 document.title = i18n.t("app.name");
+setInstalledText(() => i18n.t("install.done"));
 
 startOfflineSupport();
 

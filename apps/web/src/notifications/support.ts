@@ -1,3 +1,5 @@
+import { isAppleMobile, isInstalled } from "../install/platform";
+
 /**
  * What this device can do with notifications (feature 6 research R12). The state decides the text
  * and the one action on the settings page and below the task page's reminder row.
@@ -18,22 +20,13 @@ export interface DeviceSupport {
 }
 
 export function readSupport(): DeviceSupport {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  const userAgent = nav.userAgent ?? "";
-  const appleMobile =
-    /iPhone|iPad|iPod/.test(userAgent) ||
-    (/Macintosh/.test(userAgent) && (nav.maxTouchPoints ?? 0) > 1);
-  const standalone =
-    nav.standalone === true ||
-    (typeof window.matchMedia === "function" &&
-      window.matchMedia("(display-mode: standalone)").matches);
   const notification = typeof Notification !== "undefined";
   return {
-    serviceWorker: "serviceWorker" in nav,
+    serviceWorker: "serviceWorker" in navigator,
     pushManager: typeof PushManager !== "undefined",
     notification,
-    appleMobile,
-    standalone,
+    appleMobile: isAppleMobile(),
+    standalone: isInstalled(),
     permission: notification ? Notification.permission : null,
   };
 }

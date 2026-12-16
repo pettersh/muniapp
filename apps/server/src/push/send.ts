@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { PushPayload } from "@muni/shared";
 import { generateRequestDetails } from "web-push";
 import type { PushConfig } from "../config.js";
+import type { HealthCounters } from "../health/counters.js";
+import { instruments } from "../telemetry/metrics.js";
 
 /**
  * Sending web push (feature 6 research R7, contracts/push-api.md "Requests to the push services").
@@ -78,6 +80,8 @@ export interface PushSenderOptions {
   maxInFlight?: number;
   /** Default 10 seconds. */
   timeoutMs?: number;
+  /** Where failed and rejected results are counted for the health section (feature 8). */
+  counters?: HealthCounters;
 }
 
 export class PushSender {
@@ -85,6 +89,7 @@ export class PushSender {
   readonly vapidKey: string | null;
   private readonly maxInFlight: number;
   private readonly timeoutMs: number;
+  private readonly counters: HealthCounters | undefined;
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
 
@@ -95,6 +100,7 @@ export class PushSender {
     this.vapidKey = config.mode === "configured" ? vapidKeyFingerprint(config.publicKey) : null;
     this.maxInFlight = options.maxInFlight ?? 10;
     this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.counters = options.counters;
   }
 
   get configured(): boolean {
@@ -112,7 +118,20 @@ export class PushSender {
    */
   async send(messages: readonly PushMessage[]): Promise<PushOutcome[]> {
     if (this.config.mode !== "configured") return [];
-    return Promise.all(messages.map((message) => this.limited(() => this.sendOne(message))));
+    const outcomes = await Promise.all(
+      messages.map((message) => this.limited(() => this.sendOne(message))),
+    );
+    this.countFailures(outcomes);
+    return outcomes;
+  }
+
+  /** Failed and rejected results go to the measurement and the health counter (feature 8, FR-015). */
+  private countFailures(outcomes: readonly PushOutcome[]): void {
+    for (const { result } of outcomes) {
+      if (result !== "failed" && result !== "rejected") continue;
+      instruments().pushFailed.add(1, { "push.result": result });
+      this.counters?.add("pushFailed", 1);
+    }
   }
 
   private async sendOne(message: PushMessage): Promise<PushOutcome> {

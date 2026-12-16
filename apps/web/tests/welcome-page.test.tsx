@@ -1,7 +1,8 @@
 import { translations } from "@muni/shared";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agents, fakeAppleDevice, offerInstall, resetInstallTest } from "./install-support";
 import { browserWindow } from "../src/api";
 import { muniInvitationKey } from "../src/store/join";
 import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "./support";
@@ -69,5 +70,22 @@ describe("the invitation to Muni, /welcome#<token> (feature 7b US5)", () => {
       name: translations[language as "en" | "nb"]["welcome.signInButton"],
     });
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("no install prompts on /welcome (feature 8 FR-009, US4)", () => {
+  beforeEach(() => resetInstallTest());
+  afterEach(() => resetInstallTest());
+
+  it.each([
+    ["prompt", () => offerInstall()],
+    ["apple", () => fakeAppleDevice(agents.safari26)],
+  ])("shows nothing about installing in mode %s", async (_, setUp) => {
+    setUp();
+    mockApi({ ...signedOut, "GET /api/session-status": json({ signIn: "available" }) });
+    await renderApp(`/welcome#${token}`);
+    expect(await screen.findByText(en["welcome.signIn"])).toBeTruthy();
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

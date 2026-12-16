@@ -13,6 +13,7 @@ import { openDatabase, type DatabaseHandle } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { createStartRecords } from "./db/start-records.js";
 import { WriteGate } from "./db/write-gate.js";
+import { HealthCounters } from "./health/counters.js";
 import { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
 import { runSweep } from "./join/sweep.js";
@@ -21,9 +22,11 @@ import { ReminderSender } from "./reminders/sender.js";
 import { createLogger, type Logger } from "./logger.js";
 import { createContainerClient } from "./storage/blob.js";
 import { Litestream } from "./storage/litestream.js";
+import { ReplicationWatch } from "./storage/replication-watch.js";
 import { WriterLease } from "./storage/writer-lease.js";
 import { removeOldOutcomes } from "./sync/applied-changes.js";
 import { shutdownTelemetry } from "./telemetry.js";
+import { instruments, registerGauges } from "./telemetry/metrics.js";
 
 /** What differs between `BACKUP_MODE=azure` and `none`. */
 interface Backup {
@@ -43,6 +46,8 @@ interface Backup {
  * replicate, write a start record, listen. Any failure before listening exits non-zero (FR-015).
  */
 async function main(): Promise<void> {
+  // When main() began, for the start duration measurement (feature 8 research R11).
+  const began = Date.now();
   const config = loadConfigOrExit();
   const logger = createLogger(config.logLevel);
   logger.info(
@@ -70,6 +75,15 @@ async function main(): Promise<void> {
   let server: ServerType | undefined;
   let reminders: ReminderSender | undefined;
   let stopping = false;
+  // The error counters of the health section, from the start of this instance (feature 8).
+  const counters = new HealthCounters(began);
+  // How far behind the backup is: only with a backup to watch (research R7).
+  const watch = config.backup.mode === "azure" ? new ReplicationWatch() : undefined;
+  backup.gate.setWriteListener(watch ? (now) => watch.wrote(now) : undefined);
+  registerGauges({
+    liveConnections: () => liveHub?.count() ?? 0,
+    backupLag: () => watch?.lagSeconds() ?? null,
+  });
 
   const shutdown = async (reason: string, code: number) => {
     if (stopping) return;
@@ -78,6 +92,7 @@ async function main(): Promise<void> {
     if (health.getStatus() === "ok") health.setStatus("starting");
     liveHub?.closeAll();
     await reminders?.stop();
+    watch?.stop();
     if (server) {
       const closed = new Promise<void>((resolve) => server?.close(() => resolve()));
       (server as Server).closeAllConnections();
@@ -100,6 +115,7 @@ async function main(): Promise<void> {
     runMigrations(database.db);
     health.setRestored(database.sqlite);
     backup.startReplicating();
+    watch?.start();
     createStartRecords(database.db, backup.gate).insert(config.appVersion, config.revision);
     removeExpiredHandoffs(database.db, backup.gate);
     // The record of applied changes is kept 30 days (feature 3 research R3). Only the instance
@@ -129,7 +145,7 @@ async function main(): Promise<void> {
     if (config.push.mode === "not_configured") {
       logger.warn("push is turned off: VAPID keys missing");
     }
-    const push = new PushSender(config.push);
+    const push = new PushSender(config.push, { counters });
 
     const app = createApp({
       version: config.appVersion,
@@ -143,8 +159,10 @@ async function main(): Promise<void> {
       gate: backup.gate,
       liveHub,
       push,
+      counters,
     });
     server = await listen(app.fetch, config.port);
+    instruments().startDuration.record(Date.now() - began);
     // The reminder sender (ADR-026): a timer that runs only while this instance holds the lease.
     reminders = new ReminderSender({ db, gate: backup.gate, push, hub: liveHub, logger });
     reminders.start();

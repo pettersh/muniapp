@@ -23,11 +23,13 @@ import { clientIpHeader, type Auth } from "./auth/auth.js";
 import { runInSignInScope } from "./auth/sign-in-scope.js";
 import type { Db } from "./db/client.js";
 import { WriteNotAllowedError, type WriteGate } from "./db/write-gate.js";
+import type { HealthCounters } from "./health/counters.js";
 import type { Health } from "./health.js";
 import { LiveHub } from "./live/hub.js";
 import { registerLive } from "./live/route.js";
 import type { Logger } from "./logger.js";
 import { PushSender } from "./push/send.js";
+import { instruments, statusClass } from "./telemetry/metrics.js";
 import { registerPushSubscriptions } from "./push/subscriptions.js";
 import { registerInvitations } from "./sharing/invitations.js";
 import { registerMembers } from "./sharing/members.js";
@@ -68,6 +70,8 @@ export interface AppOptions {
    * reminder sender, so one pool limits every request. Default: push turned off.
    */
   push?: PushSender;
+  /** The error counters of the health section (feature 8). Default: none are kept. */
+  counters?: HealthCounters;
 }
 
 export type AppEnv = {
@@ -121,7 +125,8 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
 
   // Correlation ID and request log (OB-01, OB-02). The log has the method, the route pattern
   // (never the raw path or query string), the status and the duration: no IP addresses, headers
-  // or bodies.
+  // or bodies. The same route pattern, the method and the status class go to the measurement
+  // `muni.http.server.duration`, and name the request's span (feature 8 research R11).
   app.use("*", async (c, next) => {
     const id = correlationId();
     const log = logger.child({ correlation_id: id });
@@ -134,6 +139,9 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
     const level = c.req.path === "/health" ? "debug" : "info";
     const route = answeringRoute(c);
     const status = c.res.status;
+    if (c.req.path !== "/health") {
+      recordRequest(c, route, status, performance.now() - started, options);
+    }
     const write = () =>
       log[level](
         {
@@ -266,6 +274,34 @@ function withClientIp(request: Request): Request {
     .at(-1);
   if (last) headers.set(clientIpHeader, last);
   return new Request(request, { headers });
+}
+
+/**
+ * The measurement of one answer, the span's name, and the server error counter (feature 8
+ * research R11, data-model.md Health counters). Only the pattern, the method and the status class:
+ * no ID, path, user agent or address (FR-016).
+ */
+function recordRequest(
+  c: Context,
+  route: string,
+  status: number,
+  durationMs: number,
+  options: AppOptions,
+): void {
+  const method = c.req.method;
+  instruments().httpDuration.record(durationMs, {
+    "http.route": route,
+    "http.request.method": method,
+    "http.response.status_class": statusClass(status),
+  });
+  const span = trace.getActiveSpan();
+  span?.updateName(`${method} ${route}`);
+  span?.setAttribute("http.route", route);
+  if (status >= 500) {
+    // A closed write gate answers 503 on a drained instance: the handover, not an error.
+    const gateClosed = status === 503 && options.gate !== undefined && !options.gate.isOpen();
+    if (!gateClosed) options.counters?.add("serverErrors", 1);
+  }
 }
 
 /**

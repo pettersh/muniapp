@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { healthLimits, metricNames } from "@muni/shared";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "../../../src/db/client.js";
 import * as schema from "../../../src/db/schema.js";
 import { WriteGate } from "../../../src/db/write-gate.js";
@@ -15,6 +22,7 @@ import {
 } from "../../../src/reminders/sender.js";
 import { addList, addMember, addTask, addUser } from "../fixtures.js";
 import { temporaryDatabase } from "../helpers.js";
+import { useMeter } from "../../../src/telemetry/metrics.js";
 
 const minute = 60_000;
 const t0 = Date.UTC(2026, 11, 15, 9, 0, 0);
@@ -389,5 +397,91 @@ describe("the reminder sender's timer (ADR-026)", () => {
     release();
     await s.sender.stop();
     run.mockRestore();
+  });
+});
+
+describe("the reminder sender's measurements (feature 8 FR-015, research R11)", () => {
+  let collect: () => Promise<Record<string, number>>;
+
+  beforeEach(() => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 3_600_000 });
+    const provider = new MeterProvider({ readers: [reader] });
+    useMeter(provider.getMeter("muni"));
+    collect = async () => {
+      await reader.forceFlush();
+      const last = exporter.getMetrics().at(-1);
+      return Object.fromEntries(
+        (last?.scopeMetrics ?? [])
+          .flatMap((scope) => scope.metrics)
+          .map((metric) => [
+            metric.descriptor.name,
+            metric.dataPoints.reduce((sum, point) => sum + Number(point.value), 0),
+          ]),
+      );
+    };
+  });
+  afterEach(() => useMeter(undefined));
+
+  it("sets lastCheckAt and counts a check at the end of every run, also with nothing due", async () => {
+    const s = setup();
+    expect(s.sender.lastCheckAt).toBeNull();
+    s.setNow(t0 + 30_000);
+    await s.sender.run();
+    expect(s.sender.lastCheckAt).toBe(t0 + 30_000);
+    s.setNow(t0 + 90_000);
+    await s.sender.run();
+    expect(s.sender.lastCheckAt).toBe(t0 + 90_000);
+    expect((await collect())[metricNames.remindersChecks]).toBe(2);
+  });
+
+  it("counts no check where this instance may not write, since it does not hold the lease", async () => {
+    const s = setup({ gateOpen: false });
+    await s.sender.run();
+    expect(s.sender.lastCheckAt).toBeNull();
+    expect((await collect())[metricNames.remindersChecks]).toBeUndefined();
+  });
+
+  it("counts a reminder sent more than 5 minutes late, and not one sent 5 minutes late", async () => {
+    const s = setup();
+    addSubscription(s.db, s.kari);
+    s.remind(s.kari, s.taskId, t0);
+    s.setNow(t0 + healthLimits.reminderLateSeconds * 1000);
+    await s.sender.run();
+    expect((await collect())[metricNames.remindersLate]).toBeUndefined();
+
+    const later = setup();
+    addSubscription(later.db, later.kari);
+    later.remind(later.kari, later.taskId, t0);
+    later.setNow(t0 + healthLimits.reminderLateSeconds * 1000 + 1000);
+    await later.sender.run();
+    expect((await collect())[metricNames.remindersLate]).toBe(1);
+  });
+
+  it("counts a reminder missed, not sent within the hour", async () => {
+    const s = setup();
+    addSubscription(s.db, s.kari);
+    s.remind(s.kari, s.taskId, t0);
+    s.setNow(t0 + maxLatenessMs + minute);
+    await s.sender.run();
+    expect(s.reminderOf(s.kari).outcome).toBe("missed");
+    expect((await collect())[metricNames.remindersLate]).toBe(1);
+  });
+
+  it("leaves out the check for the alert test, but keeps sending", async () => {
+    const s = setup();
+    addSubscription(s.db, s.kari);
+    s.remind(s.kari, s.taskId, t0);
+    s.sender.suppressChecksUntil(t0 + 20 * minute);
+    s.setNow(t0 + 30_000);
+    await s.sender.run();
+    expect(s.reminderOf(s.kari).outcome).toBe("sent");
+    expect(s.sender.lastCheckAt).toBeNull();
+    expect((await collect())[metricNames.remindersChecks]).toBeUndefined();
+    // After the test, checks count again.
+    s.setNow(t0 + 21 * minute);
+    await s.sender.run();
+    expect(s.sender.lastCheckAt).toBe(t0 + 21 * minute);
+    expect((await collect())[metricNames.remindersChecks]).toBe(1);
   });
 });

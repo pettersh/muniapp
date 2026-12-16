@@ -2,6 +2,10 @@
 # ${NAME} is replaced with the server's value; a line whose value is empty is left out.
 # History: a snapshot a day, kept 30 days (research R4, NF-20).
 
+# Litestream's own metrics, on the loopback address only: the server reads the files copied and the
+# errors from here to know how far behind the backup is (feature 8 research R7).
+addr: 127.0.0.1:${LITESTREAM_METRICS_PORT}
+
 snapshot:
   interval: 24h
   retention: 720h

@@ -3,6 +3,8 @@
 // `Browser` keeps its own cookies, like a browser or the iPhone Safari sheet.
 import { randomUUID } from "node:crypto";
 import type { PushSender } from "../../src/push/send.js";
+import type { HealthCounters } from "../../src/health/counters.js";
+import type { LiveHub } from "../../src/live/hub.js";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import {
   startFakeMicrosoft,
@@ -86,6 +88,10 @@ export interface TestAppOptions {
   liveTimings?: { pingMs?: number; sessionCheckMs?: number };
   /** Web push (feature 6). Default: turned off. */
   push?: PushSender;
+  /** The error counters of the health section (feature 8). */
+  counters?: HealthCounters;
+  /** The live hub, to read the number of open streams (feature 8). */
+  liveHub?: LiveHub;
 }
 
 /** Who added the seeded addresses: no user, since the tests start with none (ADR-024). */
@@ -167,6 +173,8 @@ export function createTestApp(fake: FakeMicrosoft, options: TestAppOptions = {})
     gate,
     liveTimings: options.liveTimings,
     push: options.push,
+    counters: options.counters,
+    liveHub: options.liveHub,
   });
   return {
     app,

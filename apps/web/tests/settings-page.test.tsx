@@ -1,7 +1,15 @@
 import { translations, type MeResponse } from "@muni/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installStorageKey } from "../src/install/use-install-prompt";
+import {
+  agents,
+  fakeAppleDevice,
+  fakeDisplayMode,
+  offerInstall,
+  resetInstallTest,
+} from "./install-support";
 import {
   current,
   expectNoAxeViolations,
@@ -280,6 +288,83 @@ describe("About this Muni (feature 7b US1, FR-002)", () => {
     });
     await renderApp("/settings", [language]);
     await screen.findByText("Run by the Hvammen family");
+    expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("the install card in Settings (feature 8 US2, US3, US4)", () => {
+  const heading = en["install.settings.heading"];
+
+  beforeEach(() => resetInstallTest());
+  afterEach(() => resetInstallTest());
+
+  it("offers Install app after the notifications card when the browser offers it", async () => {
+    settingsApi();
+    const event = offerInstall();
+    await renderApp("/settings");
+    const card = await screen.findByRole("region", { name: heading });
+    const notifications = screen.getByRole("region", { name: en["notifications.heading"] });
+    expect(
+      notifications.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(card).getByText(en["install.settings.promptText"])).toBeTruthy();
+    await userEvent.click(
+      within(card).getByRole("button", { name: en["install.settings.promptButton"] }),
+    );
+    expect(event.prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows it even when the home page's card was closed", async () => {
+    settingsApi();
+    offerInstall();
+    localStorage.setItem(installStorageKey, JSON.stringify({ cardClosedAt: Date.now() }));
+    await renderApp("/settings");
+    expect(await screen.findByRole("region", { name: heading })).toBeTruthy();
+  });
+
+  it("shows nothing when there is nothing to install with", async () => {
+    settingsApi();
+    await renderApp("/settings");
+    await nameField();
+    expect(screen.queryByRole("region", { name: heading })).toBeNull();
+  });
+
+  it("offers Install on home screen on an iPhone, which opens the guide even within the 14 days", async () => {
+    settingsApi();
+    fakeAppleDevice(agents.safari26);
+    localStorage.setItem(installStorageKey, JSON.stringify({ guideClosedAt: Date.now() }));
+    await renderApp("/settings");
+    const card = await screen.findByRole("region", { name: heading });
+    expect(within(card).getByText(en["install.settings.appleText"])).toBeTruthy();
+    // Closed a moment ago, so the guide is not open by itself.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const button = within(card).getByRole("button", { name: en["install.settings.appleButton"] });
+    await userEvent.click(button);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(en["install.guide.intro"])).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: en["install.guide.gotIt"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Focus returns to the button that opened it.
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("shows no entry in the installed app", async () => {
+    settingsApi();
+    fakeDisplayMode("standalone");
+    offerInstall();
+    fakeAppleDevice(agents.safari26);
+    await renderApp("/settings");
+    await nameField();
+    expect(screen.queryByRole("region", { name: heading })).toBeNull();
+  });
+
+  it.each([["en"], ["nb"]])("has no axe violations in %s", async (language) => {
+    settingsApi();
+    offerInstall();
+    await renderApp("/settings", [language]);
+    await screen.findByRole("region", {
+      name: translations[language as "en" | "nb"]["install.settings.heading"],
+    });
     expect(await expectNoAxeViolations()).toEqual([]);
   });
 });

@@ -1,7 +1,15 @@
 import { translations, type ListRow } from "@muni/shared";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installHiddenMs, installStorageKey } from "../src/install/use-install-prompt";
+import {
+  agents,
+  fakeAppleDevice,
+  fakeDisplayMode,
+  offerInstall,
+  resetInstallTest,
+} from "./install-support";
 import { todayIso } from "../src/lists/dates";
 import { db } from "../src/store/db";
 import { addMember, listsApi, ola, seed } from "./lists-support";
@@ -290,5 +298,74 @@ describe("My Day, Important and Planned on the home page (feature 5 FR-006, FR-0
     expect(await screen.findByRole("link", { name: "Min dag, ingen åpne oppgaver" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Viktig, ingen åpne oppgaver" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Planlagt, ingen åpne oppgaver" })).toBeTruthy();
+  });
+});
+
+describe("installing from the home page (feature 8 US2, US3, US4)", () => {
+  beforeEach(() => resetInstallTest());
+  afterEach(() => resetInstallTest());
+
+  it("shows the install card under the profile menu and above the smart lists", async () => {
+    listsApi();
+    offerInstall();
+    await renderApp("/");
+    const card = await screen.findByRole("region", { name: en["install.card.heading"] });
+    const menu = screen.getByRole("button", { name: /^Account menu, / });
+    const smart = screen.getByRole("list", { name: en["smart.lists"] });
+    expect(menu.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(smart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("does not show the card for 14 days after it was closed, and shows it again after", async () => {
+    listsApi();
+    offerInstall();
+    localStorage.setItem(
+      installStorageKey,
+      JSON.stringify({ cardClosedAt: Date.now() - installHiddenMs + 60_000 }),
+    );
+    await renderApp("/");
+    await screen.findByRole("button", { name: /^Account menu, / });
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
+    cleanup();
+    localStorage.setItem(
+      installStorageKey,
+      JSON.stringify({ cardClosedAt: Date.now() - installHiddenMs }),
+    );
+    await renderApp("/");
+    expect(await screen.findByRole("region", { name: en["install.card.heading"] })).toBeTruthy();
+  });
+
+  it("opens the guide once on an iPhone, and not the card", async () => {
+    listsApi();
+    fakeAppleDevice(agents.safari26);
+    await renderApp("/");
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
+  });
+
+  it("opens the guide on an iPad that asks for desktop pages", async () => {
+    listsApi();
+    fakeAppleDevice(agents.ipadDesktop, 5);
+    await renderApp("/");
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("shows no card and no guide in the installed app", async () => {
+    listsApi();
+    fakeDisplayMode("standalone");
+    offerInstall();
+    fakeAppleDevice(agents.safari26);
+    await renderApp("/");
+    await screen.findByRole("button", { name: /^Account menu, / });
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows nothing on other pages than the home page and Settings", async () => {
+    listsApi();
+    offerInstall();
+    await renderApp("/important");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("region", { name: en["install.card.heading"] })).toBeNull();
   });
 });

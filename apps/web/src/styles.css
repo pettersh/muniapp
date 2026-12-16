@@ -2021,3 +2021,68 @@ p {
   font-size: var(--text-small);
   font-weight: 600;
 }
+
+/* The install card on the home page, the iPhone guide and the error page (feature 8). */
+.install-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.install-card-icon {
+  flex: none;
+  border-radius: 0.5rem;
+}
+
+.install-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.install-card-body p,
+.install-card-heading {
+  margin: 0;
+}
+
+.install-card-heading {
+  font-size: var(--text-name);
+}
+
+.install-guide {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.install-steps img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+}
+
+.install-steps p {
+  margin: 0.25rem 0 0;
+}
+
+.install-guide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.install-guide-header h2 {
+  margin: 0;
+}

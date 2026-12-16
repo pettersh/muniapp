@@ -30,7 +30,8 @@ export default defineConfig({
     // the service worker: it comes from the device's database.
     VitePWA({
       strategies: "generateSW",
-      // Feature 2's public/manifest.webmanifest stays until feature 8.
+      // public/manifest.webmanifest is a static file (feature 8 research R1), with its icons in
+      // public/icons, which the glob below precaches.
       manifest: false,
       // Registered in src/pwa.ts.
       injectRegister: false,

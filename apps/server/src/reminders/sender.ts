@@ -9,6 +9,8 @@ import { countResults, type PushMessage, type PushOutcome, type PushSender } fro
 import { deleteGoneSubscriptions, liveSubscriptionsFor } from "../push/subscriptions.js";
 import { activeRole } from "../sharing/members.js";
 import { VersionedWrites } from "../sharing/versions.js";
+import { instruments } from "../telemetry/metrics.js";
+import { healthLimits } from "@muni/shared";
 
 /**
  * The sender (feature 6 research R6, ADR-026): a timer in the always-running server, one second
@@ -87,11 +89,28 @@ export class ReminderSender {
   private readonly now: () => number;
   private readonly batchSize: number;
   private readonly runBudgetMs: number;
+  /** When the last run finished on this instance, whether or not anything was due (feature 8). */
+  private checkedAt: number | null = null;
+  /** The alert test leaves out the check until then (feature 8 research R12). */
+  private suppressUntil = 0;
 
   constructor(private readonly deps: ReminderSenderDeps) {
     this.now = deps.now ?? Date.now;
     this.batchSize = deps.batchSize ?? 200;
     this.runBudgetMs = deps.runBudgetMs ?? 50_000;
+  }
+
+  /** The time the last run finished, or null before the first one. */
+  get lastCheckAt(): number | null {
+    return this.checkedAt;
+  }
+
+  /**
+   * For the alert test: until `until`, runs still send reminders, but are not counted as checks and
+   * do not set `lastCheckAt`, as if the timer had stopped (research R12).
+   */
+  suppressChecksUntil(until: number): void {
+    this.suppressUntil = until;
   }
 
   /** Starts the timer. A run is re-armed only after the last one ended, so runs never overlap. */
@@ -167,6 +186,12 @@ export class ReminderSender {
     }
 
     if (summary.due > 0 || summary.stale > 0) logger.info(summary, "reminders");
+    // The run finished: one check on the instance holding the lease, also when nothing was due.
+    const finished = this.now();
+    if (finished >= this.suppressUntil) {
+      this.checkedAt = finished;
+      instruments().remindersChecks.add(1);
+    }
     return summary;
   }
 
@@ -214,6 +239,7 @@ export class ReminderSender {
   } {
     const { db, gate } = this.deps;
     const now = this.now();
+    const missedBefore = summary.missed;
     const result = gate.run(() =>
       db.transaction(
         (tx) => {
@@ -284,6 +310,9 @@ export class ReminderSender {
       ),
     );
     summary.due += result.due;
+    // A reminder missed, not sent within the hour, is as late as it gets (feature 8 FR-015).
+    if (summary.missed > missedBefore)
+      instruments().remindersLate.add(summary.missed - missedBefore);
     if (result.version !== null) this.tell(result.settled, result.version);
     return { due: result.due, claimTime: now, claimed: result.claimed };
   }
@@ -338,6 +367,7 @@ export class ReminderSender {
         (tx) => {
           const writes = new VersionedWrites(tx, this.now());
           const users: string[] = [];
+          let late = 0;
           for (const item of claimed) {
             const changed = tx
               .update(reminder)
@@ -356,15 +386,20 @@ export class ReminderSender {
                 ),
               )
               .run().changes;
-            if (changed > 0) users.push(item.userId);
+            if (changed > 0) {
+              users.push(item.userId);
+              if (writes.now - item.remindAt > healthLimits.reminderLateSeconds * 1000) late++;
+            }
           }
           deleteGoneSubscriptions(tx, goneIds);
-          return { users, version: writes.version() };
+          return { users, version: writes.version(), late };
         },
         { behavior: "immediate" },
       ),
     );
     summary.sent += recorded.users.length;
+    // Sent more than 5 minutes after its time (feature 8 FR-015, NO-01).
+    if (recorded.late > 0) instruments().remindersLate.add(recorded.late);
     this.tell(recorded.users, recorded.version);
   }
 

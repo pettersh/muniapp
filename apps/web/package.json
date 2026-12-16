@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "test:e2e": "playwright test",
-    "icons": "tsx scripts/icons.ts"
+    "icons": "tsx scripts/icons.ts",
+    "render-icons": "tsx scripts/render-icons.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0",

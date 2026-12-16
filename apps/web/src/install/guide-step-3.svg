@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140" width="320" height="140" role="presentation">
+  <!-- A drawing made for Muni after Safari in iOS 26, not a screenshot (feature 8 research R3). Step 3. -->
+  <rect width="320" height="140" rx="12" fill="#f4f6f8"/>
+  <rect x="40" y="14" width="240" height="112" rx="14" fill="#ffffff" stroke="#6e7781" stroke-width="2"/>
+  <rect x="56" y="30" width="32" height="32" rx="8" fill="#0b5cad"/>
+  <rect x="100" y="34" width="110" height="10" rx="5" fill="#d0d7de"/>
+  <rect x="100" y="50" width="70" height="8" rx="4" fill="#d0d7de"/>
+  <rect x="56" y="74" width="120" height="10" rx="5" fill="#d0d7de"/>
+  <rect x="226" y="68" width="40" height="22" rx="11" fill="#0b5cad" stroke="#0b5cad" stroke-width="3"/>
+  <circle cx="255" cy="79" r="8" fill="#ffffff"/>
+  <rect x="196" y="98" width="70" height="20" rx="10" fill="#0b5cad"/>
+  <rect x="214" y="105" width="34" height="6" rx="3" fill="#ffffff"/>
+</svg>

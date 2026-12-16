@@ -1,7 +1,8 @@
 import { signInErrorCodes, translations } from "@muni/shared";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agents, fakeAppleDevice, offerInstall, resetInstallTest } from "./install-support";
 import { browserWindow } from "../src/api";
 import { signInProgressKey } from "../src/sign-in-flow";
 import { current, expectNoAxeViolations, json, kari, mockApi, renderApp } from "./support";
@@ -285,5 +286,24 @@ describe("invite only on the sign-in page (feature 7b US1, FR-002, FR-003)", () 
     await renderApp("/sign-in", [language]);
     await screen.findByText("Run by the Hvammen family");
     expect(await expectNoAxeViolations()).toEqual([]);
+  });
+});
+
+describe("no install prompts before sign-in (feature 8 FR-009, US4)", () => {
+  beforeEach(() => resetInstallTest());
+  afterEach(() => resetInstallTest());
+
+  it.each([
+    ["prompt", () => offerInstall()],
+    ["apple", () => fakeAppleDevice(agents.safari26)],
+  ])("shows nothing about installing in mode %s", async (_, setUp) => {
+    setUp();
+    mockApi({ ...signedOut, ...available });
+    await renderApp("/sign-in");
+    await screen.findByRole("button", { name: en["signIn.button"] });
+    expect(
+      screen.queryByRole("region", { name: translations.en["install.card.heading"] }),
+    ).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

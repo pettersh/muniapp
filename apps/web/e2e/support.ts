@@ -24,6 +24,8 @@ export const users = {
   rita: { email: "rita@example.com", name: "Rita Holm" },
   sam: { email: "sam@example.com", name: "Sam Berg" },
   bea: { email: "bea@example.com", name: "Bea Aas" },
+  ivar: { email: "ivar@example.com", name: "Ivar Moen" },
+  elin: { email: "elin@example.com", name: "Elin Dahl" },
 } satisfies Record<string, TestUser>;
 
 /**

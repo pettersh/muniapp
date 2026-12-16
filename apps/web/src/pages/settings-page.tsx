@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { AboutCard } from "../components/about-card";
 import { Icon } from "../components/icon";
+import { InstallSettingsCard } from "../components/install-settings-card";
 import { NotificationsCard } from "../components/notifications-card";
 import { Page } from "../components/page";
 import { Avatar } from "../components/profile-header";
@@ -206,6 +207,8 @@ export function SettingsPage() {
       </section>
 
       <NotificationsCard />
+
+      <InstallSettingsCard />
 
       <section className="card" aria-labelledby="sync-heading">
         <h2 id="sync-heading" className="section-heading">

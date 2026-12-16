@@ -26,7 +26,15 @@ export interface LitestreamOptions {
    */
   restoreTimeoutMs?: number;
   templatePath?: string;
+  /** For tests that run two Litestreams at once. */
+  metricsPort?: string;
 }
+
+/**
+ * The port of Litestream's metrics, on 127.0.0.1 only (feature 8 research R7). A constant, not
+ * configuration: nothing outside the container can reach it.
+ */
+export const LITESTREAM_METRICS_PORT = "9091";
 
 export class LitestreamError extends Error {
   override name = "LitestreamError";
@@ -183,6 +191,7 @@ function writeConfig(options: LitestreamOptions): string {
     AZURE_STORAGE_CONTAINER: options.backup.container,
     AZURE_STORAGE_ENDPOINT: options.backup.endpoint,
     REPLICA_PATH: options.replicaPath ?? "db",
+    LITESTREAM_METRICS_PORT: options.metricsPort ?? LITESTREAM_METRICS_PORT,
   });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muni-litestream-"));
   const file = path.join(dir, "litestream.yml");

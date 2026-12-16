@@ -5,6 +5,8 @@ import { NewListDialog } from "../components/new-list-dialog";
 import { Page } from "../components/page";
 import { ProfileMenu } from "../components/profile-menu";
 import { SmartListRow } from "../components/smart-list-row";
+import { InstallCard } from "../install/install-card";
+import { HomeInstallGuide } from "../install/install-guide";
 import { useToday } from "../lists/today";
 import { useSession } from "../session";
 import { useLists, useMemberCounts, useSmartListCounts } from "../store/queries";
@@ -15,7 +17,8 @@ import { useFirstPullDone } from "../store/sync-status";
  * which opens the menu with settings, then My Day, Important and Planned (feature 5 FR-006,
  * FR-031), then one line per list, oldest first, and "New list" at the
  * bottom. The `h1` is there for screen readers only. It reads only the device's copy, so it shows at
- * once, offline too (FR-040).
+ * once, offline too (FR-040). Feature 8 adds the install card under the profile menu, and the iPhone
+ * guide, which opens once (FR-005, FR-007).
  */
 export function HomePage() {
   const { t } = useTranslation();
@@ -30,6 +33,7 @@ export function HomePage() {
   return (
     <Page title={t("home.title")} heading={t("app.name")} hideHeading>
       {me ? <ProfileMenu me={me} /> : null}
+      <InstallCard />
       <ul className="list-rows smart-list-rows" aria-label={t("smart.lists")}>
         <li>
           <SmartListRow kind="myDay" open={counts?.myDay ?? 0} />
@@ -61,6 +65,7 @@ export function HomePage() {
       ) : null}
       {lists && lists.length === 0 && !fetching ? <p className="muted">{t("home.empty")}</p> : null}
       <NewListDialog />
+      <HomeInstallGuide />
     </Page>
   );
 }

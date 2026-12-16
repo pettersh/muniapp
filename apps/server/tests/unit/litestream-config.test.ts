@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { configTemplatePath, renderConfig } from "../../src/storage/litestream.js";
+import {
+  configTemplatePath,
+  LITESTREAM_METRICS_PORT,
+  renderConfig,
+} from "../../src/storage/litestream.js";
 
 const template = fs.readFileSync(configTemplatePath, "utf8");
 const values = {
@@ -30,5 +34,16 @@ describe("litestream.yml.template", () => {
   it("keeps 30 days of history (research R4)", () => {
     const config = renderConfig(template, values);
     expect(config).toMatch(/snapshot:\n\s+interval: 24h\n\s+retention: 720h/);
+  });
+
+  it("serves Litestream's metrics on the loopback address only (feature 8 research R7)", () => {
+    const config = renderConfig(template, {
+      ...values,
+      LITESTREAM_METRICS_PORT: LITESTREAM_METRICS_PORT,
+    });
+    expect(config).toMatch(/^addr: 127\.0\.0\.1:9091$/m);
+    // Never on every interface, and never on a port that can be reached from outside.
+    expect(config).not.toMatch(/addr: (0\.0\.0\.0|:|\[::\])/);
+    expect(LITESTREAM_METRICS_PORT).toBe("9091");
   });
 });

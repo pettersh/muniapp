@@ -1,5 +1,7 @@
+import { adminRequestsResponse, type CostReading } from "@muni/shared";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { HealthCounters } from "../../src/health/counters.js";
 import * as schema from "../../src/db/schema.js";
 import {
   createTestApp,
@@ -366,5 +368,52 @@ describe("requests without a backer (feature 7b US4, FR-018, FR-019)", () => {
     expect(await stateOf(again)).toMatchObject({ state: "declined" });
     expect((await askToJoin(again)).status).toBe(409);
     expect(userId(t, kari.email)).toBeTruthy();
+  });
+});
+
+describe("health and cost in the decision support (feature 8 US7, research R14)", () => {
+  const near: CostReading = {
+    state: "ok",
+    spent: 85,
+    forecast: null,
+    budget: 100,
+    currency: "NOK",
+    readAt: 1,
+  };
+
+  it("gives each request the health and cost, read once, with no cost warning under health", async () => {
+    const counters = new HealthCounters();
+    counters.add("serverErrors", 12);
+    const cost = vi.fn(() => near);
+    const t = createTestApp(fake(), {
+      allowedEmails: allowlist,
+      counters,
+      healthSources: { cost },
+    });
+    const administrator = await signedIn(t, admin);
+    await askToJoin(await signInRefused(t, nina), "Hello");
+    await askToJoin(await signInRefused(t, nils), "Hello");
+    cost.mockClear();
+    const res = await administrator.request("/api/admin/requests");
+    const { requests } = adminRequestsResponse.parse(await res.json());
+    expect(requests).toHaveLength(2);
+    expect(cost).toHaveBeenCalledTimes(1);
+    for (const request of requests) {
+      expect(request.signals.health).toEqual({ warnings: ["server_errors"] });
+      expect(request.signals.cost).toEqual(near);
+      expect(request.assessment.warnings).toEqual(["health", "cost_near_budget"]);
+      expect(request.assessment.notes).not.toContain("cost_unavailable");
+    }
+  });
+
+  it("notes that cost is not available when it is not read", async () => {
+    const t = createTestApp(fake(), { allowedEmails: allowlist });
+    const administrator = await signedIn(t, admin);
+    await askToJoin(await signInRefused(t, nina), "Hello");
+    const res = await administrator.request("/api/admin/requests");
+    const { requests } = adminRequestsResponse.parse(await res.json());
+    expect(requests[0]!.signals.cost).toEqual({ state: "not_configured" });
+    expect(requests[0]!.assessment.notes).toContain("cost_unavailable");
+    expect(requests[0]!.assessment.warnings).not.toContain("health");
   });
 });

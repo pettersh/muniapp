@@ -256,15 +256,15 @@ This is a pnpm monorepo (ADR-013):
 
 ### Tests for User Story 7
 
-- [ ] T066 [P] [US7] Extend `packages/shared/tests/join.test.ts`: `assessJoinRequest` adds `health` when there are health warnings other than cost, `cost_near_budget` from 80% and `cost_over_budget` from 100% of the budget for `spent` or `forecast`, and the note `cost_unavailable` for `unavailable` and `not_configured`. Any of these warnings means the verdict does not say "Within limits". Extend `packages/shared/tests/api-schemas.test.ts` for the new `joinSignals`.
-- [ ] T067 [P] [US7] Extend `apps/server/tests/integration/join-requests.test.ts`: `GET /api/admin/requests` gives each request `health` and `cost`, read once per answer, with no cost warnings under `health`.
-- [ ] T068 [P] [US7] Extend `apps/web/tests/join-request-card.test.tsx`. Check the health line, the cost line with the forecast, the note "Cost is not available", and each health and cost warning by the same text as the health section, in both languages. Run axe.
+- [X] T066 [P] [US7] Extend `packages/shared/tests/join.test.ts`: `assessJoinRequest` adds `health` when there are health warnings other than cost, `cost_near_budget` from 80% and `cost_over_budget` from 100% of the budget for `spent` or `forecast`, and the note `cost_unavailable` for `unavailable` and `not_configured`. Any of these warnings means the verdict does not say "Within limits". Extend `packages/shared/tests/api-schemas.test.ts` for the new `joinSignals`.
+- [X] T067 [P] [US7] Extend `apps/server/tests/integration/join-requests.test.ts`: `GET /api/admin/requests` gives each request `health` and `cost`, read once per answer, with no cost warnings under `health`.
+- [X] T068 [P] [US7] Extend `apps/web/tests/join-request-card.test.tsx`. Check the health line, the cost line with the forecast, the note "Cost is not available", and each health and cost warning by the same text as the health section, in both languages. Run axe.
 
 ### Implementation for User Story 7
 
-- [ ] T069 [US7] In `packages/shared/src/api/join.ts`, add `health` and `cost` to `joinSignals`, `health`, `cost_near_budget` and `cost_over_budget` to `joinWarnings`, and `cost_unavailable` to `joinNotes`. Extend `assessJoinRequest` with these, using `assessHealth`'s results. Make T066 pass.
-- [ ] T070 [US7] In `apps/server/src/join/signals.ts` and `readOpenRequests`, read `readInstallationHealth` once per answer. Put the warnings other than cost and the cost reading into each request's signals. Make T067 pass.
-- [ ] T071 [US7] In `apps/web/src/components/join-request-card.tsx`, add the health and cost lines and list the new warnings and the note with the keys in [contracts/screens.md](contracts/screens.md#the-decision-support-join-request-card). Make T068 pass.
+- [X] T069 [US7] In `packages/shared/src/api/join.ts`, add `health` and `cost` to `joinSignals`, `health`, `cost_near_budget` and `cost_over_budget` to `joinWarnings`, and `cost_unavailable` to `joinNotes`. Extend `assessJoinRequest` with these, using `assessHealth`'s results. Make T066 pass.
+- [X] T070 [US7] In `apps/server/src/join/signals.ts` and `readOpenRequests`, read `readInstallationHealth` once per answer. Put the warnings other than cost and the cost reading into each request's signals. Make T067 pass.
+- [X] T071 [US7] In `apps/web/src/components/join-request-card.tsx`, add the health and cost lines and list the new warnings and the note with the keys in [contracts/screens.md](contracts/screens.md#the-decision-support-join-request-card). Make T068 pass.
 
 **Checkpoint**: The decision support shows health and cost.
 

@@ -183,8 +183,14 @@ export function registerAdmin(app: Hono<AppEnv>, deps: AdminDeps = { allowlist: 
     access: "admin",
     handler: (c) => {
       if (!db) return c.json({ error: "unavailable" }, 503);
+      const now = Date.now();
+      // The health is read once, for every request in the answer (feature 8 research R14).
+      const figures = deps.health?.(now);
       const answer = db.transaction((tx) =>
-        readOpenRequests(tx, readSettings(tx), Date.now()),
+        readOpenRequests(tx, readSettings(tx), now, {
+          warnings: figures?.assessment.warnings ?? [],
+          cost: figures?.cost ?? { state: "not_configured" },
+        }),
       ) satisfies AdminRequestsResponse;
       c.get("log").info({ outcome: "ok", requests: answer.requests.length }, "admin requests");
       return c.json(answer);

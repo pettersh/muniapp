@@ -30,6 +30,8 @@ const signals = (changes: Partial<JoinSignals> = {}): JoinSignals => ({
     blocked: false,
   },
   listGone: false,
+  health: { warnings: [] },
+  cost: { state: "not_configured" },
   ...changes,
 });
 
@@ -142,6 +144,88 @@ describe("requests to join on the admin page (feature 7b US3, contracts/screens.
       within(c).getByText(
         "Kari: using Muni since March 2026, has brought in 3 people, 3 active, 0 blocked",
       ),
+    ).toBeTruthy();
+  });
+
+  it("shows the health line, the cost line with its forecast, and each new warning by the health section's text", async () => {
+    requestsServer([
+      request({
+        name: "Costly Person",
+        signals: signals({
+          health: { warnings: ["backup_behind", "server_errors"] },
+          cost: {
+            state: "ok",
+            spent: 85,
+            forecast: 120,
+            budget: 100,
+            currency: "NOK",
+            readAt: now,
+          },
+        }),
+        assessment: { warnings: ["health", "cost_over_budget"], notes: [] },
+      }),
+      request({
+        name: "Near Person",
+        signals: signals({
+          cost: {
+            state: "ok",
+            spent: 85,
+            forecast: null,
+            budget: 100,
+            currency: "NOK",
+            readAt: now,
+          },
+        }),
+        assessment: { warnings: ["cost_near_budget"], notes: [] },
+      }),
+      request({
+        name: "Blind Person",
+        signals: signals(),
+        assessment: { warnings: [], notes: ["cost_unavailable"] },
+      }),
+    ]);
+    await renderApp("/admin");
+    const costly = await card("Costly Person");
+    expect(within(costly).getByText("Health: 2 warnings")).toBeTruthy();
+    expect(
+      within(costly).getByText(/^Cost this month: .*85.* of .*100.* \(forecast .*120.*\)$/),
+    ).toBeTruthy();
+    expect(within(costly).getByText(en["admin.requests.warning.health"])).toBeTruthy();
+    expect(within(costly).getByText(en["health.warning.backup_behind"])).toBeTruthy();
+    expect(within(costly).getByText(en["health.warning.server_errors"])).toBeTruthy();
+    expect(within(costly).getByText(en["admin.requests.warning.cost_over_budget"])).toBeTruthy();
+    const near = await card("Near Person");
+    expect(within(near).getByText("Cost is at 85% of the budget.")).toBeTruthy();
+    expect(within(near).getByText("Health: everything looks normal")).toBeTruthy();
+    expect(within(near).getByText(/^Cost this month: [^()]*$/)).toBeTruthy();
+    const blind = await card("Blind Person");
+    expect(within(blind).getByText(en["admin.requests.note.cost_unavailable"])).toBeTruthy();
+    expect(within(blind).queryByText(/^Cost this month/)).toBeNull();
+  });
+
+  it("words the health and cost lines in Norwegian", async () => {
+    requestsServer([
+      request({
+        name: "Costly Person",
+        signals: signals({
+          health: { warnings: ["backup_behind"] },
+          cost: {
+            state: "ok",
+            spent: 85,
+            forecast: null,
+            budget: 100,
+            currency: "NOK",
+            readAt: now,
+          },
+        }),
+        assessment: { warnings: ["health", "cost_near_budget"], notes: [] },
+      }),
+    ]);
+    await renderApp("/admin", ["nb"]);
+    const c = await card("Costly Person");
+    expect(within(c).getByText(nb["health.warning.backup_behind"])).toBeTruthy();
+    expect(
+      within(c).getByText("Kostnaden er på 85 % av budsjettet."),
     ).toBeTruthy();
   });
 
@@ -384,8 +468,22 @@ describe("requests to join on the admin page (feature 7b US3, contracts/screens.
         request({ name: "Nina Newcomer", message: "Hello" }),
         request({
           name: "Warned Person",
-          signals: signals({ users: 20 }),
-          assessment: { warnings: ["over_limit"], notes: ["list_gone"] },
+          signals: signals({
+            users: 20,
+            health: { warnings: ["server_errors"] },
+            cost: {
+              state: "ok",
+              spent: 90,
+              forecast: 120,
+              budget: 100,
+              currency: "NOK",
+              readAt: now,
+            },
+          }),
+          assessment: {
+            warnings: ["over_limit", "health", "cost_over_budget"],
+            notes: ["list_gone"],
+          },
         }),
         request({
           name: "Lone Person",

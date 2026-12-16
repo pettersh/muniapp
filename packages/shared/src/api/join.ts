@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { costReading, costWarning, healthWarnings } from "./health.js";
 
 /**
  * Joining Muni (feature 7b contracts/join-api.md): the fixed limits, the request body, the states a
@@ -141,7 +142,7 @@ const count = z.number().int().nonnegative();
 
 /**
  * The decision support for one request (research R10), counted when the requests are read.
- * Feature 8 adds `cost` and `health` (FR-022); until then they are not here.
+ * Feature 8 adds `health` and `cost` (FR-028 to FR-030), the same figures as the health section.
  */
 export const joinSignals = z.strictObject({
   /** Live users, blocked included. */
@@ -169,12 +170,23 @@ export const joinSignals = z.strictObject({
     .nullable(),
   /** The list is deleted, or the backer no longer owns it. Always false without a backer. */
   listGone: z.boolean(),
+  /** The health warnings of `assessHealth`, without the cost ones, which `cost` covers. */
+  health: z.strictObject({ warnings: z.array(z.enum(healthWarnings)) }),
+  /** The cost reading, as in the health section. */
+  cost: costReading,
 });
 export type JoinSignals = z.infer<typeof joinSignals>;
 
-export const joinWarnings = ["over_limit", "backer_blocked", "brought_in_blocked"] as const;
+export const joinWarnings = [
+  "over_limit",
+  "backer_blocked",
+  "brought_in_blocked",
+  "health",
+  "cost_near_budget",
+  "cost_over_budget",
+] as const;
 export type JoinWarning = (typeof joinWarnings)[number];
-export const joinNotes = ["no_backer", "list_gone"] as const;
+export const joinNotes = ["no_backer", "list_gone", "cost_unavailable"] as const;
 export type JoinNote = (typeof joinNotes)[number];
 
 /** The verdict: warnings first, then notes. "Within limits" is no warnings. */
@@ -186,7 +198,8 @@ export type JoinAssessment = z.infer<typeof joinAssessment>;
 
 /**
  * Judges one request from its signals (research R10). The one place that decides the warnings, so
- * the app never works one out on its own. Feature 8 extends it with cost and health.
+ * the app never works one out on its own. Feature 8 adds health and cost, judged by `assessHealth`'s
+ * own rules (`costWarning`).
  */
 export function assessJoinRequest(signals: JoinSignals): JoinAssessment {
   const warnings: JoinWarning[] = [];
@@ -196,5 +209,9 @@ export function assessJoinRequest(signals: JoinSignals): JoinAssessment {
   if (signals.backer && signals.backer.broughtInBlocked > 0) warnings.push("brought_in_blocked");
   if (signals.backer === null) notes.push("no_backer");
   if (signals.listGone) notes.push("list_gone");
+  if (signals.health.warnings.length > 0) warnings.push("health");
+  const cost = costWarning(signals.cost);
+  if (cost) warnings.push(cost);
+  if (signals.cost.state !== "ok") notes.push("cost_unavailable");
   return { warnings, notes };
 }

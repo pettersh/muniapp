@@ -189,7 +189,11 @@ describe("reading the requests (feature 7b US3, contracts/admin-api.md)", () => 
         .get()!
         .createdAt.getTime(),
     );
-    expect(item!.assessment).toEqual({ warnings: ["brought_in_blocked"], notes: [] });
+    expect(item!.assessment).toEqual({
+      warnings: ["brought_in_blocked"],
+      // The test installation does not read its cost (feature 8).
+      notes: ["cost_unavailable"],
+    });
   });
 
   it("warns when the backer is blocked, notes a list that is gone, and notes no backer", async () => {
@@ -211,9 +215,12 @@ describe("reading the requests (feature 7b US3, contracts/admin-api.md)", () => 
     const byEmail = (email: string): JoinRequestItem => requests.find((r) => r.email === email)!;
     expect(byEmail(nina.email).assessment).toEqual({
       warnings: ["backer_blocked"],
-      notes: ["list_gone"],
+      notes: ["list_gone", "cost_unavailable"],
     });
-    expect(byEmail(nils.email).assessment).toEqual({ warnings: [], notes: ["no_backer"] });
+    expect(byEmail(nils.email).assessment).toEqual({
+      warnings: [],
+      notes: ["no_backer", "cost_unavailable"],
+    });
   });
 
   it("warns at the limit", async () => {

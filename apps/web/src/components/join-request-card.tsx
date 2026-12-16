@@ -1,4 +1,4 @@
-import type { JoinRequestItem, JoinWarning } from "@muni/shared";
+import { costShare, type JoinRequestItem, type JoinWarning } from "@muni/shared";
 import { useState } from "react";
 import { Button, Dialog, Heading, Modal } from "react-aria-components";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import {
   overLimitOf,
 } from "../api";
 import { announce } from "./announcer";
+import { formatMoney } from "./health-section";
 import { Icon } from "./icon";
 import { OverLimitDialog } from "./over-limit-dialog";
 
@@ -69,7 +70,11 @@ export function JoinRequestCard({
           after: signals.users + 1,
           limit: signals.limit,
         })
-      : t(`admin.requests.warning.${warning}`, { backer: backer ?? "" });
+      : warning === "cost_near_budget"
+        ? t("admin.requests.warning.cost_near_budget", {
+            percent: Math.floor((costShare(signals.cost) ?? 0) * 100),
+          })
+        : t(`admin.requests.warning.${warning}`, { backer: backer ?? "" });
 
   const failed = (error: unknown) => {
     if (error instanceof ApiError && error.status === 409 && error.body?.error === "decided") {
@@ -129,7 +134,16 @@ export function JoinRequestCard({
         {warnings > 0 ? (
           <ul className="verdict-list">
             {assessment.warnings.map((warning) => (
-              <li key={warning}>{warningText(warning)}</li>
+              <li key={warning}>
+                {warningText(warning)}
+                {warning === "health" ? (
+                  <ul>
+                    {signals.health.warnings.map((health) => (
+                      <li key={health}>{t(`health.warning.${health}`)}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
             ))}
           </ul>
         ) : null}
@@ -190,6 +204,29 @@ export function JoinRequestCard({
               active: signals.backer.broughtInActive,
               blocked: signals.backer.broughtInBlocked,
             })}
+          </li>
+        ) : null}
+        <li>
+          {signals.health.warnings.length > 0
+            ? t("admin.requests.healthWarnings", { count: signals.health.warnings.length })
+            : t("admin.requests.health")}
+        </li>
+        {signals.cost.state === "ok" ? (
+          <li>
+            {t(
+              signals.cost.forecast === null
+                ? "admin.requests.cost"
+                : "admin.requests.costForecast",
+              {
+                spent: formatMoney(signals.cost.spent, signals.cost.currency, i18n.language),
+                budget: formatMoney(signals.cost.budget, signals.cost.currency, i18n.language),
+                forecast: formatMoney(
+                  signals.cost.forecast ?? 0,
+                  signals.cost.currency,
+                  i18n.language,
+                ),
+              },
+            )}
           </li>
         ) : null}
       </ul>

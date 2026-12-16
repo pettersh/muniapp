@@ -1,6 +1,8 @@
 import {
   activeWindowMs,
   assessJoinRequest,
+  type CostReading,
+  type HealthWarning,
   type JoinRequestItem,
   type JoinSignals,
 } from "@muni/shared";
@@ -96,6 +98,8 @@ export function readOpenRequests(
   db: Pick<Tx, "select">,
   settings: Settings,
   now: number,
+  /** The health figures, read once for the whole answer (feature 8 research R14). */
+  figures: { warnings: readonly HealthWarning[]; cost: CostReading },
 ): { requests: JoinRequestItem[]; unbackedOpen: number } {
   const rows = openRequests(db, now);
   const users = liveUserCount(db);
@@ -164,6 +168,13 @@ export function readOpenRequests(
             }
           : null,
       listGone: backing ? !listStillThere(db, backing) : false,
+      // The cost has its own warnings, so the health ones leave them out.
+      health: {
+        warnings: figures.warnings.filter(
+          (warning) => warning !== "cost_near_budget" && warning !== "cost_over_budget",
+        ),
+      },
+      cost: figures.cost,
     };
     return {
       id: row.id,

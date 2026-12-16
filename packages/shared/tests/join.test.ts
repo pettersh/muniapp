@@ -41,7 +41,25 @@ const signals = (changes: Partial<JoinSignals> = {}): JoinSignals => ({
     blocked: false,
   },
   listGone: false,
+  health: { warnings: [] },
+  cost: {
+    state: "ok",
+    spent: 41,
+    forecast: 78,
+    budget: 100,
+    currency: "NOK",
+    readAt: 1765800000000,
+  },
   ...changes,
+});
+
+const cost = (spent: number, forecast: number | null = null): JoinSignals["cost"] => ({
+  state: "ok",
+  spent,
+  forecast,
+  budget: 100,
+  currency: "NOK",
+  readAt: 1765800000000,
 });
 
 const requestExample = {
@@ -100,6 +118,75 @@ describe("assessJoinRequest (research R10)", () => {
       warnings: ["over_limit", "backer_blocked", "brought_in_blocked"],
       notes: ["list_gone"],
     });
+  });
+});
+
+describe("assessJoinRequest with health and cost (feature 8 US7, FR-028 to FR-030)", () => {
+  it("adds `health` when there are health warnings, and not otherwise", () => {
+    expect(
+      assessJoinRequest(signals({ health: { warnings: ["backup_behind"] } })).warnings,
+    ).toEqual(["health"]);
+    expect(assessJoinRequest(signals()).warnings).toEqual([]);
+  });
+
+  it("warns at 80% and at 100% of the budget, spent or forecast", () => {
+    expect(assessJoinRequest(signals({ cost: cost(79) })).warnings).toEqual([]);
+    expect(assessJoinRequest(signals({ cost: cost(80) })).warnings).toEqual(["cost_near_budget"]);
+    expect(assessJoinRequest(signals({ cost: cost(10, 85) })).warnings).toEqual([
+      "cost_near_budget",
+    ]);
+    expect(assessJoinRequest(signals({ cost: cost(100) })).warnings).toEqual(["cost_over_budget"]);
+    expect(assessJoinRequest(signals({ cost: cost(10, 130) })).warnings).toEqual([
+      "cost_over_budget",
+    ]);
+  });
+
+  it("notes that cost is unavailable, without a warning", () => {
+    for (const unavailable of [
+      { state: "unavailable", readAt: null },
+      { state: "not_configured" },
+    ] as const) {
+      expect(assessJoinRequest(signals({ cost: unavailable }))).toEqual({
+        warnings: [],
+        notes: ["cost_unavailable"],
+      });
+    }
+  });
+
+  it("puts health and cost after the older warnings, and the note last", () => {
+    expect(
+      assessJoinRequest(
+        signals({
+          users: 20,
+          listGone: true,
+          health: { warnings: ["server_errors"] },
+          cost: cost(120),
+        }),
+      ),
+    ).toEqual({
+      warnings: ["over_limit", "health", "cost_over_budget"],
+      notes: ["list_gone"],
+    });
+  });
+});
+
+describe("joinSignals with health and cost", () => {
+  const withSignals = (value: unknown) =>
+    adminRequestsResponse.safeParse({
+      requests: [{ ...requestExample, signals: value }],
+      unbackedOpen: 0,
+    }).success;
+
+  it("needs both, and refuses an unknown warning or a field added to the cost", () => {
+    expect(withSignals(signals())).toBe(true);
+    const { health, cost: reading, ...rest } = signals();
+    expect(withSignals(rest)).toBe(false);
+    expect(withSignals({ ...rest, health })).toBe(false);
+    expect(withSignals({ ...rest, cost: reading })).toBe(false);
+    expect(withSignals(signals({ health: { warnings: ["nope"] } as never }))).toBe(false);
+    expect(withSignals(signals({ cost: { state: "not_configured", extra: 1 } as never }))).toBe(
+      false,
+    );
   });
 });
 

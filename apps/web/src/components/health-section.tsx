@@ -24,6 +24,19 @@ function megabytes(bytes: number, language: string): string {
   return `${format.format(bytes / 1_000_000)} MB`;
 }
 
+/** An amount in the currency Azure gives, in whole units, in the language in use. */
+export function formatMoney(amount: number, currency: string, language: string): string {
+  try {
+    return new Intl.NumberFormat(language, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${new Intl.NumberFormat(language).format(Math.round(amount))}`;
+  }
+}
+
 /**
  * The health section of the Usage and health page (feature 8 US6, contracts/screens.md): a summary
  * first, then each figure as a row. Warnings come from the server's `assessHealth`; the app never
@@ -74,17 +87,7 @@ export function HealthSection({
     </div>
   );
 
-  const money = (amount: number, currency: string) => {
-    try {
-      return new Intl.NumberFormat(language, {
-        style: "currency",
-        currency,
-        maximumFractionDigits: 0,
-      }).format(amount);
-    } catch {
-      return `${currency} ${number.format(Math.round(amount))}`;
-    }
-  };
+  const money = (amount: number, currency: string) => formatMoney(amount, currency, language);
 
   const duration = (seconds: number) => {
     const [value, unit] =

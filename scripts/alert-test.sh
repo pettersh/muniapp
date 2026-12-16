@@ -4,7 +4,7 @@
 #
 #   scripts/alert-test.sh <replication|late-reminder|reminder-check|server-errors> <base-url>
 #
-# Needs the administrator's session cookie, such as "muni.session_token=...", copied from the
+# Needs the administrator's session cookie, such as "__Secure-better-auth.session_token=...", copied from the
 # browser. It is read from a hidden prompt: never from a file or the command line, so it stays out
 # of the shell history and the process list. Prints the answer's status only.
 set -euo pipefail

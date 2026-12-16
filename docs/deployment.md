@@ -215,7 +215,7 @@ To prove that an alert reaches your inbox, make the server act out the problem. 
 scripts/alert-test.sh <replication|late-reminder|reminder-check|server-errors> https://<your address>
 ```
 
-The script asks for the administrator's session cookie, such as `muni.session_token=...`, copied from the browser's developer tools. It reads it from a hidden prompt, never from a file or the command line, and prints the answer's status only. Expect the email within about 20 minutes, and the "resolved" email some 20 to 40 minutes after the test ends. The health section shows the same warnings during a test.
+The script asks for the administrator's session cookie, such as `__Secure-better-auth.session_token=...`, copied from the browser's developer tools (Application, Cookies, the value as shown, URL-encoded). It reads it from a hidden prompt, never from a file or the command line, and prints the answer's status only. Expect the email within about 20 minutes, and the "resolved" email some 20 to 40 minutes after the test ends. The health section shows the same warnings during a test.
 
 ### The health section and the cost
 

@@ -23,7 +23,7 @@ cat >"${BATS_TEST_TMPDIR}/stdin"
 printf 204
 STUB
   chmod +x "${stubs}/curl"
-  PATH="${stubs}:${PATH}" run bash -c "echo 'muni.session_token=secret' | '${SCRIPT}' late-reminder https://muni.example.com"
+  PATH="${stubs}:${PATH}" run bash -c "echo '__Secure-better-auth.session_token=secret' | '${SCRIPT}' late-reminder https://muni.example.com"
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"alert-test late-reminder: 204"* ]]
   ! grep -q secret "${BATS_TEST_TMPDIR}/args"

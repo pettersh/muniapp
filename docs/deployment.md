@@ -32,7 +32,7 @@ All resources are created in the region from your settings file. The deploy comm
 The subscription must be registered for the resource providers the template uses. Most are registered in most subscriptions, but `Microsoft.App` (Container Apps) often is not, and without it the deployment fails with `MissingSubscriptionRegistration`. Registering needs rights on the subscription, not only the resource group, so do it once yourself, also for the main installation, whose deploy identity cannot:
 
 ```sh
-for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.Insights Microsoft.KeyVault Microsoft.Storage Microsoft.ManagedIdentity Microsoft.Consumption; do
+for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.Insights Microsoft.KeyVault Microsoft.Storage Microsoft.ManagedIdentity Microsoft.Consumption Microsoft.AlertsManagement; do
   az provider register --namespace "$ns" --subscription <subscription-id> --wait
 done
 ```
@@ -62,7 +62,7 @@ cp infra/settings.example.json ~/muni.settings.json
 | `location` | The same region, for example `norwayeast` |
 | `environmentName` | A short name, 3–12 lowercase letters and digits, used in resource names, for example `home` |
 | `customDomain` | Leave it empty for now (step 5) |
-| `alertEmail` | Where the budget alert goes |
+| `alertEmail` | Where the budget alerts, the forecast alert and the health alerts go |
 | `budgetAmount` | Monthly budget, default 100. It is in your subscription's **billing currency**: if you are not billed in NOK, convert NOK 100 to your currency. |
 | `image` | Leave it as it is, unless you publish your own images |
 
@@ -188,6 +188,51 @@ Nothing is built. The secret's update time changes, so a new revision starts and
 
 The client secret expires; Microsoft allows at most 24 months. Before it does, add a new client secret to the app registration, set it with `az keyvault secret set --vault-name <vault> --name MICROSOFT-CLIENT-SECRET --value <new value>`, and run the deploy command with the running version. Then delete the old client secret at Microsoft. If it expires first, nobody can sign in until you do this, but people who are signed in already stay signed in.
 
+<a id="alerts"></a>
+
+## Alerts and health
+
+Muni watches itself and emails `alertEmail` when something is wrong, so you do not have to look. The alerts are made by the deploy command, in the resource group, and they only read what the server sends to Application Insights (counts and times, never a name or a title). Nothing outside calls the app: there is no availability test.
+
+### The four alerts
+
+An alert sends one email when a problem starts and one when it clears, and none in between. A deployment's handover takes under two minutes and does not trigger any of them.
+
+| Alert | It means | What to do |
+| --- | --- | --- |
+| **Muni (`env`): backups are behind** | A change has waited more than 15 minutes to be copied to Blob Storage, or every copy fails. | Open **Usage and health** in the app and look at *Backup*. Search the `AppTraces` table in the Log Analytics workspace for `component: litestream`. Check that the storage account is up and that the app's identity still has *Storage Blob Data Contributor* on it. |
+| **Muni (`env`): reminders are late** | A reminder was sent more than 5 minutes late, or missed. | Look at *Reminders* in the health section. Search `AppTraces` for `component: reminders`. |
+| **Muni (`env`): reminders are not checked** | The server has not checked for due reminders for 10 minutes, or it has stopped sending anything. | The app may be down or restarting. Look at the Container App's revisions and logs in the portal. |
+| **Muni (`env`): server errors** | At least 10 answers failed with a server error, and they are at least 5 % of all answers in 15 minutes. | Search `AppTraces` for the failing requests (`route`, `status`) and `AppExceptions`. |
+
+The limits are the same as on the Usage and health page, from one place in the code, so the page and the emails warn at the same point.
+
+### Try an alert
+
+To prove that an alert reaches your inbox, make the server act out the problem. It records what the rule watches, for up to 20 minutes, without stopping backups or reminders:
+
+```sh
+scripts/alert-test.sh <replication|late-reminder|reminder-check|server-errors> https://<your address>
+```
+
+The script asks for the administrator's session cookie, such as `muni.session_token=...`, copied from the browser's developer tools. It reads it from a hidden prompt, never from a file or the command line, and prints the answer's status only. Expect the email within about 20 minutes, and the "resolved" email some 20 to 40 minutes after the test ends. The health section shows the same warnings during a test.
+
+### The health section and the cost
+
+**Usage and health** has a *Health* section below the usage figures: release, start time, backup, database size, reminders, errors in the last 24 hours (counted from the server's start, which the page says), live connections and cost. A summary at the top says "Everything looks normal" or lists the warnings. The same facts appear on each request to join, so you can decide with the system's state in view.
+
+The cost comes from the installation's own budget (`budget-muni-<env>`), read by the app every 6 hours with its managed identity and the *Cost Management Reader* role on the resource group. The budget has a notification for a forecast of 100 %, which is also what makes Azure give a forecast. The figure is the month so far. It shows as not available when:
+
+- the subscription type has no cost data in Azure (Sponsorship, Azure for Students, classic CSP);
+- under an Enterprise Agreement, account owners have not turned on "view charges" for Cost Management;
+- the installation is less than a day old, or Azure is slow: cost data arrives 8 to 72 hours late.
+
+A failed read keeps the last good reading and its time.
+
+### Reports of errors in the app
+
+The app reports unexpected errors, with the message scrubbed of anything in quotes, addresses, IDs and long numbers, and without a user, list or task. They appear as `client error` warnings in `AppTraces` and are counted on the health page. Muni keeps a short queue on the device and sends it when it is back online.
+
 ## Roll back and restore
 
 ### Roll back the app
@@ -239,7 +284,7 @@ This section is for the project owner. The main installation is deployed by [.gi
 
 1. Create the resource group and register the resource providers as in step 1 above.
 2. Create a deploy identity: an app registration or a user-assigned managed identity, with a federated credential for GitHub Actions: issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and the subject that GitHub sends for the environment `production`. The subject must match exactly. The repo uses GitHub's immutable subjects, which hold the numeric IDs of the owner and the repo, so that someone who later takes over the name cannot sign in as the deploy identity. The main installation's subject is `repo:pettersh@2064929/muniapp@1478505517:environment:production`. For another repo, get the first part with `gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix` and add `:environment:production`. The Azure sign-in step of a failed deploy also prints the subject it sent, as `subject claim`. GitHub Actions then signs in to Azure with OpenID Connect, and no password or key is stored in GitHub (FR-012).
-3. Give the deploy identity the role **Contributor** on the resource group only. Then give it **Role Based Access Control Administrator** on the resource group, limited by the condition in [infra/deploy-identity-condition.txt](../infra/deploy-identity-condition.txt): it may only assign the two roles the template gives the app's managed identity (*Key Vault Secrets User* and *Storage Blob Data Contributor*), and only to service principals and managed identities. Without the condition, anyone who controls the pipeline could give any role, Owner included, to anyone (research R22). From the root of a clone:
+3. Give the deploy identity the role **Contributor** on the resource group only. Then give it **Role Based Access Control Administrator** on the resource group, limited by the condition in [infra/deploy-identity-condition.txt](../infra/deploy-identity-condition.txt): it may only assign the three roles the template gives the app's managed identity (*Key Vault Secrets User*, *Storage Blob Data Contributor* and *Cost Management Reader*), and only to service principals and managed identities. Without the condition, anyone who controls the pipeline could give any role, Owner included, to anyone (research R22). From the root of a clone:
 
    ```sh
    rg=$(az group show --name <resource-group> --subscription <subscription-id> --query id -o tsv)
@@ -299,6 +344,15 @@ Add Microsoft sign-in
 
 Upgrade-Note: Add the Key Vault secrets MICROSOFT-CLIENT-ID and MICROSOFT-CLIENT-SECRET before updating.
 ```
+
+The release with install, monitoring and alerts (feature 8) needs two steps before the deploy, on the main installation and on any other installation:
+
+1. Update the deploy identity's role assignment condition with the new [infra/deploy-identity-condition.txt](../infra/deploy-identity-condition.txt), which also allows *Cost Management Reader* (`72fafb9e-0641-4937-9268-a91bfd8191a3`).
+2. Register the resource provider `Microsoft.AlertsManagement` in the subscription if it is not registered. The deploy identity cannot register providers, and without it the deployment fails at the alert rules.
+
+If the deploy fails at the role assignment with `AuthorizationFailed`, the condition was not updated. Then the deploy creates the action group, the four alert rules and the role assignment, and sets `COST_BUDGET_ID`. No new secret or setting is needed.
+
+Phones that added Muni to the home screen before it had an icon keep the old icon on iPhone until Muni is removed and added again. Android updates the icon from the manifest within a day. An app from before this release shows "Could not load" on the Usage and health page, and on requests to join, until it updates itself at the next start.
 
 ## A temporary test installation
 

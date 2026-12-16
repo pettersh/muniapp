@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { HealthCounters } from "../../src/health/counters.js";
+import { ReplicationWatch } from "../../src/storage/replication-watch.js";
 import { sweepRequests } from "../../src/join/sweep.js";
 import { PushSender } from "../../src/push/send.js";
 import * as schema from "../../src/db/schema.js";
@@ -496,6 +498,93 @@ describe("no personal data in the logs: invite only (feature 7b)", () => {
     // The outcomes are there.
     for (const outcome of ["join_needed", "created", "declined", "approved", "updated"]) {
       expect(log, outcome).toContain(outcome);
+    }
+  });
+});
+
+describe("no personal data in the logs: install, monitoring and alerts (feature 8)", () => {
+  it("logs none of what an error report, a health read, an alert test or a decision carries", async () => {
+    const watch = new ReplicationWatch();
+    const t = createTestApp(fake(), {
+      allowedEmails: "kari@example.com",
+      counters: new HealthCounters(),
+      alertTargets: { watch },
+    });
+    const administrator = await signedIn(t, { email: "admin@example.com", name: "Ada Admin" });
+    const owner = await signedIn(t, { email: "kari@example.com", name: "Kari Nordmann" });
+    const listId = await createList(owner, "Holiday packing");
+    await push(owner, [newTask(listId, "Secret surprise")]);
+    const link = await invite(owner, listId);
+
+    const secrets = new Set<string>([
+      "kari@example.com",
+      "Kari Nordmann",
+      "Holiday packing",
+      "Secret surprise",
+      "nina@example.com",
+      "Nina Newcomer",
+      "A secret message",
+      link.token,
+      "203.0.113.77",
+    ]);
+
+    // Error reports: the app scrubs the message, and the server scrubs it again. One report holds
+    // what a careless client might send.
+    const report = (message: string) => ({
+      source: "error",
+      kind: "TypeError",
+      message,
+      frame: "index-abc.js:1:2",
+      route: "/lists/:id",
+      platform: "android",
+      installed: false,
+      firstAt: 1,
+      lastAt: 2,
+      count: 1,
+    });
+    const reporter = t.browser("203.0.113.77");
+    await reporter.request("/api/client-errors", {
+      method: "POST",
+      json: {
+        reports: [
+          report("Cannot find 'Secret surprise' in \"Holiday packing\""),
+          report(`Failed for kari@example.com with token ${link.token}`),
+        ],
+      },
+    });
+    await owner.request("/api/client-errors", {
+      method: "POST",
+      json: { reports: [report("Nothing special")] },
+    });
+
+    // The health section, the alert tests, and a decision on a request.
+    await administrator.request("/api/admin/usage");
+    for (const alert of ["replication", "late-reminder", "server-errors"]) {
+      await administrator.request("/api/admin/alert-test", { method: "POST", json: { alert } });
+    }
+    const nina = await signInRefused(
+      t,
+      { email: "nina@example.com", name: "Nina Newcomer" },
+      { invitation: link.token },
+    );
+    await askToJoin(nina, "A secret message");
+    await administrator.request("/api/admin/requests");
+    const [open] = t.db.select().from(schema.joinRequest).all();
+    await administrator.request(`/api/admin/requests/${open!.id}/decline`, {
+      method: "POST",
+      json: {},
+    });
+
+    const log = t.logLines.join("\n");
+    for (const secret of secrets) {
+      expect(log, `the log contains ${secret}`).not.toContain(secret);
+    }
+    expect(log).not.toMatch(/@example\.com/i);
+    // The events are there, with their kinds.
+    expect(log).toContain("client error");
+    expect(log).toContain("alert test");
+    for (const kind of ["replication", "late-reminder", "server-errors"]) {
+      expect(log, kind).toContain(kind);
     }
   });
 });
